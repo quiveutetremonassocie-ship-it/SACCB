@@ -28,9 +28,9 @@ function MaintenantFR() {
   const date = maintenant.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const heure = maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   return (
-    <div className="text-right" aria-live="off">
-      <div className="text-sm font-bold text-slate-600 capitalize tabular-nums">{date}</div>
-      <div className="font-display text-3xl text-[#0F1B26] tabular-nums leading-none">{heure}</div>
+    <div className="sm:text-right flex sm:block items-baseline gap-2" aria-live="off">
+      <div className="font-display text-3xl text-white tabular-nums leading-none">{heure}</div>
+      <div className="text-sm font-bold text-[#BFEBFB] capitalize tabular-nums">{date}</div>
     </div>
   );
 }
@@ -131,13 +131,14 @@ export default function AdminAccueil({
   const heure = new Date().getHours();
   const salut = heure < 18 ? "Bonjour" : "Bonsoir";
   const pastille = { urgent: "bg-[#C62828]", traiter: "bg-[#E8890C]", info: "bg-slate-400" } as const;
+  const bande = { urgent: "border-[#C62828] bg-red-50/60", traiter: "border-[#E8890C]", info: "border-slate-300" } as const;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4 flex-wrap">
+      <div className="rounded-2xl bg-gradient-to-br from-[#007DB0] to-[#0F1B26] text-white px-5 py-5 flex items-end justify-between gap-4 flex-wrap shadow-sm">
         <div>
-          <h1 className="font-display text-4xl md:text-5xl text-[#0F1B26] leading-none">{salut}{prenom ? ` ${prenom}` : ""}</h1>
-          <p className="text-slate-600 mt-1">Saison {saison}. Voici ce qui attend une action.</p>
+          <h1 className="font-display text-4xl md:text-5xl leading-none">{salut}{prenom ? ` ${prenom}` : ""}</h1>
+          <p className="text-[#D6F2FC] mt-1">Saison {saison}. {aFaire.length === 0 ? "Rien à traiter, tout est à jour." : `${pluriel(aFaire.length, "chose")} à regarder.`}</p>
         </div>
         <MaintenantFR />
       </div>
@@ -162,8 +163,8 @@ export default function AdminAccueil({
       )}
 
       {/* ✅ À faire */}
-      <section className="bg-white rounded-xl border border-[#D3DEE6]" aria-labelledby="titre-afaire">
-        <div className="px-5 py-4 border-b border-[#D3DEE6] flex items-baseline justify-between gap-3">
+      <section className="bg-white rounded-xl border border-[#D3DEE6] overflow-hidden" aria-labelledby="titre-afaire">
+        <div className={`px-5 py-4 border-b border-[#D3DEE6] flex items-baseline justify-between gap-3 ${aFaire.length > 0 ? "bg-[#FFF4E5]" : "bg-[#E8F6EF]"}`}>
           <h2 id="titre-afaire" className="font-display text-3xl text-[#0F1B26] leading-none">À faire</h2>
           {aFaire.length > 0 && <span className="text-slate-600 font-bold">{pluriel(aFaire.length, "point")}</span>}
         </div>
@@ -173,7 +174,7 @@ export default function AdminAccueil({
           <ul className="divide-y divide-[#E3EBF1]">
             {aFaire.map((x, i) => (
               <li key={i}>
-                <button onClick={() => aller(x.section)} className="w-full text-left px-5 min-h-[60px] py-3 flex items-center gap-4 hover:bg-[#F2F6F9] transition-colors">
+                <button onClick={() => aller(x.section)} className={`w-full text-left px-5 min-h-[60px] py-3 flex items-center gap-4 hover:bg-[#F2F6F9] transition-colors border-l-[5px] ${bande[x.niveau]}`}>
                   <span className={`w-3 h-3 rounded-full shrink-0 ${pastille[x.niveau]}`} aria-hidden="true" />
                   <span className="flex-1 min-w-0">
                     <span className="block font-bold text-[#0F1B26]">{x.texte}</span>
@@ -191,16 +192,16 @@ export default function AdminAccueil({
       {/* Chiffres clés */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {peutVoir("membres") && (
-          <Chiffre titre="Adhérents payés" valeur={`${payes}`} sous={`sur ${membres.length} inscrits`} onClick={() => aller("admin-membres")} />
+          <Chiffre couleur="#00A3DE" emoji="👥" titre="Adhérents payés" valeur={`${payes}`} sous={`sur ${membres.length} inscrits`} onClick={() => aller("admin-membres")} />
         )}
         {peutVoir("comptabilite") && (
-          <Chiffre titre="Trésorerie" valeur={`${totals.solde.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} €`} sous={`${totals.totalRecolte.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} € reçus, ${totals.totalDepenses.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} € dépensés`} onClick={() => aller("admin-comptabilite")} />
+          <Chiffre couleur="#157A55" emoji="💶" titre="Trésorerie" valeur={`${totals.solde.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} €`} sous={`${totals.totalRecolte.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} € reçus, ${totals.totalDepenses.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} € dépensés`} onClick={() => aller("admin-comptabilite")} />
         )}
         {peutVoir("membres") && (
-          <Chiffre titre="Étudiants / adultes" valeur={`${totals.ePayes} / ${totals.aPayes}`} sous={`payés sur ${totals.eTotal} et ${totals.aTotal}`} onClick={() => aller("admin-membres")} />
+          <Chiffre couleur="#7B4FD0" emoji="🎓" titre="Étudiants / adultes" valeur={`${totals.ePayes} / ${totals.aPayes}`} sous={`payés sur ${totals.eTotal} et ${totals.aTotal}`} onClick={() => aller("admin-membres")} />
         )}
         {peutVoir("tournois") && (
-          <Chiffre titre="Prochain tournoi" valeur={prochain ? prochain.d!.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "Aucun"}
+          <Chiffre couleur="#E8890C" emoji="🏆" titre="Prochain tournoi" valeur={prochain ? prochain.d!.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "Aucun"}
             sous={prochain ? `${prochain.t.name}, ${inscritsProchain}${prochain.t.quota ? `/${prochain.t.quota}` : ""} binômes` : "pas de tournoi prévu"} onClick={() => aller("admin-tournois")} />
         )}
       </div>
@@ -238,11 +239,11 @@ export default function AdminAccueil({
   );
 }
 
-function Chiffre({ titre, valeur, sous, onClick }: { titre: string; valeur: string; sous: string; onClick: () => void }) {
+function Chiffre({ titre, valeur, sous, onClick, couleur, emoji }: { titre: string; valeur: string; sous: string; onClick: () => void; couleur: string; emoji: string }) {
   return (
-    <button onClick={onClick} className="text-left bg-white rounded-xl border border-[#D3DEE6] p-4 hover:border-[#0F1B26] transition-colors min-w-0">
-      <p className="text-sm font-bold text-slate-600">{titre}</p>
-      <p className="font-display text-4xl text-[#0F1B26] leading-tight tabular-nums truncate">{valeur}</p>
+    <button onClick={onClick} style={{ borderTopColor: couleur }} className="text-left bg-white rounded-xl border border-[#D3DEE6] border-t-[5px] p-4 hover:shadow-md transition-shadow min-w-0">
+      <p className="text-sm font-bold text-slate-600"><span aria-hidden="true">{emoji}</span> {titre}</p>
+      <p style={{ color: couleur }} className="font-display text-4xl leading-tight tabular-nums truncate">{valeur}</p>
       <p className="text-sm text-slate-600 truncate">{sous}</p>
     </button>
   );

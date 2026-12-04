@@ -560,8 +560,9 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
         </div>
       )}
 
-      <div className="flex gap-2 mb-4">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap gap-2 mb-4">
+        {/* Sur téléphone, la recherche prend toute la ligne (les filtres passent dessous) */}
+        <div className="relative flex-1 basis-full sm:basis-0 min-w-[12rem]">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             className="input !pl-9"
@@ -708,8 +709,8 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
       {/* Mobile : cartes */}
       {/* ☑️ Actions groupées */}
       <div className={`mb-3 rounded-xl border px-4 py-3 flex flex-wrap items-center gap-2 ${selection.size ? "border-[#00B0F0] bg-[#E6F7FE]" : "border-[#D3DEE6] bg-white"}`}>
-        <label className="inline-flex items-center gap-2 font-bold min-h-[44px] mr-2 cursor-pointer">
-          <input type="checkbox" checked={toutCoche} onChange={basculerTout} className="w-5 h-5" />
+        <label className="inline-flex items-center gap-2 font-bold min-h-[44px] mr-2 cursor-pointer whitespace-nowrap">
+          <input type="checkbox" checked={toutCoche} onChange={basculerTout} className="w-5 h-5 shrink-0" />
           {selection.size ? `${selection.size} sélectionné${selection.size > 1 ? "s" : ""}` : "Tout sélectionner"}
         </label>
         {selection.size > 0 ? (

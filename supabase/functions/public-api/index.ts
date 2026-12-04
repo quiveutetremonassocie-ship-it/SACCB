@@ -1303,7 +1303,8 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
       .map((m) => ({ email: String(m.email || ""), prenom: extractFirstName(String(m.nom || "")) }))
       .filter((m) => m.email);
     // Fire-and-forget : on envoie en boucle avec throttle, sans bloquer la réponse admin
-    (async () => {
+    let envoyes = 0;
+    const tache = (async () => {
       for (const r of paidMembres) {
         const greeting = r.prenom ? `Bonjour ${escapeHtml(r.prenom)},` : "Bonjour,";
         const greetingText = r.prenom ? `Bonjour ${r.prenom},` : "Bonjour,";
@@ -1315,25 +1316,33 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
           from: "SACCB <contact@saccb.fr>",
           to: [r.email],
           subject: `${subjectPrefix}les t-shirts du club sont disponibles`,
-          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${priceText}\n\nTu peux modifier ou annuler ton choix à tout moment depuis ton espace.\n\nÀ bientôt à la salle,\nLe bureau du SACCB`,
+          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${priceText}\n\nTu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ bientôt à la salle,\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.`,
           html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
             <p>${greeting}</p>
             <p>Le bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">saccb.fr</a> (tu peux aussi ajouter un nom ou surnom à floquer).</p>
             <p>${priceLine}</p>
-            <p>Tu peux modifier ou annuler ton choix à tout moment depuis ton espace.</p>
+            <p>Tu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.</p>
             <p>À bientôt à la salle,<br/>Le bureau du SACCB</p>
+            <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">Tu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.</p>
           </div>`,
-        }).catch(() => {});
+          // Désinscription en un clic (Gmail / Yahoo la demandent pour les envois groupés)
+          headers: {
+            "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
+        }).then((res) => { if (res.ok) envoyes++; }).catch(() => {});
         await sleep(EMAIL_THROTTLE_MS);
       }
       await logEmailToHistory(supabaseAdmin, {
         type: "tshirt_open_notification",
         subject: `Commandes de t-shirts SACCB ouvertes`,
         recipients: paidMembres.map((m) => m.email),
-        sentCount: paidMembres.length,
-        status: "sent",
+        sentCount: envoyes,
+        status: envoyes === paidMembres.length ? "sent" : envoyes > 0 ? "partial" : "failed",
       });
     })();
+    // waitUntil : le serveur ne coupe pas l'envoi en cours de route
+    (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(tache);
   }
 }
 

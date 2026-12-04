@@ -98,7 +98,8 @@ body {
     min-width: 0;
   }
   /* Inputs jamais plus larges que leur container */
-  .admin-shell input,
+  /* (sauf cases à cocher / boutons radio : en pleine largeur, ils écrasaient le texte d'à côté lettre par lettre) */
+  .admin-shell input:not([type="checkbox"]):not([type="radio"]),
   .admin-shell textarea,
   .admin-shell select {
     max-width: 100%;

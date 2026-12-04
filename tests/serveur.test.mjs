@@ -840,3 +840,22 @@ test("floutage : l'original part dans le stockage privé, seule la photo flouté
   assert.equal(rest.json?.ok, true, rest.texte);
   assert.deepEqual([...etat.fichiers.actualities[rest.json.path]], [...jpeg(1)], "l'original revient tel quel");
 });
+
+test("t-shirts : le mail d'ouverture part seulement si demandé, avec désinscription en un clic et sans promettre d'annuler", async () => {
+  etat.mailsReussis = true;
+  const sansMail = await appeler({ action: "admin_set_tshirt", adminEmail: ADMIN.email, adminCode: ADMIN.code, open: true });
+  assert.equal(sansMail.json?.ok, true, sansMail.texte);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(mailsIntercepte(), [], "pas de mail sans confirmation de l'admin");
+  etat.base.tshirtOpen = false;
+  const avecMail = await appeler({ action: "admin_set_tshirt", adminEmail: ADMIN.email, adminCode: ADMIN.code, open: true, notify: true });
+  assert.equal(avecMail.json?.ok, true);
+  for (let i = 0; i < 40 && mailsIntercepte().length === 0; i++) await new Promise((r) => setTimeout(r, 100));
+  const mails = mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c));
+  assert.ok(mails.length > 0, "au moins un adhérent reçoit le mail");
+  const m = mails[0];
+  assert.match(m.subject, /t-shirts du club/);
+  assert.equal(m.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
+  assert.ok(!/annuler/.test(m.textContent) && !/annuler/.test(m.htmlContent), "on ne promet plus d'annuler à tout moment");
+  assert.match(m.textContent, /tant que tu n'as pas payé/);
+});

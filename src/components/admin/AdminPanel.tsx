@@ -279,12 +279,14 @@ export default function AdminPanel({
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  // 🧭 Page affichée (mémorisée sur l'appareil) + menu tiroir sur téléphone
+  // 🧭 Page affichée : toujours le tableau de bord à l'ouverture (souhait de Gabin, 2026-12-04),
+  //    sauf demande ponctuelle d'un autre écran (ex. bouton « Agenda » de l'espace adhérent), lue une seule fois.
   const [section, setSection] = useState<string>("admin-accueil");
   const [menuOuvert, setMenuOuvert] = useState(false);
   useEffect(() => {
     try {
       const s = localStorage.getItem("saccb_admin_section");
+      localStorage.removeItem("saccb_admin_section");
       if (s === "admin-inscriptions" || s === "admin-interclubs") { setSection("admin-tournois"); setOngletTournois(s === "admin-inscriptions" ? "inscriptions" : "interclubs"); }
       else if (s) setSection(s);
     } catch { /* ignore */ }
@@ -298,7 +300,6 @@ export default function AdminPanel({
     else if (cible === "admin-tournois") setOngletTournois("tournois");
     setSection(id);
     setMenuOuvert(false);
-    try { localStorage.setItem("saccb_admin_section", id); } catch { /* ignore */ }
     scrollContainerRef.current?.scrollTo({ top: 0 });
   }
   // Les autres écrans (recherche, « répondre » à un message…) demandent un changement de page
@@ -597,24 +598,24 @@ export default function AdminPanel({
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* ── Barre du haut ── */}
-        <header className="shrink-0 bg-white border-b border-slate-200 px-3 md:px-6 py-3 flex items-center gap-2">
-          <button onClick={() => setMenuOuvert(true)} className="lg:hidden p-2 rounded-xl hover:bg-slate-100 text-slate-700" aria-label="Menu">
+        <header className="shrink-0 bg-[#0F1B26] border-b-[3px] border-[#00B0F0] px-3 md:px-6 py-3 flex items-center gap-2 text-white">
+          <button onClick={() => setMenuOuvert(true)} className="lg:hidden p-2 rounded-xl hover:bg-white/10 text-white" aria-label="Menu">
             <Menu className="w-5 h-5" />
           </button>
           <div className="flex-1 min-w-0">
-            {courante.groupe && <p className="text-sm text-slate-500 font-bold">{courante.groupe}</p>}
-            <h2 className="font-display text-2xl md:text-3xl text-[#0F1B26] leading-none truncate">{courante.label}</h2>
+            {courante.groupe && <p className="text-sm text-[#7FD8F8] font-bold">{courante.groupe}</p>}
+            <h2 className="font-display text-2xl md:text-3xl text-white leading-none truncate">{courante.label}</h2>
           </div>
           <GlobalSearch db={db} />
           <button
             onClick={manualRefresh}
             disabled={refreshing}
-            className="p-2 rounded-xl hover:bg-slate-100 text-slate-600"
+            className="p-2 rounded-xl hover:bg-white/10 text-white/90"
             title={`Actualiser (dernière mise à jour : ${new Date(lastRefresh).toLocaleTimeString("fr-FR")})`}
           >
             <RefreshCw className={`w-5 h-5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
-          <button onClick={onClose} className="lg:hidden p-2 rounded-xl hover:bg-red-50 text-red-600" title="Quitter l'admin">
+          <button onClick={onClose} className="lg:hidden p-2 rounded-xl hover:bg-white/10 text-[#FF8A80]" title="Quitter l'admin">
             <X className="w-5 h-5" />
           </button>
         </header>
