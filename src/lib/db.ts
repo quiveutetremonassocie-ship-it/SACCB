@@ -49,6 +49,7 @@ export async function fetchPublicDB(): Promise<Partial<DB> & { membresCount: num
     classementBwf: d.classementBwf ?? null,
     clubConfig: d.clubConfig ?? undefined,
     tshirtOpen: d.tshirtOpen === true,
+    tshirtDateLimite: typeof d.tshirtDateLimite === "string" ? d.tshirtDateLimite : undefined,
     faqOpen: d.faqOpen === true,
     faqItems: Array.isArray(d.faqItems) ? d.faqItems : [],
     emailSignature: typeof d.emailSignature === "string" ? d.emailSignature : "",
@@ -255,6 +256,7 @@ export async function adminSetTshirt(
     sizesH?: string[];
     sizesF?: string[];
     paymentUrl?: string | null;
+    dateLimite?: string | null;
   },
 ): Promise<{ ok: boolean; open?: boolean; price?: number | null; sizes?: string[]; sizesH?: string[]; sizesF?: string[]; reason?: string }> {
   try {

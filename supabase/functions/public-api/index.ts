@@ -1232,6 +1232,24 @@ async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string
 
 // 👕 Tailles de t-shirt : catalogue complet + tailles proposées choisies par l'admin
 const TSHIRT_SIZES_ALL = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
+// 📅 Date limite des commandes t-shirt (AAAA-MM-JJ, comprise : on peut commander jusqu'à 23 h 59, heure de Paris)
+function aujourdhuiParis(maintenant = new Date()): string {
+  return maintenant.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+}
+function tshirtDateLimiteOf(d: Record<string, unknown>): string | null {
+  const v = d.tshirtDateLimite;
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+/** Commandes réellement ouvertes : interrupteur du bureau ET date limite pas dépassée */
+function tshirtOuvert(d: Record<string, unknown>): boolean {
+  if (d.tshirtOpen !== true) return false;
+  const limite = tshirtDateLimiteOf(d);
+  return !limite || aujourdhuiParis() <= limite;
+}
+function dateLongueFr(iso: string): string {
+  const [y, m, j] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, j, 12)).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
+}
 const TSHIRT_SIZES_DEFAULT = ["XS", "S", "M", "L", "XL"];
 function tshirtSizesOf(d: Record<string, unknown>): string[] {
   const s = Array.isArray(d.tshirtSizes) ? TSHIRT_SIZES_ALL.filter((x) => (d.tshirtSizes as unknown[]).includes(x)) : [];
@@ -1297,6 +1315,8 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
       : (tshirtPrice !== null
           ? `Le prix du t-shirt est de ${tshirtPrice}€, à régler directement au magasin quand tu iras chercher ton t-shirt.`
           : "Le prix te sera précisé par le bureau, et il sera à régler directement au magasin quand tu iras chercher ton t-shirt.");
+    const limite = tshirtDateLimiteOf(newData);
+    const limiteText = limite ? `Les commandes sont ouvertes jusqu'au ${dateLongueFr(limite)} inclus.` : "";
     // Adhérents payés + newsletter activée (= ceux qui consentent à recevoir les news)
     const paidMembres = ((newData.membres || []) as Record<string, unknown>[])
       .filter((m) => m.ok === true && m.newsOptIn !== false)
@@ -1316,10 +1336,11 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
           from: "SACCB <contact@saccb.fr>",
           to: [r.email],
           subject: `${subjectPrefix}les t-shirts du club sont disponibles`,
-          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${priceText}\n\nTu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ bientôt à la salle,\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.`,
+          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${limiteText ? limiteText + "\n\n" : ""}${priceText}\n\nTu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ bientôt à la salle,\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.`,
           html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
             <p>${greeting}</p>
             <p>Le bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">saccb.fr</a> (tu peux aussi ajouter un nom ou surnom à floquer).</p>
+            ${limiteText ? `<p><strong>${escapeHtml(limiteText)}</strong></p>` : ""}
             <p>${priceLine}</p>
             <p>Tu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.</p>
             <p>À bientôt à la salle,<br/>Le bureau du SACCB</p>
@@ -1439,7 +1460,7 @@ async function ecrireBlocages() {
 }
 
 // ─── ⚡ Réponse publique mémorisée : servie telle quelle tant que la base n'a pas changé ───
-let cachePublic: { at: number; rev: string; corps: string } | null = null;
+let cachePublic: { at: number; rev: string; corps: string; jour: string } | null = null; // jour : la date limite t-shirt dépend du jour, pas seulement de la base
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // 🏸 CLASSEMENT MONDIAL BWF + CALENDRIER DES TOURNOIS (affichés sur l'accueil, voir ClassementBwf.tsx)
@@ -1823,7 +1844,7 @@ Deno.serve(async (req) => {
     try { action = String((await req.clone().json())?.action || "").slice(0, 40); } catch { /* corps invalide */ }
   }
   // ⚡ Site public : même réponse pour tout le monde, recalculée seulement si la base a changé
-  if (action === "fetch_public" && cachePublic) {
+  if (action === "fetch_public" && cachePublic && cachePublic.jour === aujourdhuiParis()) {
     let frais = Date.now() - cachePublic.at < 5_000;
     if (!frais) {
       try {
@@ -1844,7 +1865,7 @@ Deno.serve(async (req) => {
     try {
       const corps = await res.clone().text();
       const rev = String((JSON.parse(corps) as { __rev?: unknown }).__rev ?? "");
-      if (rev) cachePublic = { at: Date.now(), rev, corps };
+      if (rev) cachePublic = { at: Date.now(), rev, corps, jour: aujourdhuiParis() };
     } catch { /* pas de mémoire cette fois */ }
   }
   // en tâche de fond, ne ralentit pas la réponse
@@ -2344,7 +2365,8 @@ async function traiter(req: Request): Promise<Response> {
       sectionsVisible: d.sectionsVisible ?? {},
       classementBwf: d.classementBwf ?? null, // 🏸 classement mondial + calendrier (relevés par cron_classement_bwf)
       clubConfig: d.clubConfig ?? {},
-      tshirtOpen: d.tshirtOpen === true,
+      tshirtOpen: tshirtOuvert(d), // tient compte de la date limite
+      tshirtDateLimite: tshirtDateLimiteOf(d),
       tshirtPrice: typeof d.tshirtPrice === "number" ? d.tshirtPrice : null,
       emailSignature: typeof d.emailSignature === "string" ? d.emailSignature : "",
       // 🏆 URL de l'appli Smash (mini-tournois entraînement). Exposée côté
@@ -6284,6 +6306,7 @@ async function traiter(req: Request): Promise<Response> {
     const realMembreId = String(membre.id);
     if (membre.ok !== true) return json({ ok: false, reason: "Votre adhésion doit être validée pour commander." }, 403);
     if (d.tshirtOpen !== true) return json({ ok: false, reason: "Les commandes de t-shirts ne sont pas ouvertes." }, 403);
+    if (!tshirtOuvert(d)) return json({ ok: false, reason: "La date limite des commandes de t-shirts est passée." }, 403);
 
     // 👤 Sexe pour la commande : priorité au sexe stocké sur l'adhérent (si connu),
     //    sinon celui envoyé par le client lors de cette commande.
@@ -6371,7 +6394,8 @@ async function traiter(req: Request): Promise<Response> {
     return json({
       ok: true,
       order: my,
-      open: d.tshirtOpen === true,
+      open: tshirtOuvert(d),
+      dateLimite: tshirtDateLimiteOf(d),
       price: typeof d.tshirtPrice === "number" ? d.tshirtPrice : null,
       // sizes = ancien champ (fallback compat) ; sizesH/sizesF = nouveau découpage H/F ;
       // sizesAll = union utilisée quand l'adhérent n'a pas encore choisi H ou F.
@@ -6740,6 +6764,12 @@ async function traiter(req: Request): Promise<Response> {
 
     const tshirtJustOpened = d.tshirtOpen !== true && body.open === true;
     if (typeof body.open === "boolean") d.tshirtOpen = body.open;
+    // 📅 Date limite (AAAA-MM-JJ) ; null ou "" pour la retirer
+    if (body.dateLimite === null || body.dateLimite === "") delete d.tshirtDateLimite;
+    else if (typeof body.dateLimite === "string") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.dateLimite) || isNaN(Date.parse(body.dateLimite))) return json({ ok: false, reason: "Date limite invalide." }, 400);
+      d.tshirtDateLimite = body.dateLimite;
+    }
     if (body.price === null) delete d.tshirtPrice;
     else if (typeof body.price === "number" && body.price >= 0) d.tshirtPrice = body.price;
     // 💳 Lien de paiement HelloAsso (facultatif) — null/"" pour le retirer
@@ -6774,6 +6804,7 @@ async function traiter(req: Request): Promise<Response> {
     return json({
       ok: true,
       open: d.tshirtOpen === true,
+      dateLimite: tshirtDateLimiteOf(d),
       price: typeof d.tshirtPrice === "number" ? d.tshirtPrice : null,
       sizes: tshirtSizesOf(d),
       sizesH: tshirtSizesForSexe(d, "H"),

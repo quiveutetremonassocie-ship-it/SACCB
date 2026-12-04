@@ -174,6 +174,23 @@ export default function TshirtAdmin({
     setSaving(false);
   }
 
+  // 📅 Date limite des commandes
+  const dateLimite = typeof db.tshirtDateLimite === "string" ? db.tshirtDateLimite : "";
+  const [limiteInput, setLimiteInput] = useState(dateLimite);
+  const [savingLimite, setSavingLimite] = useState(false);
+  const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const limiteDepassee = !!dateLimite && aujourdhui > dateLimite;
+  const limiteLongue = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  async function saveLimite(valeur: string) {
+    if (readOnly || !adminEmail || !adminCode) return;
+    setSavingLimite(true);
+    const r = await adminSetTshirt(adminEmail, adminCode, { dateLimite: valeur || null });
+    setSavingLimite(false);
+    if (!r.ok) { alert("Erreur : la date limite n'a pas été enregistrée. " + (r.reason || "")); return; }
+    setLimiteInput(valeur);
+    if (onRefresh) await onRefresh();
+  }
+
   async function savePrice() {
     if (readOnly) return;
     const v = priceInput.trim();
@@ -420,7 +437,7 @@ export default function TshirtAdmin({
                   : "bg-slate-200 text-slate-600 hover:bg-slate-300"
               }`}
             >
-              {open ? "✓ Commandes ouvertes" : "✗ Commandes fermées"}
+              {open ? (limiteDepassee ? "⛔ Date limite passée" : "✓ Commandes ouvertes") : "✗ Commandes fermées"}
             </button>
           )}
         </div>
@@ -433,6 +450,37 @@ export default function TshirtAdmin({
           </p>
         </div>
       )}
+
+      {/* 📅 Date limite des commandes (facultative) */}
+      <div className={`mb-4 rounded-xl p-3 border ${limiteDepassee && open ? "bg-red-50 border-red-300" : "bg-sky-50 border-sky-200"}`}>
+        <label className="text-xs uppercase tracking-widest text-sky-800 font-semibold mb-2 block">📅 Date limite des commandes (facultatif)</label>
+        <div className="flex gap-2 items-center flex-wrap">
+          <input
+            type="date"
+            value={limiteInput}
+            onChange={(e) => setLimiteInput(e.target.value)}
+            disabled={readOnly}
+            className="flex-1 min-w-[10rem] text-sm border border-sky-300 rounded-lg px-3 py-1.5 bg-white"
+          />
+          {!readOnly && (
+            <button onClick={() => saveLimite(limiteInput)} disabled={savingLimite || limiteInput === dateLimite} className="text-xs bg-sky-600 hover:bg-sky-700 text-white font-semibold px-3 py-1.5 rounded-lg disabled:opacity-50">
+              {savingLimite ? "..." : "Enregistrer"}
+            </button>
+          )}
+          {dateLimite && !readOnly && (
+            <button onClick={() => { if (confirm("Retirer la date limite ?")) saveLimite(""); }} disabled={savingLimite} className="text-xs text-slate-500 hover:text-slate-700 px-2" title="Retirer la date limite">✕</button>
+          )}
+        </div>
+        <p className="text-[11px] text-slate-600 mt-1.5">
+          {!dateLimite
+            ? "Sans date : les commandes restent ouvertes jusqu'à ce que tu les fermes."
+            : limiteDepassee
+              ? open
+                ? `⛔ Date dépassée : depuis le ${limiteLongue(dateLimite)} au soir, les adhérents ne peuvent plus commander (la section leur est masquée). Change la date pour rouvrir.`
+                : `Date passée (${limiteLongue(dateLimite)}).`
+              : `Les adhérents peuvent commander jusqu'au ${limiteLongue(dateLimite)} inclus ; la date est affichée dans leur formulaire et dans le mail d'ouverture. Ensuite, c'est fermé tout seul.`}
+        </p>
+      </div>
 
       {/* 💰 Prix unitaire du t-shirt (optionnel) */}
       <div className="mb-4 bg-amber-50 border border-amber-200 rounded-xl p-3">

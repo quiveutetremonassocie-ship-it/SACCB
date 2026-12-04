@@ -859,3 +859,44 @@ test("t-shirts : le mail d'ouverture part seulement si demandé, avec désinscri
   assert.ok(!/annuler/.test(m.textContent) && !/annuler/.test(m.htmlContent), "on ne promet plus d'annuler à tout moment");
   assert.match(m.textContent, /tant que tu n'as pas payé/);
 });
+
+test("t-shirts : date limite — on commande jusqu'au jour J inclus, ensuite c'est fermé partout (serveur, site, espace adhérent)", async () => {
+  const jour = (decalage) => new Date(Date.now() + decalage * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const marie = { email: "marie.secrete@exemple.fr", code: "CodeMarieXy", membreId: "m-marie" };
+  etat.base.membres.find((m) => m.id === "m-marie").sexe = "F";
+  etat.base.tshirtOpen = true;
+  etat.base.tshirtSizesF = ["S", "M"];
+  // date invalide refusée
+  const invalide = await appeler({ action: "admin_set_tshirt", adminEmail: ADMIN.email, adminCode: ADMIN.code, dateLimite: "31/12/2026" });
+  assert.notEqual(invalide.json?.ok, true);
+  // aujourd'hui = encore ouvert
+  const reglage = await appeler({ action: "admin_set_tshirt", adminEmail: ADMIN.email, adminCode: ADMIN.code, dateLimite: jour(0) });
+  assert.equal(reglage.json?.ok, true, reglage.texte);
+  assert.equal(etat.base.tshirtDateLimite, jour(0));
+  assert.equal((await appeler({ action: "tshirt_order", ...marie, taille: "S" })).json?.ok, true, "le jour J, on peut encore commander");
+  const vue = await appeler({ action: "tshirt_my_order", ...marie });
+  assert.equal(vue.json.open, true);
+  assert.equal(vue.json.dateLimite, jour(0));
+  // date passée = fermé, même si l'interrupteur est encore sur « ouvert »
+  etat.base.tshirtDateLimite = jour(-1);
+  const refus = await appeler({ action: "tshirt_order", ...marie, taille: "M" });
+  assert.equal(refus.status, 403);
+  assert.equal(etat.base.tshirtOrders.find((o) => o.membreId === "m-marie").taille, "S");
+  assert.equal((await appeler({ action: "tshirt_my_order", ...marie })).json.open, false);
+  assert.equal((await appeler({ action: "fetch_public" })).json.tshirtOpen, false, "le site public voit les commandes fermées");
+  // retirer la date rouvre
+  await appeler({ action: "admin_set_tshirt", adminEmail: ADMIN.email, adminCode: ADMIN.code, dateLimite: null });
+  assert.equal(etat.base.tshirtDateLimite, undefined);
+  assert.equal((await appeler({ action: "tshirt_order", ...marie, taille: "M" })).json?.ok, true);
+});
+
+test("t-shirts : le mail d'ouverture annonce la date limite", async () => {
+  etat.mailsReussis = true;
+  etat.base.tshirtDateLimite = "2099-01-15";
+  await appeler({ action: "admin_set_tshirt", adminEmail: ADMIN.email, adminCode: ADMIN.code, open: true, notify: true });
+  for (let i = 0; i < 40 && mailsIntercepte().length === 0; i++) await new Promise((r) => setTimeout(r, 100));
+  const m = mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c))[0];
+  assert.ok(m, "un mail est parti");
+  assert.match(m.textContent, /jusqu'au jeudi 15 janvier inclus/);
+  assert.match(m.htmlContent, /15 janvier/);
+});

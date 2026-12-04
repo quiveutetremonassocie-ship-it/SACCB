@@ -32,6 +32,15 @@ export default function TshirtOrderForm({
   // 👤 Sexe choisi par l'adhérent au moment de la commande (quand pas renseigné sur sa fiche)
   const [sexeChoisi, setSexeChoisi] = useState<Sexe | null>(null);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
+  const [dateLimite, setDateLimite] = useState<string | null>(null); // 📅 AAAA-MM-JJ
+  const limiteTexte = dateLimite
+    ? new Date(dateLimite + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })
+    : null;
+  const bandeauLimite = limiteTexte ? (
+    <p className="mb-2 text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-3 py-1.5">
+      📅 Commandes ouvertes jusqu&apos;au {limiteTexte} inclus
+    </p>
+  ) : null;
   // 🎨 Couleurs proposées par le bureau (vide = pas de choix)
   const [colors, setColors] = useState<string[]>([]);
   const [catalogue, setCatalogue] = useState<{ url: string; name: string } | null>(null); // 📄 catalogue PDF
@@ -110,8 +119,10 @@ export default function TshirtOrderForm({
           photos?: TshirtPhoto[];
           paymentUrl?: string;
           order?: TshirtOrder | null;
+          dateLimite?: string | null;
         };
         setOpen(data.open === true);
+        setDateLimite(typeof data.dateLimite === "string" ? data.dateLimite : null);
         setPrice(typeof data.price === "number" ? data.price : null);
         const legacy = Array.isArray(data.sizes) && data.sizes.length > 0 ? data.sizes : TSHIRT_SIZES_DEFAULT;
         const sH = Array.isArray(data.sizesH) && data.sizesH.length > 0 ? data.sizesH : legacy;
@@ -247,6 +258,7 @@ export default function TshirtOrderForm({
             <span className="text-xs font-bold text-amber-800 bg-amber-200/60 px-2 py-0.5 rounded-full">{price}€</span>
           )}
         </div>
+        {!order.paid && bandeauLimite}
         <div className="bg-white border border-amber-200 rounded-xl p-3 text-sm space-y-1">
           <p><strong>Nom :</strong> {order.prenom} {order.nom}</p>
           <p>
@@ -362,6 +374,7 @@ export default function TshirtOrderForm({
         )}
       </div>
 
+      {bandeauLimite}
       {/* Récap nom (lecture seule, vient du compte) */}
       <div className="bg-white/70 border border-amber-200 rounded-lg p-2 mb-2 text-xs text-slate-600">
         Commande pour : <strong className="text-slate-800">{defaultPrenom} {defaultNom}</strong>

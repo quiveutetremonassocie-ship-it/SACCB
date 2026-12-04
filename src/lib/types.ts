@@ -425,6 +425,7 @@ export type DB = {
   reportsOpen?: boolean; // Comptes-rendus de réunion visibles côté public (dissocié des sondages)
   // 👕 Commande de t-shirts (membres connectés uniquement)
   tshirtOpen?: boolean; // Section commande t-shirt visible/ouverte dans l'espace membre
+  tshirtDateLimite?: string; // 📅 AAAA-MM-JJ : commandes fermées automatiquement le lendemain (heure de Paris)
   tshirtPrice?: number; // Prix unitaire du t-shirt (€) — optionnel, affiché côté membre
   tshirtPaymentUrl?: string; // 💳 lien HelloAsso pour payer le t-shirt en ligne (facultatif)
   // 📏 Tailles proposées aux adhérents (parmi TSHIRT_SIZES_ALL).
