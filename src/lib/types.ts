@@ -234,11 +234,6 @@ export type TshirtOrder = {
   };
 };
 
-/** 🎫 Numéro du bon de retrait t-shirt (même calcul que le serveur : numeroBonTshirt dans public-api) */
-export function numeroBonTshirt(o: { id: string }): string {
-  return "TS-" + String(o.id || "").replace(/[^a-z0-9]/gi, "").slice(-6).toUpperCase();
-}
-
 // 🖼️ Photo du catalogue t-shirts (en plus du PDF)
 export type TshirtPhoto = {
   url: string;

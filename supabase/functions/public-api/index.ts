@@ -1211,11 +1211,6 @@ function tshirtSlugOf(url: unknown): string {
   }
 }
 
-// 🎫 Numéro du bon de retrait (même calcul dans l'espace adhérent : src/lib/types.ts numeroBonTshirt)
-function numeroBonTshirt(o: Record<string, unknown>): string {
-  return "TS-" + String(o.id || "").replace(/[^a-z0-9]/gi, "").slice(-6).toUpperCase();
-}
-
 // ✅ Mail « paiement du t-shirt confirmé » = BON DE RETRAIT à présenter au magasin
 async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string, unknown>, d: Record<string, unknown>): Promise<void> {
   const prenom = String(o.prenom || "");
@@ -1230,7 +1225,6 @@ async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string
     ...(o.couleur ? [["Couleur", String(o.couleur)] as [string, string]] : []),
     ["Flocage", o.nomFloque ? `« ${String(o.nomFloque)} »` : "Sans flocage"],
     ["Payé le", payeLe], // (pas de montant sur le bon : souhait du bureau)
-    ["N° de bon", numeroBonTshirt(o)],
   ];
   await sendBrevo(brevoKey, {
     from: "SACCB <contact@saccb.fr>",

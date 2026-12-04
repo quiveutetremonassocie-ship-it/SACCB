@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Shirt, CheckCircle2, RefreshCw } from "lucide-react";
 import { fetchPublicDB, memberDemandeChangementTshirt, memberGetMyTshirtOrder, memberSubmitTshirtOrder } from "@/lib/db";
-import { TSHIRT_SIZES_DEFAULT, numeroBonTshirt, type TshirtOrder, type TshirtPhoto } from "@/lib/types";
+import { TSHIRT_SIZES_DEFAULT, type TshirtOrder, type TshirtPhoto } from "@/lib/types";
 
 type Taille = string;
 type Sexe = "H" | "F";
@@ -295,7 +295,6 @@ export default function TshirtOrderForm({
                 {order.couleur && (<><dt className="text-slate-500">Couleur</dt><dd className="font-bold">{order.couleur}</dd></>)}
                 <dt className="text-slate-500">Flocage</dt><dd className="font-bold">{order.nomFloque ? `« ${order.nomFloque} »` : "Sans flocage"}</dd>
                 {order.paidAt && (<><dt className="text-slate-500">Payé le</dt><dd className="font-bold">{new Date(order.paidAt).toLocaleDateString("fr-FR")}</dd></>)}
-                <dt className="text-slate-500">N° de bon</dt><dd className="font-bold font-mono">{numeroBonTshirt(order)}</dd>
               </dl>
               <p className="bg-[#E8F6EF] text-[#157A55] font-bold text-sm px-3 py-1.5">✓ Payé</p>
             </div>
