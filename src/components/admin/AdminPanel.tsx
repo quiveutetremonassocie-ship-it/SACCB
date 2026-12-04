@@ -406,7 +406,7 @@ export default function AdminPanel({
         <Accounting db={db} totals={totals} onPersist={safePersist} readOnly={!canEdit("comptabilite")} adminEmail={adminEmail} adminCode={adminCode} />
       </>
     ) },
-    { id: "admin-tshirts", label: "T-shirts", icon: Shirt, groupe: "Trésorerie", visible: canSee("engagement"), render: () => (
+    { id: "admin-tshirts", label: "T-shirts", icon: Shirt, groupe: "Trésorerie", visible: canSee("engagement"), badge: (db.tshirtOrders ?? []).filter((o) => o.demande?.statut === "en_attente").length, render: () => (
       <>
         <TshirtAdmin db={db} adminEmail={adminEmail} adminCode={adminCode} onPersist={safePersist} onRefresh={onRefresh} readOnly={!canEdit("engagement")} />
       </>

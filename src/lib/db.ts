@@ -362,6 +362,39 @@ export async function adminTshirtRelance(adminEmail: string, adminCode: string, 
   }
 }
 
+// 🙋 L'adhérent demande un changement sur sa commande payée
+export async function memberDemandeChangementTshirt(email: string, code: string, membreId: string, message: string): Promise<{ ok: boolean; demande?: import("./types").TshirtOrder["demande"]; reason?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: JSON.stringify({ action: "tshirt_demande_changement", email, code, membreId, message }),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Erreur réseau" };
+  }
+}
+
+// ✏️ [ADMIN] Modifie une commande t-shirt (même payée) et/ou répond à la demande de changement
+export async function adminTshirtModifier(
+  adminEmail: string,
+  adminCode: string,
+  orderId: string,
+  changes: { taille?: string; sexe?: "H" | "F"; couleur?: string; nomFloque?: string; statut?: "acceptee" | "refusee"; reponse?: string },
+): Promise<{ ok: boolean; change?: boolean; reason?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: JSON.stringify({ action: "admin_tshirt_modifier", adminEmail, adminCode, orderId, ...changes }),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Erreur réseau" };
+  }
+}
+
 // 👕 [ADMIN] Supprime une commande t-shirt
 export async function adminDeleteTshirtOrder(adminEmail: string, adminCode: string, orderId: string): Promise<{ ok: boolean; reason?: string }> {
   const res = await fetch(EDGE_FUNCTION_URL, {

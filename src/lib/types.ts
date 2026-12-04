@@ -223,6 +223,14 @@ export type TshirtOrder = {
   paidVia?: string;        // "helloasso" si marqué payé automatiquement par HelloAsso
   notes?: string;          // note admin libre
   saison?: string;
+  // 🙋 Demande de changement envoyée par l'adhérent (commande payée = plus modifiable par lui)
+  demande?: {
+    texte: string;
+    le: string; // ISO
+    statut: "en_attente" | "acceptee" | "refusee";
+    reponse?: string; // réponse du bureau, visible par l'adhérent
+    reponduLe?: string;
+  };
 };
 
 // 🖼️ Photo du catalogue t-shirts (en plus du PDF)

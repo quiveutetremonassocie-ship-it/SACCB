@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Shirt, CheckCircle2, RefreshCw } from "lucide-react";
-import { fetchPublicDB, memberGetMyTshirtOrder, memberSubmitTshirtOrder } from "@/lib/db";
+import { fetchPublicDB, memberDemandeChangementTshirt, memberGetMyTshirtOrder, memberSubmitTshirtOrder } from "@/lib/db";
 import { TSHIRT_SIZES_DEFAULT, type TshirtOrder, type TshirtPhoto } from "@/lib/types";
 
 type Taille = string;
@@ -45,6 +45,26 @@ export default function TshirtOrderForm({
   const [taille, setTaille] = useState<Taille>("M");
   const [nomFloque, setNomFloque] = useState("");
   const [editMode, setEditMode] = useState(false);
+  // 🙋 Demande de changement (commande payée)
+  const [demandeOuverte, setDemandeOuverte] = useState(false);
+  const [demandeTexte, setDemandeTexte] = useState("");
+  const [envoiDemande, setEnvoiDemande] = useState(false);
+  async function envoyerDemande() {
+    const t = demandeTexte.trim();
+    if (t.length < 3) { setMsg({ ok: false, text: "Explique ce que tu veux changer." }); return; }
+    setEnvoiDemande(true);
+    setMsg(null);
+    const r = await memberDemandeChangementTshirt(email, effCode, membreId, t);
+    setEnvoiDemande(false);
+    if (r.ok && order) {
+      setOrder({ ...order, demande: r.demande ?? { texte: t, le: new Date().toISOString(), statut: "en_attente" } });
+      setDemandeOuverte(false);
+      setDemandeTexte("");
+      setMsg({ ok: true, text: "Demande envoyée au bureau ✓" });
+    } else {
+      setMsg({ ok: false, text: r.reason || "Erreur." });
+    }
+  }
 
   // 👤 Sexe effectif pour cette commande : sexe de la fiche sinon choix de l'adhérent
   const sexeEffectif: Sexe | null = membreSexe ?? sexeChoisi;
@@ -214,8 +234,8 @@ export default function TshirtOrderForm({
     );
   }
 
-  // Récap commande existante (mode lecture)
-  if (order && !editMode) {
+  // Récap commande existante (mode lecture). Commande payée : jamais de formulaire de modification.
+  if (order && (!editMode || order.paid)) {
     return (
       <div className="mb-4 bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 rounded-2xl p-4">
         <div className="flex items-center justify-between mb-2">
@@ -260,13 +280,69 @@ export default function TshirtOrderForm({
         ) : (
           <p className="mt-3 text-xs text-slate-600">Paiement : à régler au magasin quand tu viendras chercher ton t-shirt.</p>
         )}
-        <button
-          onClick={() => setEditMode(true)}
-          className="mt-3 w-full text-xs text-amber-700 hover:text-amber-900 font-medium border border-amber-300 rounded-lg py-1.5 hover:bg-amber-100 transition"
-        >
-          <RefreshCw className="w-3 h-3 inline mr-1" />
-          Modifier ma commande
-        </button>
+        {/* 🙋 Demande de changement envoyée / réponse du bureau */}
+        {order.demande && (
+          <div className={`mt-3 text-xs rounded-xl px-3 py-2 border ${order.demande.statut === "en_attente" ? "bg-white border-amber-300 text-slate-700" : order.demande.statut === "acceptee" ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-slate-50 border-slate-200 text-slate-700"}`}>
+            <p>
+              <strong>Ta demande</strong> du {new Date(order.demande.le).toLocaleDateString("fr-FR")} : « {order.demande.texte} »
+            </p>
+            {order.demande.statut === "en_attente" ? (
+              <p className="mt-1 text-amber-800">⏳ Le bureau regarde si la commande est déjà passée et te répond ici.</p>
+            ) : (
+              <p className="mt-1">
+                <strong>{order.demande.statut === "acceptee" ? "✓ Changement fait" : "Réponse du bureau"} :</strong>{" "}
+                {order.demande.reponse || (order.demande.statut === "acceptee" ? "ta commande a été modifiée." : "le changement n'est plus possible.")}
+              </p>
+            )}
+          </div>
+        )}
+        {msg && (
+          <p className={`mt-2 text-xs ${msg.ok ? "text-emerald-700" : "text-red-600"}`}>{msg.text}</p>
+        )}
+        {order.paid ? (
+          // 🔒 Payée : la commande est peut-être déjà passée au fournisseur → on passe par le bureau
+          demandeOuverte ? (
+            <div className="mt-3 space-y-2">
+              <textarea
+                value={demandeTexte}
+                onChange={(e) => setDemandeTexte(e.target.value)}
+                maxLength={500}
+                rows={3}
+                autoFocus
+                placeholder="Ex : je voudrais une taille L au lieu de M"
+                className="w-full text-sm border border-amber-300 rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500 bg-white"
+              />
+              <div className="flex gap-2">
+                <button type="button" onClick={() => { setDemandeOuverte(false); setMsg(null); }} className="flex-1 text-xs border border-slate-300 text-slate-600 rounded-lg py-2 hover:bg-slate-50">
+                  Annuler
+                </button>
+                <button type="button" onClick={envoyerDemande} disabled={envoiDemande} className="flex-1 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg py-2 disabled:opacity-50">
+                  {envoiDemande ? "Envoi..." : "Envoyer au bureau"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <button
+                onClick={() => { setDemandeOuverte(true); setMsg(null); }}
+                className="mt-3 w-full text-xs text-amber-700 hover:text-amber-900 font-medium border border-amber-300 rounded-lg py-1.5 hover:bg-amber-100 transition"
+              >
+                🙋 {order.demande?.statut === "en_attente" ? "Compléter ma demande" : "Demander un changement"}
+              </button>
+              <p className="text-[11px] text-slate-500 mt-1 text-center">
+                Ta commande est payée, tu ne peux plus la modifier toi-même. Le bureau te dira si le changement est encore possible.
+              </p>
+            </>
+          )
+        ) : (
+          <button
+            onClick={() => setEditMode(true)}
+            className="mt-3 w-full text-xs text-amber-700 hover:text-amber-900 font-medium border border-amber-300 rounded-lg py-1.5 hover:bg-amber-100 transition"
+          >
+            <RefreshCw className="w-3 h-3 inline mr-1" />
+            Modifier ma commande
+          </button>
+        )}
       </div>
     );
   }

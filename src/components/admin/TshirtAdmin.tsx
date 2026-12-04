@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Shirt, Trash2, Download } from "lucide-react";
-import { type DB, type TshirtPhoto, TSHIRT_SIZES_ALL, getTshirtSizesFor } from "@/lib/types";
-import { adminDeleteTshirtOrder, adminSetTshirt, adminTshirtPaid, adminTshirtRelance, adminUploadFile } from "@/lib/db";
+import { type DB, type TshirtOrder, type TshirtPhoto, TSHIRT_SIZES_ALL, getTshirtSizesFor } from "@/lib/types";
+import { adminDeleteTshirtOrder, adminSetTshirt, adminTshirtModifier, adminTshirtPaid, adminTshirtRelance, adminUploadFile } from "@/lib/db";
 import { REPORTS_BUCKET, supabaseClient } from "@/lib/supabase";
 
 const TAILLES = TSHIRT_SIZES_ALL;
@@ -239,6 +239,39 @@ export default function TshirtAdmin({
     setRelancing(false);
     if (r.ok) alert(`✅ ${r.sent ?? 0} rappel${(r.sent ?? 0) > 1 ? "s" : ""} envoyé${(r.sent ?? 0) > 1 ? "s" : ""}.`);
     else alert("Erreur : " + (r.reason || "inconnue"));
+    if (onRefresh) await onRefresh();
+  }
+
+  // ✏️ Modifier une commande (même payée) / répondre à une demande de changement
+  const demandesEnAttente = orders.filter((o) => o.demande?.statut === "en_attente");
+  const [edition, setEdition] = useState<{ id: string; taille: string; sexe: "H" | "F" | ""; couleur: string; nomFloque: string; reponse: string } | null>(null);
+  const [savingEdition, setSavingEdition] = useState(false);
+  function ouvrirEdition(o: TshirtOrder) {
+    setEdition({
+      id: o.id,
+      taille: o.taille,
+      sexe: o.sexe ?? "",
+      couleur: o.couleur ?? "",
+      nomFloque: o.nomFloque ?? "",
+      reponse: o.demande?.statut === "en_attente" ? "C'est fait, ta commande a été modifiée." : "",
+    });
+  }
+  async function enregistrerEdition(statut?: "acceptee" | "refusee") {
+    if (readOnly || !adminEmail || !adminCode || !edition) return;
+    const o = orders.find((x) => x.id === edition.id);
+    setSavingEdition(true);
+    const r = await adminTshirtModifier(adminEmail, adminCode, edition.id, statut === "refusee"
+      ? { statut, reponse: edition.reponse }
+      : {
+          taille: edition.taille,
+          ...(edition.sexe ? { sexe: edition.sexe } : {}),
+          couleur: edition.couleur,
+          nomFloque: edition.nomFloque,
+          ...(o?.demande?.statut === "en_attente" ? { statut: "acceptee" as const, reponse: edition.reponse } : {}),
+        });
+    setSavingEdition(false);
+    if (!r.ok) { alert("Erreur : " + (r.reason || "inconnue")); return; }
+    setEdition(null);
     if (onRefresh) await onRefresh();
   }
 
@@ -662,13 +695,20 @@ export default function TshirtAdmin({
         )}
       </div>
 
+      {/* 🙋 Demandes de changement en attente */}
+      {demandesEnAttente.length > 0 && (
+        <p className="mb-2 text-sm font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-xl px-3 py-2">
+          🙋 {demandesEnAttente.length === 1 ? "1 demande de changement à traiter" : `${demandesEnAttente.length} demandes de changement à traiter`} (en jaune ci-dessous)
+        </p>
+      )}
+
       {/* Liste des commandes */}
       {orders.length === 0 ? (
         <p className="text-sm text-slate-400 italic text-center py-6">Aucune commande pour le moment.</p>
       ) : (
         <ul className="space-y-2">
           {shownOrders.map((o) => (
-            <li key={o.id} className={`bg-white border rounded-xl p-3 flex items-center gap-3 flex-wrap ${o.paid ? "border-emerald-200" : "border-slate-200"}`}>
+            <li key={o.id} className={`bg-white border rounded-xl p-3 flex items-center gap-3 flex-wrap ${o.demande?.statut === "en_attente" ? "border-amber-400 ring-2 ring-amber-200" : o.paid ? "border-emerald-200" : "border-slate-200"}`}>
               <div className="w-9 h-9 rounded-lg bg-amber-100 flex items-center justify-center shrink-0 font-mono text-sm font-bold text-amber-800">
                 {o.taille}
               </div>
@@ -709,12 +749,96 @@ export default function TshirtAdmin({
               )}
               {!readOnly && (
                 <button
+                  onClick={() => (edition?.id === o.id ? setEdition(null) : ouvrirEdition(o))}
+                  className="text-xs text-slate-700 border border-slate-300 hover:bg-slate-50 px-2 py-1 rounded-lg shrink-0"
+                  title="Changer la taille, la couleur ou le flocage"
+                >
+                  ✏️ Modifier
+                </button>
+              )}
+              {!readOnly && (
+                <button
                   onClick={() => handleDelete(o.id)}
                   className="text-red-400 hover:text-red-600 p-1.5 rounded shrink-0"
                   title="Supprimer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
+              )}
+              {/* 🙋 Demande de l'adhérent */}
+              {o.demande && (o.demande.statut === "en_attente" || edition?.id === o.id) && (
+                <div className={`basis-full text-xs rounded-lg px-3 py-2 ${o.demande.statut === "en_attente" ? "bg-amber-50 border border-amber-300 text-amber-900" : "bg-slate-50 border border-slate-200 text-slate-600"}`}>
+                  <strong>🙋 Demande du {new Date(o.demande.le).toLocaleDateString("fr-FR")} :</strong> « {o.demande.texte} »
+                  {o.demande.statut === "en_attente" && !readOnly && edition?.id !== o.id && (
+                    <button onClick={() => ouvrirEdition(o)} className="ml-2 font-semibold underline">Répondre</button>
+                  )}
+                  {o.demande.statut !== "en_attente" && <> · {o.demande.statut === "acceptee" ? "acceptée" : "refusée"}{o.demande.reponse ? ` : « ${o.demande.reponse} »` : ""}</>}
+                </div>
+              )}
+              {/* ✏️ Formulaire de modification (le bureau peut modifier même une commande payée) */}
+              {edition?.id === o.id && !readOnly && (
+                <div className="basis-full bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <label className="text-[11px] text-slate-600">Taille
+                      <select value={edition.taille} onChange={(e) => setEdition({ ...edition, taille: e.target.value })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white">
+                        {TAILLES.map((t) => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-[11px] text-slate-600">Coupe
+                      <select value={edition.sexe} onChange={(e) => setEdition({ ...edition, sexe: e.target.value as "H" | "F" | "" })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white">
+                        {!edition.sexe && <option value="">?</option>}
+                        <option value="H">Homme</option>
+                        <option value="F">Femme</option>
+                      </select>
+                    </label>
+                    <label className="text-[11px] text-slate-600">Couleur
+                      {couleurs.length > 0 ? (
+                        <select value={edition.couleur} onChange={(e) => setEdition({ ...edition, couleur: e.target.value })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white">
+                          <option value="">Aucune</option>
+                          {(edition.couleur && !couleurs.includes(edition.couleur) ? [...couleurs, edition.couleur] : couleurs).map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      ) : (
+                        <input value={edition.couleur} onChange={(e) => setEdition({ ...edition, couleur: e.target.value })} maxLength={40} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white" />
+                      )}
+                    </label>
+                    <label className="text-[11px] text-slate-600">Flocage
+                      <input value={edition.nomFloque} onChange={(e) => setEdition({ ...edition, nomFloque: e.target.value })} maxLength={12} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white" />
+                    </label>
+                  </div>
+                  {o.demande?.statut === "en_attente" && (
+                    <label className="block text-[11px] text-slate-600">Réponse affichée à l&apos;adhérent dans son espace
+                      <textarea value={edition.reponse} onChange={(e) => setEdition({ ...edition, reponse: e.target.value })} maxLength={500} rows={2} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white" />
+                    </label>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => enregistrerEdition()} disabled={savingEdition} className="text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg disabled:opacity-50">
+                      {savingEdition ? "..." : o.demande?.statut === "en_attente" ? "✓ Enregistrer et accepter la demande" : "Enregistrer"}
+                    </button>
+                    {o.demande?.statut === "en_attente" && (
+                      <button
+                        onClick={() => {
+                          const reponse = edition.reponse && edition.reponse !== "C'est fait, ta commande a été modifiée." ? edition.reponse : "Désolé, la commande est déjà passée chez le fournisseur, on ne peut plus la changer.";
+                          setEdition({ ...edition, reponse });
+                          if (confirm(`Refuser la demande avec cette réponse ?\n\n« ${reponse} »\n\n(La commande ne change pas.)`)) {
+                            setSavingEdition(true);
+                            adminTshirtModifier(adminEmail!, adminCode!, o.id, { statut: "refusee", reponse }).then(async (r) => {
+                              setSavingEdition(false);
+                              if (!r.ok) { alert("Erreur : " + (r.reason || "inconnue")); return; }
+                              setEdition(null);
+                              if (onRefresh) await onRefresh();
+                            });
+                          }
+                        }}
+                        disabled={savingEdition}
+                        className="text-xs font-semibold border border-red-300 text-red-700 hover:bg-red-50 px-3 py-1.5 rounded-lg disabled:opacity-50"
+                      >
+                        Refuser (commande déjà passée)
+                      </button>
+                    )}
+                    <button onClick={() => setEdition(null)} className="text-xs text-slate-600 border border-slate-300 px-3 py-1.5 rounded-lg">Annuler</button>
+                  </div>
+                  <p className="text-[11px] text-slate-500">Aucun mail n&apos;est envoyé : l&apos;adhérent voit la réponse dans son espace, et le changement est noté dans le journal.</p>
+                </div>
               )}
             </li>
           ))}

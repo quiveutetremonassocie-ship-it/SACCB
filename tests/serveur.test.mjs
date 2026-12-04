@@ -444,6 +444,56 @@ test("t-shirts : la fiche membre fait foi sur le sexe — un adhérent ne peut p
   assert.notEqual(r.json?.ok, true, "le sexe envoyé par le client ne doit pas court-circuiter le sexe de la fiche");
 });
 
+test("t-shirts : une commande payée ne peut plus être modifiée par l'adhérent, il envoie une demande au bureau", async () => {
+  const marie = { email: "marie.secrete@exemple.fr", code: "CodeMarieXy", membreId: "m-marie" };
+  etat.base.membres.find((m) => m.id === "m-marie").sexe = "F";
+  etat.base.tshirtOpen = true;
+  etat.base.tshirtSizesF = ["XS", "S", "M"];
+  const cree = await appeler({ action: "tshirt_order", ...marie, taille: "S" });
+  assert.equal(cree.json?.ok, true, cree.texte);
+  const cmd = () => etat.base.tshirtOrders.find((x) => x.membreId === "m-marie");
+  // tant qu'elle n'est pas payée, elle peut la changer
+  assert.equal((await appeler({ action: "tshirt_order", ...marie, taille: "M" })).json?.ok, true);
+  cmd().paid = true;
+  const bloque = await appeler({ action: "tshirt_order", ...marie, taille: "XS" });
+  assert.equal(bloque.status, 403);
+  assert.equal(cmd().taille, "M", "la taille ne change pas une fois payée");
+  assert.equal(cmd().paid, true);
+  // demande de changement
+  assert.notEqual((await appeler({ action: "tshirt_demande_changement", ...marie, message: "" })).json?.ok, true, "message vide refusé");
+  assert.notEqual((await appeler({ action: "tshirt_demande_changement", ...marie, code: "mauvais", message: "taille XS svp" })).json?.ok, true, "faux code refusé");
+  const d = await appeler({ action: "tshirt_demande_changement", ...marie, message: "Je voudrais un XS" });
+  assert.equal(d.json?.ok, true, d.texte);
+  assert.equal(cmd().demande.statut, "en_attente");
+  assert.equal(cmd().demande.texte, "Je voudrais un XS");
+  const vue = await appeler({ action: "tshirt_my_order", ...marie });
+  assert.equal(vue.json.order.demande.statut, "en_attente", "elle voit sa demande");
+});
+
+test("t-shirts : le bureau modifie une commande payée et répond à la demande ; lecture seule et intrus refusés", async () => {
+  etat.base.tshirtOrders = [{ id: "ts1", membreId: "m-marie", prenom: "Marie", nom: "Secrète", taille: "M", sexe: "F", createdAt: "2026-11-01T00:00:00Z", paid: true,
+    demande: { texte: "XS svp", le: "2026-12-01T00:00:00Z", statut: "en_attente" } }];
+  const intrus = await appeler({ action: "admin_tshirt_modifier", adminEmail: "intrus@exemple.fr", adminCode: "x", orderId: "ts1", taille: "XS" });
+  assert.notEqual(intrus.json?.ok, true);
+  etat.base.adminEmails = [ADMIN.email, { email: "lecteur@exemple.fr", readOnly: true }];
+  etat.base.adminCredentials = [...(etat.base.adminCredentials ?? []), { email: "lecteur@exemple.fr", code: "CodeLecteur7", readOnly: true }];
+  const lecteur = await appeler({ action: "admin_tshirt_modifier", adminEmail: "lecteur@exemple.fr", adminCode: "CodeLecteur7", orderId: "ts1", taille: "XS" });
+  assert.notEqual(lecteur.json?.ok, true);
+  assert.equal(etat.base.tshirtOrders[0].taille, "M");
+  const ok = await appeler({ action: "admin_tshirt_modifier", adminEmail: ADMIN.email, adminCode: ADMIN.code, orderId: "ts1", taille: "XS", statut: "acceptee", reponse: "C'est fait" });
+  assert.equal(ok.json?.ok, true, ok.texte);
+  const o = etat.base.tshirtOrders[0];
+  assert.equal(o.taille, "XS");
+  assert.equal(o.paid, true, "le paiement est conservé");
+  assert.equal(o.demande.statut, "acceptee");
+  assert.equal(o.demande.reponse, "C'est fait");
+  assert.ok(etat.base.adminJournal.some((j) => j.actions.some((a) => /T-shirt de Marie/.test(a))), "noté dans le journal");
+  const tailleInconnue = await appeler({ action: "admin_tshirt_modifier", adminEmail: ADMIN.email, adminCode: ADMIN.code, orderId: "ts1", taille: "XXXXL" });
+  assert.notEqual(tailleInconnue.json?.ok, true);
+  assert.deepEqual(mailsIntercepte(), [], "aucun mail envoyé");
+});
+
+
 // ─── 💾 Sauvegarde complète (base + fichiers), envoyée au fil de l'eau ───
 
 test("sauvegarde complète : tous les fichiers sont copiés à l'octet près, la base est entière, et la sauvegarde est notée au journal", async () => {

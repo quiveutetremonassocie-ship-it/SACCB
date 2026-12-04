@@ -77,6 +77,7 @@ export default function AdminAccueil({
   const faq = db.faqPending || [];
   const tshirts = db.tshirtOrders || [];
   const tshirtsNonPayes = tshirts.filter((o) => !o.paid);
+  const demandesTshirt = tshirts.filter((o) => o.demande?.statut === "en_attente");
   const interclubEnCours = (db.interclubs || []).find((t) => t.live && !t.live.termine);
 
   // Prochain tournoi (dates au format AAAA-MM-JJ ou JJ/MM/AAAA)
@@ -108,6 +109,7 @@ export default function AdminAccueil({
     { texte: `${pluriel(virements.length, "virement")} à valider`, detail: "Adhérents qui ont choisi le paiement par virement", section: "admin-membres", niveau: "traiter", visible: virements.length > 0 && peutVoir("membres") },
     { texte: `${pluriel(nonPayes.length - virements.length, "adhérent")} pas encore payé${nonPayes.length - virements.length > 1 ? "s" : ""} en ligne`, detail: `${totals.reste} € restent à encaisser au total`, section: "admin-membres", niveau: "traiter", visible: nonPayes.length - virements.length > 0 && peutVoir("membres") },
     { texte: `${pluriel(justifManquants.length, "étudiant")} sans justificatif`, section: "admin-membres", niveau: "traiter", visible: justifManquants.length > 0 && peutVoir("membres") },
+    { texte: `${pluriel(demandesTshirt.length, "demande")} de changement de t-shirt`, detail: "Commande déjà payée : dis-lui si c'est encore possible", section: "admin-tshirts", niveau: "traiter", visible: demandesTshirt.length > 0 && peutVoir("engagement") },
     { texte: `${pluriel(tshirtsNonPayes.length, "t-shirt")} pas encore payé${tshirtsNonPayes.length > 1 ? "s" : ""}`, section: "admin-tshirts", niveau: "traiter", visible: tshirtsNonPayes.length > 0 && peutVoir("engagement") },
     { texte: `${pluriel(enAttente.length, "inscription")} mise${enAttente.length > 1 ? "s" : ""} de côté à vérifier`, section: "admin-membres", niveau: "info", visible: enAttente.length > 0 && peutVoir("membres") },
     { texte: coordonnees.length > 1 ? `${coordonnees.length} adhérents ont mis à jour leurs informations` : "1 adhérent a mis à jour ses informations", detail: "Mail, téléphone, nom ou catégorie changés cette saison", section: "admin-membres", niveau: "info", visible: coordonnees.length > 0 && peutVoir("membres") },
