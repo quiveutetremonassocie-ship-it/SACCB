@@ -1317,6 +1317,10 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
           : "Le prix te sera précisé par le bureau, et il sera à régler directement au magasin quand tu iras chercher ton t-shirt.");
     const limite = tshirtDateLimiteOf(newData);
     const limiteText = limite ? `Les commandes sont ouvertes jusqu'au ${dateLongueFr(limite)} inclus.` : "";
+    // 💳 Avec paiement en ligne : seule une commande payée réserve le t-shirt (souhait du bureau, 2026-12-04)
+    const reserveText = hasPayUrl
+      ? `Important : seules les commandes payées${limite ? ` avant le ${dateLongueFr(limite)} au soir` : ""} seront prises en compte. Ton t-shirt n'est réservé qu'une fois payé.`
+      : "";
     // Adhérents payés + newsletter activée (= ceux qui consentent à recevoir les news)
     const paidMembres = ((newData.membres || []) as Record<string, unknown>[])
       .filter((m) => m.ok === true && m.newsOptIn !== false)
@@ -1336,12 +1340,13 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
           from: "SACCB <contact@saccb.fr>",
           to: [r.email],
           subject: `${subjectPrefix}les t-shirts du club sont disponibles`,
-          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${limiteText ? limiteText + "\n\n" : ""}${priceText}\n\nTu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ bientôt à la salle,\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.`,
+          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${limiteText ? limiteText + "\n\n" : ""}${priceText}\n\n${reserveText ? reserveText + "\n\n" : ""}Tu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ bientôt à la salle,\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.`,
           html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
             <p>${greeting}</p>
             <p>Le bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">saccb.fr</a> (tu peux aussi ajouter un nom ou surnom à floquer).</p>
             ${limiteText ? `<p><strong>${escapeHtml(limiteText)}</strong></p>` : ""}
             <p>${priceLine}</p>
+            ${reserveText ? `<p style="background: #FFF4E5; border-left: 4px solid #E8890C; padding: 8px 12px;"><strong>${escapeHtml(reserveText)}</strong></p>` : ""}
             <p>Tu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.</p>
             <p>À bientôt à la salle,<br/>Le bureau du SACCB</p>
             <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">Tu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.</p>

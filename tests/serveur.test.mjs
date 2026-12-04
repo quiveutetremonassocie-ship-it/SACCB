@@ -893,10 +893,12 @@ test("t-shirts : date limite — on commande jusqu'au jour J inclus, ensuite c'e
 test("t-shirts : le mail d'ouverture annonce la date limite", async () => {
   etat.mailsReussis = true;
   etat.base.tshirtDateLimite = "2099-01-15";
+  etat.base.tshirtPaymentUrl = "https://www.helloasso.com/exemple";
   await appeler({ action: "admin_set_tshirt", adminEmail: ADMIN.email, adminCode: ADMIN.code, open: true, notify: true });
   for (let i = 0; i < 40 && mailsIntercepte().length === 0; i++) await new Promise((r) => setTimeout(r, 100));
   const m = mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c))[0];
   assert.ok(m, "un mail est parti");
   assert.match(m.textContent, /jusqu'au jeudi 15 janvier inclus/);
   assert.match(m.htmlContent, /15 janvier/);
+  assert.match(m.textContent, /seules les commandes payées avant le jeudi 15 janvier au soir seront prises en compte/, "payer = réserver");
 });
