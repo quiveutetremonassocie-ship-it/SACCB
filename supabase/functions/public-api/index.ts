@@ -1222,7 +1222,6 @@ async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string
   const nomComplet = `${prenom} ${String(o.nom || "")}`.trim();
   const hello = prenom ? `Bonjour ${prenom},` : "Bonjour,";
   const lieu = tshirtLieuRetraitOf(d);
-  const prix = typeof d.tshirtPrice === "number" ? `${d.tshirtPrice} €` : "";
   const payeLe = o.paidAt ? new Date(String(o.paidAt)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
   const lignes: [string, string][] = [
     ["Nom", nomComplet],
@@ -1230,7 +1229,7 @@ async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string
     ...(o.sexe === "H" || o.sexe === "F" ? [["Coupe", o.sexe === "H" ? "Homme" : "Femme"] as [string, string]] : []),
     ...(o.couleur ? [["Couleur", String(o.couleur)] as [string, string]] : []),
     ["Flocage", o.nomFloque ? `« ${String(o.nomFloque)} »` : "Sans flocage"],
-    ["Payé le", payeLe + (prix ? ` (${prix})` : "")],
+    ["Payé le", payeLe], // (pas de montant sur le bon : souhait du bureau)
     ["N° de bon", numeroBonTshirt(o)],
   ];
   await sendBrevo(brevoKey, {
@@ -1251,7 +1250,7 @@ async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string
         <tr><td style="padding: 8px 16px; background: #E8F6EF; color: #157A55; font-weight: bold; border-radius: 0 0 8px 8px;">✓ Payé</td></tr>
       </table>
       <p>On te préviendra par mail dès que ton t-shirt sera arrivé chez ${escapeHtml(lieu)}. Tu retrouves aussi ce bon dans ton <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">espace membre</a>.</p>
-      <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
+      <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
     </div>`,
   }).catch(() => {});
 }
@@ -1381,7 +1380,7 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
             ${reserveText ? `<p style="background: #FFF4E5; border-left: 4px solid #E8890C; padding: 8px 12px;"><strong>${escapeHtml(reserveText)}</strong></p>` : ""}
             <p>${escapeHtml(arriveeText)}</p>
             <p>Tu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.</p>
-            <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
+            <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
             <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">Tu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.</p>
           </div>`,
           // Désinscription en un clic (Gmail / Yahoo la demandent pour les envois groupés)
@@ -5981,7 +5980,7 @@ async function traiter(req: Request): Promise<Response> {
         html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
           <p>${escapeHtml(salut)}</p>
           ${lignes.map((l) => `<p>${escapeHtml(l).replace("saccb.fr", '<a href="https://saccb.fr/?member=1" style="color:#1e3a5f;">saccb.fr</a>')}</p>`).join("")}
-          <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
+          <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
         </div>`,
       }).catch(() => null);
       if (res && res.ok) envoyes++;
@@ -6588,7 +6587,7 @@ async function traiter(req: Request): Promise<Response> {
           <p>Petit rappel du bureau : ton t-shirt SACCB (taille ${escapeHtml(String(o.taille || ""))}${o.nomFloque ? `, floqué « ${escapeHtml(String(o.nomFloque))} »` : ""}) n'est pas encore réglé. Le montant est${escapeHtml(prixTxt)}.</p>
           ${payHtml}
           <p>Si tu as déjà payé, ne tiens pas compte de ce message.</p>
-          <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
+          <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
         </div>`,
       }).catch(() => null);
       if (r && r.ok) {
@@ -6641,7 +6640,7 @@ async function traiter(req: Request): Promise<Response> {
         html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
           <p>${escapeHtml(hello)}</p>
           <p>Bonne nouvelle : ton t-shirt SACCB (${escapeHtml(detail)}) est arrivé chez <strong>${escapeHtml(lieu)}</strong>. Tu peux passer le récupérer dès maintenant.</p>
-          <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
+          <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
         </div>`,
       }).catch(() => null);
       if (r && r.ok) {

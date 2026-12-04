@@ -294,7 +294,7 @@ export default function TshirtOrderForm({
                 <dt className="text-slate-500">Taille</dt><dd className="font-bold">{order.taille}{order.sexe === "H" ? " (homme)" : order.sexe === "F" ? " (femme)" : ""}</dd>
                 {order.couleur && (<><dt className="text-slate-500">Couleur</dt><dd className="font-bold">{order.couleur}</dd></>)}
                 <dt className="text-slate-500">Flocage</dt><dd className="font-bold">{order.nomFloque ? `« ${order.nomFloque} »` : "Sans flocage"}</dd>
-                {order.paidAt && (<><dt className="text-slate-500">Payé le</dt><dd className="font-bold">{new Date(order.paidAt).toLocaleDateString("fr-FR")}{price !== null ? ` (${price} €)` : ""}</dd></>)}
+                {order.paidAt && (<><dt className="text-slate-500">Payé le</dt><dd className="font-bold">{new Date(order.paidAt).toLocaleDateString("fr-FR")}</dd></>)}
                 <dt className="text-slate-500">N° de bon</dt><dd className="font-bold font-mono">{numeroBonTshirt(order)}</dd>
               </dl>
               <p className="bg-[#E8F6EF] text-[#157A55] font-bold text-sm px-3 py-1.5">✓ Payé</p>

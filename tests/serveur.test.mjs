@@ -938,8 +938,9 @@ test("t-shirts : le mail « paiement confirmé » est un bon de retrait (nom, ta
   assert.equal(r.json?.ok, true, r.texte);
   assert.equal(r.json.mailEnvoye, true);
   const m = mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c)).find((x) => /paiement de ton t-shirt/.test(x.subject));
-  for (const attendu of ["Marie Secrète", "Taille : M", "Coupe : Femme", "Couleur : Bleu", "« MARIE »", "15 €", "N° de bon : TS-ABC9XZ", "chez Intersport"]) {
+  for (const attendu of ["Marie Secrète", "Taille : M", "Coupe : Femme", "Couleur : Bleu", "« MARIE »", "N° de bon : TS-ABC9XZ", "chez Intersport"]) {
     assert.ok(m.textContent.includes(attendu), `le bon contient « ${attendu} »`);
   }
   assert.match(m.htmlContent, /Bon de retrait/);
+  assert.ok(!/15 €|15€/.test(m.textContent + m.htmlContent), "pas de montant sur le bon de retrait");
 });
