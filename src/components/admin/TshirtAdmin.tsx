@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Shirt, Trash2, Download } from "lucide-react";
 import { type DB, type TshirtOrder, type TshirtPhoto, TSHIRT_SIZES_ALL, getTshirtSizesFor } from "@/lib/types";
-import { adminDeleteTshirtOrder, adminSetTshirt, adminTshirtModifier, adminTshirtPaid, adminTshirtRelance, adminUploadFile } from "@/lib/db";
+import { adminDeleteTshirtOrder, adminSetTshirt, adminTshirtArrivee, adminTshirtModifier, adminTshirtPaid, adminTshirtRelance, adminUploadFile } from "@/lib/db";
 import { REPORTS_BUCKET, supabaseClient } from "@/lib/supabase";
 
 const TAILLES = TSHIRT_SIZES_ALL;
@@ -188,6 +188,34 @@ export default function TshirtAdmin({
     setSavingLimite(false);
     if (!r.ok) { alert("Erreur : la date limite n'a pas été enregistrée. " + (r.reason || "")); return; }
     setLimiteInput(valeur);
+    if (onRefresh) await onRefresh();
+  }
+
+  // 🏬 Lieu de retrait + 📦 mail « ton t-shirt est arrivé »
+  const lieuRetrait = (db.tshirtLieuRetrait || "").trim() || "Intersport";
+  const [lieuInput, setLieuInput] = useState(lieuRetrait);
+  const [savingLieu, setSavingLieu] = useState(false);
+  const [envoiArrivee, setEnvoiArrivee] = useState(false);
+  async function saveLieu() {
+    if (readOnly || !adminEmail || !adminCode) return;
+    setSavingLieu(true);
+    const r = await adminSetTshirt(adminEmail, adminCode, { lieuRetrait: lieuInput.trim() });
+    setSavingLieu(false);
+    if (!r.ok) { alert("Erreur : le lieu n'a pas été enregistré. " + (r.reason || "")); return; }
+    if (onRefresh) await onRefresh();
+  }
+  async function prevenirArrivee(orderIds?: string[]) {
+    if (readOnly || !adminEmail || !adminCode) return;
+    const payesAPrevenir = (db.tshirtOrders || []).filter((o) => o.paid && !o.arriveeNotifieeLe);
+    const n = orderIds ? orderIds.length : payesAPrevenir.length;
+    if (n === 0) return;
+    const qui = orderIds ? "à cette personne" : `aux ${n} personne${n > 1 ? "s" : ""} qui ont payé et n'ont pas encore été prévenue${n > 1 ? "s" : ""}`;
+    if (!confirm(`Envoyer le mail « ton t-shirt est arrivé chez ${lieuRetrait} » ${qui} ?\n\nLes commandes non payées ne reçoivent rien.`)) return;
+    setEnvoiArrivee(true);
+    const r = await adminTshirtArrivee(adminEmail, adminCode, orderIds);
+    setEnvoiArrivee(false);
+    if (r.ok) alert(`✅ ${r.sent ?? 0} mail${(r.sent ?? 0) > 1 ? "s" : ""} envoyé${(r.sent ?? 0) > 1 ? "s" : ""}${(r.total ?? 0) > (r.sent ?? 0) ? ` sur ${r.total} (adresse manquante ou erreur pour les autres)` : ""}.`);
+    else alert("Erreur : " + (r.reason || "inconnue"));
     if (onRefresh) await onRefresh();
   }
 
@@ -743,6 +771,47 @@ export default function TshirtAdmin({
         )}
       </div>
 
+      {/* 🏬 Retrait au magasin + 📦 prévenir que les t-shirts sont arrivés */}
+      <div className="mb-4 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+        <p className="text-xs uppercase tracking-widest text-emerald-800 font-semibold mb-2">📦 Arrivée des t-shirts</p>
+        <label className="text-[11px] text-slate-600 block mb-1">Magasin où les adhérents récupèrent leur t-shirt</label>
+        <div className="flex gap-2 items-center">
+          <input
+            value={lieuInput}
+            onChange={(e) => setLieuInput(e.target.value)}
+            disabled={readOnly}
+            maxLength={60}
+            placeholder="Intersport"
+            className="flex-1 min-w-0 text-sm border border-emerald-300 rounded-lg px-3 py-1.5 bg-white"
+          />
+          {!readOnly && (
+            <button onClick={saveLieu} disabled={savingLieu || lieuInput.trim() === lieuRetrait || (!lieuInput.trim() && lieuRetrait === "Intersport")} className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-1.5 rounded-lg disabled:opacity-50">
+              {savingLieu ? "..." : "Enregistrer"}
+            </button>
+          )}
+        </div>
+        {(() => {
+          const aPrevenir = orders.filter((o) => o.paid && !o.arriveeNotifieeLe).length;
+          const dejaPrevenus = orders.filter((o) => o.arriveeNotifieeLe).length;
+          return (
+            <>
+              {!readOnly && (
+                <button
+                  onClick={() => prevenirArrivee()}
+                  disabled={envoiArrivee || aPrevenir === 0}
+                  className="mt-3 w-full text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg py-2 disabled:opacity-50"
+                >
+                  {envoiArrivee ? "Envoi des mails…" : aPrevenir > 0 ? `📦 Prévenir les ${aPrevenir} personne${aPrevenir > 1 ? "s" : ""} qui ont payé que leur t-shirt est arrivé` : "📦 Tous ceux qui ont payé ont été prévenus"}
+                </button>
+              )}
+              <p className="text-[11px] text-slate-600 mt-1.5">
+                Seules les commandes <strong>payées</strong> reçoivent le mail « ton t-shirt est arrivé chez {lieuRetrait} ». Personne n&apos;est prévenu deux fois{dejaPrevenus > 0 ? ` (${dejaPrevenus} déjà prévenu${dejaPrevenus > 1 ? "s" : ""})` : ""} : si quelqu&apos;un paie plus tard, le bouton ne prévient que lui.
+              </p>
+            </>
+          );
+        })()}
+      </div>
+
       {/* 🙋 Demandes de changement en attente */}
       {demandesEnAttente.length > 0 && (
         <p className="mb-2 text-sm font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-xl px-3 py-2">
@@ -774,6 +843,7 @@ export default function TshirtAdmin({
                   {o.relances && o.relances.length > 0 && (
                     <> · relancé {o.relances.length}× (dernier le {new Date(o.relances[o.relances.length - 1]).toLocaleDateString("fr-FR")})</>
                   )}
+                  {o.arriveeNotifieeLe && <> · <span className="text-emerald-700 font-semibold">📦 prévenu le {new Date(o.arriveeNotifieeLe).toLocaleDateString("fr-FR")}</span></>}
                 </p>
               </div>
               {/* 💳 Payé / non payé (clic pour changer) */}

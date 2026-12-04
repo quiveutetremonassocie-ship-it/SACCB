@@ -1211,21 +1211,47 @@ function tshirtSlugOf(url: unknown): string {
   }
 }
 
-// ✅ Mail « paiement du t-shirt confirmé »
-async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string, unknown>): Promise<void> {
+// 🎫 Numéro du bon de retrait (même calcul dans l'espace adhérent : src/lib/types.ts numeroBonTshirt)
+function numeroBonTshirt(o: Record<string, unknown>): string {
+  return "TS-" + String(o.id || "").replace(/[^a-z0-9]/gi, "").slice(-6).toUpperCase();
+}
+
+// ✅ Mail « paiement du t-shirt confirmé » = BON DE RETRAIT à présenter au magasin
+async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string, unknown>, d: Record<string, unknown>): Promise<void> {
   const prenom = String(o.prenom || "");
+  const nomComplet = `${prenom} ${String(o.nom || "")}`.trim();
   const hello = prenom ? `Bonjour ${prenom},` : "Bonjour,";
-  const detail = `taille ${String(o.taille || "")}${o.nomFloque ? `, floqué « ${String(o.nomFloque)} »` : ""}`;
+  const lieu = tshirtLieuRetraitOf(d);
+  const prix = typeof d.tshirtPrice === "number" ? `${d.tshirtPrice} €` : "";
+  const payeLe = o.paidAt ? new Date(String(o.paidAt)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+  const lignes: [string, string][] = [
+    ["Nom", nomComplet],
+    ["Taille", String(o.taille || "")],
+    ...(o.sexe === "H" || o.sexe === "F" ? [["Coupe", o.sexe === "H" ? "Homme" : "Femme"] as [string, string]] : []),
+    ...(o.couleur ? [["Couleur", String(o.couleur)] as [string, string]] : []),
+    ["Flocage", o.nomFloque ? `« ${String(o.nomFloque)} »` : "Sans flocage"],
+    ["Payé le", payeLe + (prix ? ` (${prix})` : "")],
+    ["N° de bon", numeroBonTshirt(o)],
+  ];
   await sendBrevo(brevoKey, {
     from: "SACCB <contact@saccb.fr>",
     to: [to],
     subject: `${prenom ? prenom + ", " : ""}paiement de ton t-shirt confirmé`,
-    text: `${hello}\n\nLe bureau confirme la bonne réception du paiement de ton t-shirt SACCB (${detail}).\n\nIl ne te reste plus qu'à venir le chercher quand il sera disponible : on te tiendra au courant.\n\nÀ bientôt à la salle,\nLe bureau du SACCB`,
+    text: `${hello}\n\nLe bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton bon de retrait, à présenter chez ${lieu} (sur ton téléphone ou imprimé) :\n\n— BON DE RETRAIT T-SHIRT SACCB —\n${lignes.map(([k, v]) => `${k} : ${v}`).join("\n")}\n\nOn te préviendra par mail dès que ton t-shirt sera arrivé chez ${lieu}. Tu retrouves aussi ce bon dans ton espace membre sur saccb.fr.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
     html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
       <p>${escapeHtml(hello)}</p>
-      <p>Le bureau confirme la bonne réception du paiement de ton t-shirt SACCB (${escapeHtml(detail)}).</p>
-      <p>Il ne te reste plus qu'à venir le chercher quand il sera disponible : on te tiendra au courant.</p>
-      <p>À bientôt à la salle,<br/>Le bureau du SACCB</p>
+      <p>Le bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton <strong>bon de retrait</strong>, à présenter chez <strong>${escapeHtml(lieu)}</strong> (sur ton téléphone ou imprimé) :</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border: 2px dashed #0F1B26; border-radius: 10px; margin: 16px 0; border-collapse: separate;">
+        <tr><td style="padding: 12px 16px; background: #0F1B26; color: #ffffff; font-weight: bold; font-size: 16px; border-radius: 8px 8px 0 0;">🎫 Bon de retrait T-shirt SACCB</td></tr>
+        <tr><td style="padding: 12px 16px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; font-size: 15px;">
+            ${lignes.map(([k, v]) => `<tr><td style="padding: 4px 0; color: #6b7280; width: 40%;">${escapeHtml(k)}</td><td style="padding: 4px 0; font-weight: bold; color: #111827;">${escapeHtml(v)}</td></tr>`).join("")}
+          </table>
+        </td></tr>
+        <tr><td style="padding: 8px 16px; background: #E8F6EF; color: #157A55; font-weight: bold; border-radius: 0 0 8px 8px;">✓ Payé</td></tr>
+      </table>
+      <p>On te préviendra par mail dès que ton t-shirt sera arrivé chez ${escapeHtml(lieu)}. Tu retrouves aussi ce bon dans ton <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">espace membre</a>.</p>
+      <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
     </div>`,
   }).catch(() => {});
 }
@@ -1239,6 +1265,11 @@ function aujourdhuiParis(maintenant = new Date()): string {
 function tshirtDateLimiteOf(d: Record<string, unknown>): string | null {
   const v = d.tshirtDateLimite;
   return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+/** 🏬 Magasin où les adhérents récupèrent leur t-shirt (réglable dans l'admin, Intersport par défaut) */
+function tshirtLieuRetraitOf(d: Record<string, unknown>): string {
+  const v = typeof d.tshirtLieuRetrait === "string" ? d.tshirtLieuRetrait.trim() : "";
+  return v || "Intersport";
 }
 /** Commandes réellement ouvertes : interrupteur du bureau ET date limite pas dépassée */
 function tshirtOuvert(d: Record<string, unknown>): boolean {
@@ -1321,6 +1352,7 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
     const reserveText = hasPayUrl
       ? `Important : seules les commandes payées${limite ? ` avant le ${dateLongueFr(limite)} au soir` : ""} seront prises en compte. Ton t-shirt n'est réservé qu'une fois payé.`
       : "";
+    const arriveeText = `On te préviendra par mail dès que ton t-shirt sera arrivé chez ${tshirtLieuRetraitOf(newData)}.`;
     // Adhérents payés + newsletter activée (= ceux qui consentent à recevoir les news)
     const paidMembres = ((newData.membres || []) as Record<string, unknown>[])
       .filter((m) => m.ok === true && m.newsOptIn !== false)
@@ -1340,15 +1372,16 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
           from: "SACCB <contact@saccb.fr>",
           to: [r.email],
           subject: `${subjectPrefix}les t-shirts du club sont disponibles`,
-          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${limiteText ? limiteText + "\n\n" : ""}${priceText}\n\n${reserveText ? reserveText + "\n\n" : ""}Tu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ bientôt à la salle,\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.`,
+          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${limiteText ? limiteText + "\n\n" : ""}${priceText}\n\n${reserveText ? reserveText + "\n\n" : ""}${arriveeText}\n\nTu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.`,
           html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
             <p>${greeting}</p>
             <p>Le bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">saccb.fr</a> (tu peux aussi ajouter un nom ou surnom à floquer).</p>
             ${limiteText ? `<p><strong>${escapeHtml(limiteText)}</strong></p>` : ""}
             <p>${priceLine}</p>
             ${reserveText ? `<p style="background: #FFF4E5; border-left: 4px solid #E8890C; padding: 8px 12px;"><strong>${escapeHtml(reserveText)}</strong></p>` : ""}
+            <p>${escapeHtml(arriveeText)}</p>
             <p>Tu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.</p>
-            <p>À bientôt à la salle,<br/>Le bureau du SACCB</p>
+            <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
             <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">Tu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.</p>
           </div>`,
           // Désinscription en un clic (Gmail / Yahoo la demandent pour les envois groupés)
@@ -2004,7 +2037,7 @@ async function traiter(req: Request): Promise<Response> {
       for (const o of aMarquer) { o.paid = true; o.paidAt = new Date().toISOString(); o.paidVia = "helloasso"; }
       await saveDB(currentData);
       const brevoKeyT = Deno.env.get("BREVO_API_KEY");
-      if (brevoKeyT) for (const o of aMarquer) await sendTshirtPaidMail(brevoKeyT, payerEmail, o);
+      if (brevoKeyT) for (const o of aMarquer) await sendTshirtPaidMail(brevoKeyT, payerEmail, o, currentData);
       return json({ ok: true, tshirt: true, matched: aMarquer.length });
     }
 
@@ -5944,11 +5977,11 @@ async function traiter(req: Request): Promise<Response> {
         from: "SACCB <contact@saccb.fr>",
         to: [r.email],
         subject: `${r.prenom ? r.prenom + ", " : ""}un tournoi du club t'attend`,
-        text: `${salut}\n\n${lignes.join("\n\n")}\n\nÀ bientôt à la salle,\nLe bureau du SACCB`,
+        text: `${salut}\n\n${lignes.join("\n\n")}\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
         html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
           <p>${escapeHtml(salut)}</p>
           ${lignes.map((l) => `<p>${escapeHtml(l).replace("saccb.fr", '<a href="https://saccb.fr/?member=1" style="color:#1e3a5f;">saccb.fr</a>')}</p>`).join("")}
-          <p>À bientôt à la salle,<br/>Le bureau du SACCB</p>
+          <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
         </div>`,
       }).catch(() => null);
       if (res && res.ok) envoyes++;
@@ -6401,6 +6434,7 @@ async function traiter(req: Request): Promise<Response> {
       order: my,
       open: tshirtOuvert(d),
       dateLimite: tshirtDateLimiteOf(d),
+      lieuRetrait: tshirtLieuRetraitOf(d),
       price: typeof d.tshirtPrice === "number" ? d.tshirtPrice : null,
       // sizes = ancien champ (fallback compat) ; sizesH/sizesF = nouveau découpage H/F ;
       // sizesAll = union utilisée quand l'adhérent n'a pas encore choisi H ou F.
@@ -6510,7 +6544,7 @@ async function traiter(req: Request): Promise<Response> {
       const brevoKey = Deno.env.get("BREVO_API_KEY");
       const m = ((d.membres || []) as Record<string, unknown>[]).find((x) => String(x.id) === String(o.membreId));
       const to = String(m?.email || "");
-      if (brevoKey && to) { await sendTshirtPaidMail(brevoKey, to, o); mailEnvoye = true; }
+      if (brevoKey && to) { await sendTshirtPaidMail(brevoKey, to, o, d); mailEnvoye = true; }
     }
     return json({ ok: true, mailEnvoye });
   }
@@ -6548,13 +6582,13 @@ async function traiter(req: Request): Promise<Response> {
         from: "SACCB <contact@saccb.fr>",
         to: [to],
         subject: `${prenom ? prenom + ", " : ""}ton t-shirt du club`,
-        text: `${hello}\n\nPetit rappel du bureau : ton t-shirt SACCB (taille ${o.taille}${o.nomFloque ? `, floqué « ${o.nomFloque} »` : ""}) n'est pas encore réglé. Le montant est${prixTxt}.\n\n${payTxt}\n\nSi tu as déjà payé, ne tiens pas compte de ce message.\n\nÀ bientôt à la salle,\nLe bureau du SACCB`,
+        text: `${hello}\n\nPetit rappel du bureau : ton t-shirt SACCB (taille ${o.taille}${o.nomFloque ? `, floqué « ${o.nomFloque} »` : ""}) n'est pas encore réglé. Le montant est${prixTxt}.\n\n${payTxt}\n\nSi tu as déjà payé, ne tiens pas compte de ce message.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
         html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
           <p>${escapeHtml(hello)}</p>
           <p>Petit rappel du bureau : ton t-shirt SACCB (taille ${escapeHtml(String(o.taille || ""))}${o.nomFloque ? `, floqué « ${escapeHtml(String(o.nomFloque))} »` : ""}) n'est pas encore réglé. Le montant est${escapeHtml(prixTxt)}.</p>
           ${payHtml}
           <p>Si tu as déjà payé, ne tiens pas compte de ce message.</p>
-          <p>À bientôt à la salle,<br/>Le bureau du SACCB</p>
+          <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
         </div>`,
       }).catch(() => null);
       if (r && r.ok) {
@@ -6572,6 +6606,62 @@ async function traiter(req: Request): Promise<Response> {
       status: "sent",
     });
     return json({ ok: true, sent, total: orders.length });
+  }
+
+  // 📦 [ADMIN] Prévenir par mail que les t-shirts sont arrivés au magasin (uniquement les commandes PAYÉES)
+  //    Sans orderIds : toutes les commandes payées pas encore prévenues. Avec orderIds : celles-là (renvoi possible).
+  if (action === "admin_tshirt_arrivee") {
+    const brevoKey = Deno.env.get("BREVO_API_KEY");
+    if (!brevoKey) return json({ ok: false, reason: "Service email non configuré." });
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    if (droitsAdmin(d, qui).lectureSeule) return json({ ok: false, reason: "Votre accès est en lecture seule." }, 403);
+    const ids = Array.isArray(body.orderIds) ? (body.orderIds as unknown[]).map(String) : null;
+    const lieu = tshirtLieuRetraitOf(d);
+    const membres = (d.membres || []) as Record<string, unknown>[];
+    const cibles = ((d.tshirtOrders || []) as Record<string, unknown>[])
+      .filter((o) => o.paid === true && (ids ? ids.includes(String(o.id)) : !o.arriveeNotifieeLe));
+    let sent = 0;
+    for (const o of cibles) {
+      const m = membres.find((x) => String(x.id) === String(o.membreId));
+      const to = String(m?.email || "");
+      if (!to) continue;
+      const prenom = String(o.prenom || "");
+      const hello = prenom ? `Bonjour ${prenom},` : "Bonjour,";
+      const detail = `taille ${String(o.taille || "")}${o.couleur ? `, ${String(o.couleur)}` : ""}${o.nomFloque ? `, floqué « ${String(o.nomFloque)} »` : ""}`;
+      const r = await sendBrevo(brevoKey, {
+        from: "SACCB <contact@saccb.fr>",
+        to: [to],
+        subject: `${prenom ? prenom + ", " : ""}ton t-shirt du club est arrivé`,
+        text: `${hello}\n\nBonne nouvelle : ton t-shirt SACCB (${detail}) est arrivé chez ${lieu}. Tu peux passer le récupérer dès maintenant.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
+        html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
+          <p>${escapeHtml(hello)}</p>
+          <p>Bonne nouvelle : ton t-shirt SACCB (${escapeHtml(detail)}) est arrivé chez <strong>${escapeHtml(lieu)}</strong>. Tu peux passer le récupérer dès maintenant.</p>
+          <p>À très vite sur les terrains 🏸<br/>Le bureau du SACCB</p>
+        </div>`,
+      }).catch(() => null);
+      if (r && r.ok) {
+        sent++;
+        o.arriveeNotifieeLe = new Date().toISOString();
+      }
+      await sleep(EMAIL_THROTTLE_MS);
+    }
+    if (sent > 0) {
+      d.adminJournal = noterJournal(d.adminJournal, qui, ip, [`📦 T-shirts arrivés chez ${lieu} : ${sent} adhérent${sent > 1 ? "s" : ""} prévenu${sent > 1 ? "s" : ""}`]);
+      await saveDB(d);
+    }
+    await logEmailToHistory(supabaseAdmin, {
+      type: "tshirt_arrivee",
+      subject: "T-shirt arrivé au magasin",
+      recipients: [],
+      sentCount: sent,
+      status: sent === cibles.length ? "sent" : sent > 0 ? "partial" : "failed",
+    });
+    return json({ ok: true, sent, total: cibles.length });
   }
 
   // 👕 [ADMIN] Supprime une commande t-shirt
@@ -6769,6 +6859,11 @@ async function traiter(req: Request): Promise<Response> {
 
     const tshirtJustOpened = d.tshirtOpen !== true && body.open === true;
     if (typeof body.open === "boolean") d.tshirtOpen = body.open;
+    // 🏬 Lieu de retrait (texte court) ; "" pour revenir à Intersport
+    if (typeof body.lieuRetrait === "string") {
+      const l = sanitize(body.lieuRetrait).trim().slice(0, 60);
+      if (l) d.tshirtLieuRetrait = l; else delete d.tshirtLieuRetrait;
+    }
     // 📅 Date limite (AAAA-MM-JJ) ; null ou "" pour la retirer
     if (body.dateLimite === null || body.dateLimite === "") delete d.tshirtDateLimite;
     else if (typeof body.dateLimite === "string") {

@@ -223,6 +223,7 @@ export type TshirtOrder = {
   paidVia?: string;        // "helloasso" si marqué payé automatiquement par HelloAsso
   notes?: string;          // note admin libre
   saison?: string;
+  arriveeNotifieeLe?: string; // 📦 mail « ton t-shirt est arrivé au magasin » envoyé le (ISO)
   // 🙋 Demande de changement envoyée par l'adhérent (commande payée = plus modifiable par lui)
   demande?: {
     texte: string;
@@ -232,6 +233,11 @@ export type TshirtOrder = {
     reponduLe?: string;
   };
 };
+
+/** 🎫 Numéro du bon de retrait t-shirt (même calcul que le serveur : numeroBonTshirt dans public-api) */
+export function numeroBonTshirt(o: { id: string }): string {
+  return "TS-" + String(o.id || "").replace(/[^a-z0-9]/gi, "").slice(-6).toUpperCase();
+}
 
 // 🖼️ Photo du catalogue t-shirts (en plus du PDF)
 export type TshirtPhoto = {
@@ -426,6 +432,7 @@ export type DB = {
   // 👕 Commande de t-shirts (membres connectés uniquement)
   tshirtOpen?: boolean; // Section commande t-shirt visible/ouverte dans l'espace membre
   tshirtDateLimite?: string; // 📅 AAAA-MM-JJ : commandes fermées automatiquement le lendemain (heure de Paris)
+  tshirtLieuRetrait?: string; // 🏬 Magasin où l'on récupère les t-shirts (Intersport si vide)
   tshirtPrice?: number; // Prix unitaire du t-shirt (€) — optionnel, affiché côté membre
   tshirtPaymentUrl?: string; // 💳 lien HelloAsso pour payer le t-shirt en ligne (facultatif)
   // 📏 Tailles proposées aux adhérents (parmi TSHIRT_SIZES_ALL).

@@ -902,3 +902,44 @@ test("t-shirts : le mail d'ouverture annonce la date limite", async () => {
   assert.match(m.htmlContent, /15 janvier/);
   assert.match(m.textContent, /seules les commandes payées avant le jeudi 15 janvier au soir seront prises en compte/, "payer = réserver");
 });
+
+test("t-shirts : « arrivés au magasin » ne prévient que les commandes payées, une seule fois, et c'est noté au journal", async () => {
+  etat.mailsReussis = true;
+  etat.base.tshirtLieuRetrait = "Intersport Montivilliers";
+  etat.base.tshirtOrders = [
+    { id: "tsA", membreId: "m-marie", prenom: "Marie", nom: "Secrète", taille: "S", createdAt: "2026-11-01T00:00:00Z", paid: true },
+    { id: "tsB", membreId: "m-paul", prenom: "Paul", nom: "Attente", taille: "L", createdAt: "2026-11-01T00:00:00Z" },
+  ];
+  etat.base.adminEmails = [ADMIN.email, { email: "lecteur@exemple.fr", readOnly: true }];
+  etat.base.adminCredentials = [...(etat.base.adminCredentials ?? []), { email: "lecteur@exemple.fr", code: "CodeLecteur7", readOnly: true }];
+  const lecteur = await appeler({ action: "admin_tshirt_arrivee", adminEmail: "lecteur@exemple.fr", adminCode: "CodeLecteur7" });
+  assert.notEqual(lecteur.json?.ok, true);
+  assert.deepEqual(mailsIntercepte(), []);
+  const r = await appeler({ action: "admin_tshirt_arrivee", adminEmail: ADMIN.email, adminCode: ADMIN.code });
+  assert.equal(r.json?.ok, true, r.texte);
+  assert.equal(r.json.sent, 1);
+  // (filtre sur l’objet : les mails en tâche de fond d’un test précédent peuvent encore arriver)
+  const mails = mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c)).filter((m) => /est arrivé/.test(m.subject));
+  assert.equal(mails.length, 1, "seule la commande payée est prévenue");
+  assert.equal(mails[0].to[0].email, "marie.secrete@exemple.fr");
+  assert.match(mails[0].textContent, /arrivé chez Intersport Montivilliers/);
+  assert.ok(etat.base.tshirtOrders[0].arriveeNotifieeLe);
+  assert.equal(etat.base.tshirtOrders[1].arriveeNotifieeLe, undefined);
+  assert.ok(etat.base.adminJournal.some((j) => j.actions.some((a) => /T-shirts arrivés/.test(a))));
+  const encore = await appeler({ action: "admin_tshirt_arrivee", adminEmail: ADMIN.email, adminCode: ADMIN.code });
+  assert.equal(encore.json.total, 0, "personne n'est prévenu deux fois");
+});
+
+test("t-shirts : le mail « paiement confirmé » est un bon de retrait (nom, taille, flocage, n° de bon, magasin)", async () => {
+  etat.mailsReussis = true;
+  etat.base.tshirtPrice = 15;
+  etat.base.tshirtOrders = [{ id: "tshirt-123-abc9xz", membreId: "m-marie", prenom: "Marie", nom: "Secrète", taille: "M", sexe: "F", couleur: "Bleu", nomFloque: "MARIE", createdAt: "2026-11-01T00:00:00Z" }];
+  const r = await appeler({ action: "admin_tshirt_paid", adminEmail: ADMIN.email, adminCode: ADMIN.code, orderId: "tshirt-123-abc9xz", paid: true, notify: true });
+  assert.equal(r.json?.ok, true, r.texte);
+  assert.equal(r.json.mailEnvoye, true);
+  const m = mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c)).find((x) => /paiement de ton t-shirt/.test(x.subject));
+  for (const attendu of ["Marie Secrète", "Taille : M", "Coupe : Femme", "Couleur : Bleu", "« MARIE »", "15 €", "N° de bon : TS-ABC9XZ", "chez Intersport"]) {
+    assert.ok(m.textContent.includes(attendu), `le bon contient « ${attendu} »`);
+  }
+  assert.match(m.htmlContent, /Bon de retrait/);
+});

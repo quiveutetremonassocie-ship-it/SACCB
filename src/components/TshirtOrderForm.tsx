@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Shirt, CheckCircle2, RefreshCw } from "lucide-react";
 import { fetchPublicDB, memberDemandeChangementTshirt, memberGetMyTshirtOrder, memberSubmitTshirtOrder } from "@/lib/db";
-import { TSHIRT_SIZES_DEFAULT, type TshirtOrder, type TshirtPhoto } from "@/lib/types";
+import { TSHIRT_SIZES_DEFAULT, numeroBonTshirt, type TshirtOrder, type TshirtPhoto } from "@/lib/types";
 
 type Taille = string;
 type Sexe = "H" | "F";
@@ -33,6 +33,7 @@ export default function TshirtOrderForm({
   const [sexeChoisi, setSexeChoisi] = useState<Sexe | null>(null);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [dateLimite, setDateLimite] = useState<string | null>(null); // 📅 AAAA-MM-JJ
+  const [lieuRetrait, setLieuRetrait] = useState("Intersport"); // 🏬 magasin de retrait
   const limiteTexte = dateLimite
     ? new Date(dateLimite + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })
     : null;
@@ -120,9 +121,11 @@ export default function TshirtOrderForm({
           paymentUrl?: string;
           order?: TshirtOrder | null;
           dateLimite?: string | null;
+          lieuRetrait?: string;
         };
         setOpen(data.open === true);
         setDateLimite(typeof data.dateLimite === "string" ? data.dateLimite : null);
+        if (typeof data.lieuRetrait === "string" && data.lieuRetrait) setLieuRetrait(data.lieuRetrait);
         setPrice(typeof data.price === "number" ? data.price : null);
         const legacy = Array.isArray(data.sizes) && data.sizes.length > 0 ? data.sizes : TSHIRT_SIZES_DEFAULT;
         const sH = Array.isArray(data.sizesH) && data.sizesH.length > 0 ? data.sizesH : legacy;
@@ -216,7 +219,8 @@ export default function TshirtOrderForm({
   }
 
   if (loading) return null;
-  if (!open) return null;
+  // Commandes fermées : on garde quand même la commande PAYÉE visible (bon de retrait, « ton t-shirt est arrivé »)
+  if (!open && !order?.paid) return null;
 
   // Pas de code en mémoire → on le demande pour accéder à la commande
   if (!effCode) {
@@ -272,9 +276,30 @@ export default function TshirtOrderForm({
         </div>
         {/* 💳 Paiement */}
         {order.paid ? (
-          <p className="mt-3 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-            ✓ Payé — il ne te reste plus qu&apos;à venir chercher ton t-shirt !
-          </p>
+          <>
+            {order.arriveeNotifieeLe ? (
+              <p className="mt-3 text-sm font-bold text-white bg-[#157A55] rounded-xl px-3 py-2">
+                📦 Ton t-shirt est arrivé chez {lieuRetrait} : tu peux aller le chercher avec ce bon !
+              </p>
+            ) : (
+              <p className="mt-3 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                ✓ Payé. On te prévient par mail dès que ton t-shirt arrive chez {lieuRetrait}.
+              </p>
+            )}
+            {/* 🎫 Bon de retrait à montrer au magasin */}
+            <div className="mt-3 border-2 border-dashed border-[#0F1B26] rounded-xl overflow-hidden bg-white">
+              <p className="bg-[#0F1B26] text-white font-bold text-sm px-3 py-2">🎫 Bon de retrait, à montrer chez {lieuRetrait}</p>
+              <dl className="px-3 py-2 text-sm grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                <dt className="text-slate-500">Nom</dt><dd className="font-bold">{order.prenom} {order.nom}</dd>
+                <dt className="text-slate-500">Taille</dt><dd className="font-bold">{order.taille}{order.sexe === "H" ? " (homme)" : order.sexe === "F" ? " (femme)" : ""}</dd>
+                {order.couleur && (<><dt className="text-slate-500">Couleur</dt><dd className="font-bold">{order.couleur}</dd></>)}
+                <dt className="text-slate-500">Flocage</dt><dd className="font-bold">{order.nomFloque ? `« ${order.nomFloque} »` : "Sans flocage"}</dd>
+                {order.paidAt && (<><dt className="text-slate-500">Payé le</dt><dd className="font-bold">{new Date(order.paidAt).toLocaleDateString("fr-FR")}{price !== null ? ` (${price} €)` : ""}</dd></>)}
+                <dt className="text-slate-500">N° de bon</dt><dd className="font-bold font-mono">{numeroBonTshirt(order)}</dd>
+              </dl>
+              <p className="bg-[#E8F6EF] text-[#157A55] font-bold text-sm px-3 py-1.5">✓ Payé</p>
+            </div>
+          </>
         ) : paymentUrl ? (
           <div className="mt-3">
             <a
