@@ -713,6 +713,49 @@ async function loadWelcomeAttachments(
   return attachments;
 }
 
+// 🔕 DÉSINSCRIPTION DES NOUVELLES DU CLUB (lien dans les mails + bouton « Se désabonner » de Gmail / Yahoo)
+// Jeton = signature (HMAC) de l'adresse : l'adresse n'apparaît jamais dans le lien, et personne ne
+// peut fabriquer le lien d'un autre. Le serveur retrouve l'adhérent en recalculant les jetons.
+async function jetonDesabonnement(email: string): Promise<string> {
+  const cle = new TextEncoder().encode("desabonnement:" + (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""));
+  const k = await crypto.subtle.importKey("raw", cle, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(String(email || "").toLowerCase().trim())));
+  let bin = "";
+  for (const b of sig) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 32);
+}
+/** Lien appelé directement par Gmail / Yahoo (désinscription en un clic, RFC 8058) */
+async function lienDesabonnementApi(email: string): Promise<string> {
+  return `${Deno.env.get("SUPABASE_URL")}/functions/v1/public-api?desabonner=${await jetonDesabonnement(email)}`;
+}
+/** Lien affiché dans le mail : page de saccb.fr avec un bouton de confirmation */
+async function lienDesabonnementSite(email: string): Promise<string> {
+  return `https://saccb.fr/desabonnement/?t=${await jetonDesabonnement(email)}`;
+}
+/** Désinscrit l'adhérent (toutes ses fiches avec cette adresse). Les mails importants (paiement, inscription…) continuent. */
+async function appliquerDesabonnement(jeton: string, ip: string): Promise<{ ok: boolean; trouve: boolean }> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(jeton)) return { ok: false, trouve: false };
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const acces = createDbAccess(sb);
+  const { data } = await acces.loadDB();
+  if (!data) return { ok: false, trouve: false };
+  const d = data.data as Record<string, unknown>;
+  const membres = (d.membres || []) as Record<string, unknown>[];
+  const concernes: Record<string, unknown>[] = [];
+  for (const m of membres) {
+    if (m.email && (await jetonDesabonnement(String(m.email))) === jeton) concernes.push(m);
+  }
+  if (concernes.length === 0) return { ok: true, trouve: false };
+  const aChanger = concernes.filter((m) => m.newsOptIn !== false);
+  if (aChanger.length > 0) {
+    for (const m of aChanger) m.newsOptIn = false;
+    d.adminJournal = noterJournal(d.adminJournal, String(concernes[0].email || "").toLowerCase(), ip, [`🔕 ${String(concernes[0].nom || "Un adhérent")} s'est désabonné des nouvelles du club (lien du mail)`]);
+    const { error } = await acces.saveDB(d);
+    if (error) return { ok: false, trouve: true };
+  }
+  return { ok: true, trouve: true };
+}
+
 async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Response> {
   // 📨 Si une adresse de réception inbound est configurée (INBOUND_REPLY_ADDRESS),
   // on l'injecte comme Reply-To par défaut. Ainsi quand un destinataire répond,
@@ -721,6 +764,23 @@ async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Respo
   const inboundReply = Deno.env.get("INBOUND_REPLY_ADDRESS");
   if (inboundReply && !payload.reply_to) {
     payload = { ...payload, reply_to: inboundReply };
+  }
+  // 🔕 Mails groupés (ceux qui demandent un en-tête de désinscription) : chaque destinataire reçoit
+  // SON lien https signé. Avant, l'en-tête annonçait « en un clic » avec seulement une adresse mail,
+  // ce que Gmail / Yahoo considèrent comme invalide (pas de bouton « Se désabonner » → clics sur « Spam »).
+  const dest = (Array.isArray(payload.to) ? payload.to : [payload.to]).filter(Boolean).map(String);
+  const seul = dest.length === 1 && !(payload.bcc && payload.bcc.length);
+  if (payload.headers && payload.headers["List-Unsubscribe"]) {
+    const reste = { ...payload.headers };
+    delete reste["List-Unsubscribe-Post"];
+    payload = seul
+      ? { ...payload, headers: { ...reste, "List-Unsubscribe": `<${await lienDesabonnementApi(dest[0])}>, <mailto:contact@saccb.fr?subject=unsubscribe>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }
+      : { ...payload, headers: { ...reste, "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>" } };
+  }
+  // Lien de désinscription visible dans le texte du mail ({{lien_desabonnement}})
+  if ((payload.html || "").includes("{{lien_desabonnement}}") || (payload.text || "").includes("{{lien_desabonnement}}")) {
+    const lien = seul ? await lienDesabonnementSite(dest[0]) : "https://saccb.fr/?member=1";
+    payload = { ...payload, html: payload.html?.split("{{lien_desabonnement}}").join(lien), text: payload.text?.split("{{lien_desabonnement}}").join(lien) };
   }
   // Essai Brevo
   try {
@@ -1365,7 +1425,7 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
           from: "SACCB <contact@saccb.fr>",
           to: [r.email],
           subject: `${subjectPrefix}les t-shirts du club sont disponibles`,
-          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${limiteText ? limiteText + "\n\n" : ""}${priceText}\n\n${reserveText ? reserveText + "\n\n" : ""}${arriveeText}\n\nTu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.`,
+          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${limiteText ? limiteText + "\n\n" : ""}${priceText}\n\n${reserveText ? reserveText + "\n\n" : ""}${arriveeText}\n\nTu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club : {{lien_desabonnement}}`,
           html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
             <p>${greeting}</p>
             <p>Le bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">saccb.fr</a> (tu peux aussi ajouter un nom ou surnom à floquer).</p>
@@ -1375,7 +1435,7 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
             <p>${escapeHtml(arriveeText)}</p>
             <p>Tu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.</p>
             <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
-            <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">Tu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club, réponds simplement à ce mail.</p>
+            <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">Tu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club : <a href="{{lien_desabonnement}}" style="color: #6b7280;">se désabonner</a>.</p>
           </div>`,
           // Désinscription en un clic (Gmail / Yahoo la demandent pour les envois groupés)
           headers: {
@@ -1909,6 +1969,18 @@ async function traiter(req: Request): Promise<Response> {
   // Pré-vol CORS
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
+  }
+
+  // 🔕 Lien de désinscription des mails (…/public-api?desabonner=JETON)
+  //    POST = « Se désabonner » de Gmail / Yahoo (en un clic, RFC 8058) ; GET = lien ouvert dans un navigateur
+  //    → page de confirmation sur saccb.fr (un GET ne désinscrit jamais : les antivirus des messageries ouvrent les liens).
+  const jetonUrl = new URL(req.url).searchParams.get("desabonner");
+  if (jetonUrl !== null) {
+    const ipD = ipClient(req);
+    if (req.method === "GET") return Response.redirect(`https://saccb.fr/desabonnement/?t=${encodeURIComponent(jetonUrl.slice(0, 64))}`, 302);
+    if (isRateLimited(ipD)) return new Response("Trop de requêtes", { status: 429 });
+    const r = await appliquerDesabonnement(jetonUrl, ipD);
+    return new Response(r.ok ? "Désinscription enregistrée." : "Lien invalide.", { status: r.ok ? 200 : 400, headers: { ...corsHeaders, "Content-Type": "text/plain; charset=utf-8" } });
   }
 
   if (req.method !== "POST") {
@@ -6443,6 +6515,14 @@ async function traiter(req: Request): Promise<Response> {
       photos,
       paymentUrl: typeof d.tshirtPaymentUrl === "string" && d.tshirtPaymentUrl ? d.tshirtPaymentUrl : null,
     });
+  }
+
+  // 🔕 Désinscription depuis la page saccb.fr/desabonnement (bouton de confirmation)
+  if (action === "desabonner") {
+    const r = await appliquerDesabonnement(String(body.t || "").slice(0, 64), ip);
+    if (!r.ok) return json({ ok: false, reason: "Ce lien n'est pas valide." }, 400);
+    if (!r.trouve) return json({ ok: false, reason: "Aucun adhérent ne correspond à ce lien (adresse changée ou supprimée ?)." }, 404);
+    return json({ ok: true });
   }
 
   // 🙋 L'adhérent demande un changement sur sa commande payée (le bureau répond depuis l'admin)

@@ -3,7 +3,7 @@ import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { demarrer, appeler, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
+import { demarrer, appeler, appelerAdresse, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
 import { RACINE } from "./outils/compiler.mjs";
 import { ADMIN, SECRETS, baseDeTest, chiffrer } from "./outils/donnees.mjs";
 
@@ -257,7 +257,7 @@ test("inscription avec demande de tarif remisé : en attente, le bureau est pré
   const d = await appeler({ action: "admin_remise_decision", adminEmail: ADMIN.email, adminCode: ADMIN.code, membreId: remi.id, accepter: true });
   assert.equal(d.json?.ok, true, d.texte);
   assert.equal(etat.base.membres.find((m) => m.id === remi.id).remise.statut, "acceptee");
-  const mail = sujets().find((s) => s.includes("remi@exemple.fr"));
+  const mail = sujets().find((s) => s.includes("remi@exemple.fr") && s.startsWith("✅ Tarif adulte remisé"));
   assert.ok(mail && mail.includes("accepté par le bureau du SACCB") && mail.includes("tarif-etudiant"), "mail vert avec le lien de paiement");
   // Son espace affiche le tarif remisé et le bon lien
   const s = await appeler({ action: "check_session", email: "remi@exemple.fr", membreId: remi.id });
@@ -271,7 +271,7 @@ test("refus du tarif remisé : un nouvel inscrit doit refaire son inscription, u
   const nouveau = etat.base.membres.find((m) => m.email === "nouveau@exemple.fr");
   etat.appelsExterieurs = [];
   await appeler({ action: "admin_remise_decision", adminEmail: ADMIN.email, adminCode: ADMIN.code, membreId: nouveau.id, accepter: false });
-  const m1 = sujets().find((s) => s.includes("nouveau@exemple.fr"));
+  const m1 = sujets().find((s) => s.includes("nouveau@exemple.fr") && s.startsWith("Tarif adulte remisé refusé"));
   assert.ok(m1 && m1.includes("refusé par le bureau du SACCB") && m1.includes("refaire ton inscription"), m1);
   // Ancien adhérent (Paul) au renouvellement
   const r = await appeler({ action: "member_set_type", email: "paul.attente@exemple.fr", code: "CodePaul", membreId: "m-paul", type: "AdulteRemise" });
@@ -279,7 +279,7 @@ test("refus du tarif remisé : un nouvel inscrit doit refaire son inscription, u
   assert.equal(etat.base.membres.find((m) => m.id === "m-paul").type, "Adulte");
   etat.appelsExterieurs = [];
   await appeler({ action: "admin_remise_decision", adminEmail: ADMIN.email, adminCode: ADMIN.code, membreId: "m-paul", accepter: false });
-  const m2 = sujets().find((s) => s.includes("paul.attente@exemple.fr"));
+  const m2 = sujets().find((s) => s.includes("paul.attente@exemple.fr") && s.startsWith("Tarif adulte remisé refusé"));
   assert.ok(m2 && m2.includes("refusé") && m2.includes("espace adhérent"), m2);
   assert.equal(etat.base.membres.find((m) => m.id === "m-paul").remise.statut, "refusee");
 });
@@ -944,4 +944,54 @@ test("t-shirts : le mail « paiement confirmé » est un bon de retrait (nom, ta
   assert.match(m.htmlContent, /Bon de retrait/);
   assert.ok(!/N° de bon/.test(m.textContent), "plus de numéro de bon");
   assert.ok(!/15 €|15€/.test(m.textContent + m.htmlContent), "pas de montant sur le bon de retrait");
+});
+
+test("désinscription : chaque mail groupé porte SON lien signé (bouton « Se désabonner » de Gmail), qui coupe seulement les nouvelles et est noté au journal", async () => {
+  etat.mailsReussis = true;
+  etat.base.membres.find((m) => m.id === "m-paul").ok = true;
+  await appeler({ action: "admin_set_tshirt", adminEmail: ADMIN.email, adminCode: ADMIN.code, open: true, notify: true });
+  const lus = () => mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c)).filter((m) => /t-shirts du club/.test(m.subject));
+  const deux = () => ["marie.secrete@exemple.fr", "paul.attente@exemple.fr"].every((a) => lus().some((x) => x.to[0].email === a));
+  for (let i = 0; i < 80 && !deux(); i++) await new Promise((r) => setTimeout(r, 100));
+  const m = lus().find((x) => x.to[0].email === "marie.secrete@exemple.fr");
+  const p = lus().find((x) => x.to[0].email === "paul.attente@exemple.fr");
+  assert.ok(m && p, "les deux adhérents reçoivent le mail");
+  const entete = m.headers["List-Unsubscribe"];
+  assert.match(entete, /^<http:\/\/fausse-base\.test\/functions\/v1\/public-api\?desabonner=[A-Za-z0-9_-]{32}>, <mailto:contact@saccb\.fr\?subject=unsubscribe>$/);
+  assert.equal(m.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
+  assert.ok(!/marie|secrete/i.test(entete), "l'adresse n'apparaît jamais dans le lien");
+  assert.notEqual(p.headers["List-Unsubscribe"], entete, "chacun a son propre lien");
+  const jeton = entete.match(/desabonner=([A-Za-z0-9_-]+)/)[1];
+  assert.ok(m.htmlContent.includes(`https://saccb.fr/desabonnement/?t=${jeton}`), "lien visible dans le mail");
+  assert.ok(m.textContent.includes(`https://saccb.fr/desabonnement/?t=${jeton}`));
+  assert.ok(!m.htmlContent.includes("{{lien_desabonnement}}") && !m.textContent.includes("{{lien_desabonnement}}"));
+  // Ouvrir le lien (navigateur, antivirus de la messagerie) ne désinscrit pas : page de confirmation
+  const ouvert = await appelerAdresse(`?desabonner=${jeton}`, "GET");
+  assert.equal(ouvert.status, 302);
+  assert.equal(ouvert.location, `https://saccb.fr/desabonnement/?t=${jeton}`);
+  assert.notEqual(etat.base.membres.find((x) => x.id === "m-marie").newsOptIn, false);
+  // Gmail « Se désabonner » : POST en un clic
+  const clic = await appelerAdresse(`?desabonner=${jeton}`, "POST", "List-Unsubscribe=One-Click");
+  assert.equal(clic.status, 200, clic.texte);
+  const marie = etat.base.membres.find((x) => x.id === "m-marie");
+  assert.equal(marie.newsOptIn, false);
+  assert.equal(marie.ok, true, "rien d'autre ne bouge sur sa fiche");
+  assert.equal(marie.email, "marie.secrete@exemple.fr");
+  assert.notEqual(etat.base.membres.find((x) => x.id === "m-paul").newsOptIn, false, "seule Marie est désinscrite");
+  assert.ok(etat.base.adminJournal.some((j) => j.actions.some((a) => /🔕 Marie Secrète s'est désabonné/.test(a))));
+});
+
+test("désinscription depuis la page du site : le bouton désinscrit, un deuxième clic ne réécrit rien, un faux lien est refusé", async () => {
+  const jeton = await serveur.jetonDesabonnement(" Marie.Secrete@exemple.fr");
+  assert.equal(jeton, await serveur.jetonDesabonnement("marie.secrete@exemple.fr"), "majuscules et espaces ignorés");
+  assert.equal((await appeler({ action: "desabonner", t: "n'importe quoi" })).status, 400);
+  assert.equal((await appeler({ action: "desabonner", t: "A".repeat(32) })).status, 404, "aucun adhérent pour un jeton inventé");
+  assert.equal((await appelerAdresse("?desabonner=abc", "POST", "List-Unsubscribe=One-Click")).status, 400);
+  assert.equal(etat.ecritures, 0, "rien n'a été écrit");
+  const r = await appeler({ action: "desabonner", t: jeton });
+  assert.equal(r.json?.ok, true, r.texte);
+  assert.equal(etat.base.membres.find((x) => x.id === "m-marie").newsOptIn, false);
+  const avant = etat.ecritures;
+  assert.equal((await appeler({ action: "desabonner", t: jeton })).json?.ok, true);
+  assert.equal(etat.ecritures, avant, "déjà désinscrite : pas de nouvelle écriture ni de ligne au journal");
 });

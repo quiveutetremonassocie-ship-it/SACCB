@@ -365,6 +365,20 @@ export async function adminTshirtRelance(adminEmail: string, adminCode: string, 
   }
 }
 
+// 🔕 Désinscription des nouvelles du club (page saccb.fr/desabonnement, jeton reçu dans le mail)
+export async function desabonnerNouvelles(t: string): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: JSON.stringify({ action: "desabonner", t }),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Erreur réseau" };
+  }
+}
+
 // 📦 [ADMIN] Prévient par mail que les t-shirts payés sont arrivés au magasin (sans orderIds : les payés pas encore prévenus)
 export async function adminTshirtArrivee(adminEmail: string, adminCode: string, orderIds?: string[]): Promise<{ ok: boolean; sent?: number; total?: number; reason?: string }> {
   try {

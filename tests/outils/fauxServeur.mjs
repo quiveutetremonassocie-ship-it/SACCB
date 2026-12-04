@@ -128,7 +128,7 @@ export async function demarrer() {
   };
   const url = compiler("supabase/functions/public-api/index.ts", "serveur.mjs", (s) =>
     s.replace(`import { createClient } from "https://esm.sh/@supabase/supabase-js@2";`, `import { createClient } from "@supabase/supabase-js";`)
-      + "\nexport { merge3, erreurScoreLive, lireClassementBwf, lireCalendrierBwf, actualiserClassementBwf };\n");
+      + "\nexport { merge3, erreurScoreLive, lireClassementBwf, lireCalendrierBwf, actualiserClassementBwf, jetonDesabonnement };\n");
   const mod = await import(url);
   if (!gestionnaire) throw new Error("Le serveur n'a pas démarré");
   return mod;
@@ -146,4 +146,15 @@ export async function appeler(corps, ip, entetes = {}) {
   let json = null;
   try { json = JSON.parse(texte); } catch { /* pas du JSON */ }
   return { status: res.status, texte, json };
+}
+
+/** Requête brute sur une adresse précise (ex. lien de désinscription appelé par Gmail : POST …?desabonner=JETON) */
+export async function appelerAdresse(chemin, methode = "GET", corps = null) {
+  const req = new Request("http://serveur.test/" + chemin, {
+    method: methode,
+    headers: { "x-forwarded-for": `10.9.${Math.floor(++n / 250)}.${n % 250}`, ...(corps ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
+    body: corps,
+  });
+  const res = await gestionnaire(req);
+  return { status: res.status, texte: await res.text(), location: res.headers.get("location") };
 }
