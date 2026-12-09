@@ -6619,8 +6619,8 @@ async function traiter(req: Request): Promise<Response> {
       adherent: adherentInfo(membre),
       agenda,
       membreNoms: membre.ok === true ? membreNoms : [],
-      // ❓ Questions au bureau : les siennes + celles « pour tous » qui ont une réponse
-      questions: questionsOuvertes ? vueQuestionsAdherent(d, String(membre.id || "")) : undefined,
+      // ❓ Questions au bureau (adhérents à jour seulement) : les siennes + celles « pour tous » qui ont une réponse
+      questions: questionsOuvertes && membre.ok === true ? vueQuestionsAdherent(d, String(membre.id || "")) : undefined,
       // 🎓 État du justificatif pour l'espace membre d'un étudiant (fourni le…)
       justificatif: membre.type === "Etudiant" ? { fourni: justifOk, date: justifOk ? justif?.uploadedAt : undefined, nom: justifOk ? justif?.name : undefined } : undefined,
     });

@@ -1283,6 +1283,10 @@ test("questions au bureau : chacun voit les siennes ; les « pour tous » n'appa
   assert.equal(lea[0].reponse, "Oui, le samedi");
   const brut = JSON.stringify(lea);
   assert.ok(!/Marie|m-marie|perso de Marie|sans réponse/.test(brut), "ni nom, ni identifiant, ni autres questions : " + brut);
+  // Inscrit mais adhésion pas encore validée (Paul) : rien n'est envoyé
+  assert.equal(await vueDe({ email: "paul.attente@exemple.fr", membreId: "m-paul", code: "CodePaul" }), undefined, "réservé aux adhérents à jour");
+  // Visiteur sans compte : pas de session, donc rien non plus
+  assert.equal(await vueDe({ email: "inconnu@exemple.fr", membreId: "m-inconnu", code: "Xyz" }), undefined);
   // Rubrique masquée par le bureau : rien n'est envoyé et on ne peut plus poser de question
   etat.base.sectionsVisible = { questions: false };
   assert.equal(await vueDe(MARIE), undefined);

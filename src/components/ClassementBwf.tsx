@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ChevronDown } from "lucide-react";
 import {
   DISCIPLINES, SOURCE_BWF, SOURCE_WIKIPEDIA, ageEnJours, nomsDePays,
   type ClassementDiscipline, type Discipline, type LigneClassement,
@@ -112,18 +113,37 @@ function periode(debut: string, fin: string): string {
   return d.getMonth() === f.getMonth() ? `${d.getDate()}–${f.getDate()} ${mois(f)}` : `${d.getDate()} ${mois(d)} – ${f.getDate()} ${mois(f)}`;
 }
 
-function ProchainsTournois({ calendrier, discipline, titre }: { calendrier: TournoiBwf[]; discipline: Discipline; titre: string }) {
+/** Bouton d'un menu repliable (fermé au départ pour que la rubrique prenne peu de place) */
+function EnTeteRepli({ id, titre, detail, ouvert, onBasculer }: { id: string; titre: string; detail: string; ouvert: boolean; onBasculer: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onBasculer}
+      aria-expanded={ouvert}
+      aria-controls={id}
+      className="w-full flex items-center justify-between gap-3 rounded-2xl bg-white/80 border border-slate-200/80 shadow-sm px-4 py-3 text-left hover:border-slate-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
+    >
+      <span className="min-w-0">
+        <span className="block font-display text-xl text-slate-800 tracking-wide leading-tight">{titre}</span>
+        <span className="block text-sm text-slate-500">{detail}</span>
+      </span>
+      <ChevronDown className={`w-5 h-5 shrink-0 text-slate-500 transition-transform ${ouvert ? "rotate-180" : ""}`} aria-hidden="true" />
+    </button>
+  );
+}
+
+function ProchainsTournois({ calendrier, discipline, titre, ouvert, onBasculer }: { calendrier: TournoiBwf[]; discipline: Discipline; titre: string; ouvert: boolean; onBasculer: () => void }) {
   const maintenant = new Date();
   const aujourdhui = `${maintenant.getFullYear()}-${String(maintenant.getMonth() + 1).padStart(2, "0")}-${String(maintenant.getDate()).padStart(2, "0")}`;
   const prochains = prochainsTournois(calendrier, aujourdhui, 6, discipline);
   if (prochains.length === 0) return null;
   const annees = [...new Set(prochains.map((t) => Number(t.debut.slice(0, 4))))];
   return (
-    <div className="mt-14">
-      <div className="text-center mb-8">
-        <h3 className="font-display text-2xl text-slate-800 mb-1">Les prochains tournois</h3>
-        <p className="text-sm text-slate-500">{titre} : les compétitions où cette discipline est jouée.</p>
-      </div>
+    <div className="mt-3">
+      <h3><EnTeteRepli id="bwf-prochains" titre="Les prochains tournois" detail={`${titre} : ${prochains.length} tournoi${prochains.length > 1 ? "s" : ""} à venir`} ouvert={ouvert} onBasculer={onBasculer} /></h3>
+      {ouvert && (
+      <div id="bwf-prochains" className="mt-3">
+      <p className="text-sm text-slate-500 text-center mb-3">Les compétitions où cette discipline est jouée.</p>
       <ul className="grid gap-3 min-[560px]:grid-cols-2 lg:grid-cols-3">
         {prochains.map((t) => {
           const enCours = t.debut <= aujourdhui && aujourdhui <= t.fin;
@@ -174,6 +194,8 @@ function ProchainsTournois({ calendrier, discipline, titre }: { calendrier: Tour
         ))}
         . Les dates peuvent encore être modifiées par les organisateurs.
       </p>
+      </div>
+      )}
     </div>
   );
 }
@@ -215,15 +237,17 @@ function LigneJoueurs({ noms, top3, vainqueur, manches }: { noms: string[]; top3
   );
 }
 
-function DerniersVainqueurs({ calendrier, discipline, titre, top3 }: { calendrier: TournoiBwf[]; discipline: Discipline; titre: string; top3: Map<string, number> }) {
+function DerniersVainqueurs({ calendrier, discipline, titre, top3, ouvert, onBasculer }: { calendrier: TournoiBwf[]; discipline: Discipline; titre: string; top3: Map<string, number>; ouvert: boolean; onBasculer: () => void }) {
   const maintenant = new Date();
   const aujourdhui = `${maintenant.getFullYear()}-${String(maintenant.getMonth() + 1).padStart(2, "0")}-${String(maintenant.getDate()).padStart(2, "0")}`;
   const lignes = derniersResultats(calendrier, discipline, aujourdhui, 4);
   if (lignes.length === 0) return null;
   return (
-    <div className="mt-10">
-      <h3 className="font-display text-2xl text-center text-slate-800 mb-1">Les dernières finales</h3>
-      <p className="text-center text-sm text-slate-500 mb-4">{titre} : le vainqueur est en vert, avec le score de chaque manche.</p>
+    <div className="mt-8">
+      <h3><EnTeteRepli id="bwf-finales" titre="Les dernières finales" detail={`${titre} : les ${lignes.length} dernière${lignes.length > 1 ? "s" : ""} finale${lignes.length > 1 ? "s" : ""}`} ouvert={ouvert} onBasculer={onBasculer} /></h3>
+      {ouvert && (
+      <div id="bwf-finales" className="mt-3">
+      <p className="text-center text-sm text-slate-500 mb-3">Le vainqueur est en vert, avec le score de chaque manche.</p>
       <ul className="space-y-3">
         {lignes.map((t) => {
           const manches = lireManches(t.finale.score);
@@ -243,12 +267,17 @@ function DerniersVainqueurs({ calendrier, discipline, titre, top3 }: { calendrie
           );
         })}
       </ul>
+      </div>
+      )}
     </div>
   );
 }
 
 export default function ClassementBwf({ disciplines, erreurs = {}, photos, calendrier = [], chargement }: Props) {
   const [actif, setActif] = useState<Discipline>("SH");
+  // Menus « dernières finales » et « prochains tournois » : fermés au départ, restent ouverts quand on change de discipline
+  const [finalesOuvertes, setFinalesOuvertes] = useState(false);
+  const [tournoisOuverts, setTournoisOuverts] = useState(false);
   const sansAnimation = !!useReducedMotion();
   const courant = disciplines[actif];
   const age = courant ? ageEnJours(courant.date) : 0;
@@ -310,8 +339,8 @@ export default function ClassementBwf({ disciplines, erreurs = {}, photos, calen
                   Classement du {dateLongue(courant.date)}
                   {age > 28 && <span className="block text-amber-600 text-xs mt-1">Ce classement date de plus de 4 semaines : il n&apos;a pas été mis à jour récemment.</span>}
                 </p>
-                <DerniersVainqueurs calendrier={calendrier} discipline={actif} titre={defini.titre} top3={top3} />
-                <ProchainsTournois calendrier={calendrier} discipline={actif} titre={defini.titre} />
+                <DerniersVainqueurs calendrier={calendrier} discipline={actif} titre={defini.titre} top3={top3} ouvert={finalesOuvertes} onBasculer={() => setFinalesOuvertes((o) => !o)} />
+                <ProchainsTournois calendrier={calendrier} discipline={actif} titre={defini.titre} ouvert={tournoisOuverts} onBasculer={() => setTournoisOuverts((o) => !o)} />
               </motion.div>
             </AnimatePresence>
           )}

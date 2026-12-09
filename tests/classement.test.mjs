@@ -264,3 +264,12 @@ test("bouton admin : refusé sans identifiants valides et pour un accès en lect
   assert.equal(etat.base.classementBwf, undefined);
   assert.equal(etat.appelsExterieurs.length, 0);
 });
+
+test("classement mondial : « dernières finales » et « prochains tournois » sont des menus fermés au départ", () => {
+  const src = fs.readFileSync(path.join(RACINE, "src/components/ClassementBwf.tsx"), "utf8");
+  assert.match(src, /const \[finalesOuvertes, setFinalesOuvertes\] = useState\(false\)/);
+  assert.match(src, /const \[tournoisOuverts, setTournoisOuverts\] = useState\(false\)/);
+  assert.match(src, /aria-expanded=\{ouvert\}/, "bouton accessible (ouvert / fermé annoncé)");
+  assert.match(src, /\{ouvert && \(\s*<div id="bwf-finales"/, "la liste des finales n'est affichée qu'une fois le menu ouvert");
+  assert.match(src, /\{ouvert && \(\s*<div id="bwf-prochains"/, "la liste des tournois n'est affichée qu'une fois le menu ouvert");
+});
