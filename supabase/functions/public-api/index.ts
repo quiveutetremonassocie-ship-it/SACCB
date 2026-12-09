@@ -756,6 +756,196 @@ async function appliquerDesabonnement(jeton: string, ip: string): Promise<{ ok: 
   return { ok: true, trouve: true };
 }
 
+// 🔔 ALERTES SUR LE TÉLÉPHONE DES ADMINS (notification + chiffre rouge sur le logo de l'appli)
+// Norme « Web Push » : le téléphone donne une adresse d'envoi (abonnement) ; le serveur y envoie un
+// message chiffré (RFC 8291) et signé (VAPID, RFC 8292). Les clés et les abonnements sont rangés dans
+// un stockage privé à part (« serveur »), HORS de la base : ils ne partent jamais dans l'admin, les
+// sauvegardes, les mails de sauvegarde ni Google Sheets.
+const COFFRE = "serveur";
+const COFFRE_CLES = "alertes/cles-vapid.json";
+const COFFRE_ABONNEMENTS = "alertes/abonnements.json";
+type AbonnementAlerte = { email: string; endpoint: string; p256dh: string; auth: string; appareil?: string; le: string };
+
+const b64u = (o: Uint8Array): string => {
+  let s = "";
+  for (const b of o) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const deB64u = (s: string): Uint8Array =>
+  Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4)), (c) => c.charCodeAt(0));
+const concatOctets = (...parts: Uint8Array[]): Uint8Array => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let i = 0;
+  for (const p of parts) { out.set(p, i); i += p.length; }
+  return out;
+};
+// deno-lint-ignore no-explicit-any
+const clientCoffre = (): any => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+// deno-lint-ignore no-explicit-any
+async function lireCoffre<T>(sb: any, chemin: string): Promise<T | null> {
+  try {
+    const { data, error } = await sb.storage.from(COFFRE).download(chemin);
+    if (error || !data) return null;
+    return JSON.parse(await data.text()) as T;
+  } catch { return null; }
+}
+// deno-lint-ignore no-explicit-any
+async function ecrireCoffre(sb: any, chemin: string, valeur: unknown): Promise<boolean> {
+  const octets = new TextEncoder().encode(JSON.stringify(valeur));
+  const envoyer = () => sb.storage.from(COFFRE).upload(chemin, octets, { upsert: true, contentType: "application/json" });
+  let { error } = await envoyer();
+  if (error) {
+    // Premier usage : on crée le stockage privé (jamais public)
+    try { await sb.storage.createBucket(COFFRE, { public: false }); } catch { /* existe déjà */ }
+    ({ error } = await envoyer());
+  }
+  return !error;
+}
+
+/** Clés VAPID du club (créées une seule fois, gardées dans le stockage privé) */
+let clesVapidCache: { publique: string; privee: CryptoKey } | null = null;
+// deno-lint-ignore no-explicit-any
+async function clesVapid(sb: any): Promise<{ publique: string; privee: CryptoKey } | null> {
+  if (clesVapidCache) return clesVapidCache;
+  let c = await lireCoffre<{ publique: string; jwk: JsonWebKey }>(sb, COFFRE_CLES);
+  if (!c?.publique || !c?.jwk) {
+    const paire = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+    const nouvelle = {
+      publique: b64u(new Uint8Array(await crypto.subtle.exportKey("raw", paire.publicKey))),
+      jwk: await crypto.subtle.exportKey("jwk", paire.privateKey),
+    };
+    if (!(await ecrireCoffre(sb, COFFRE_CLES, nouvelle))) return null;
+    // Si deux demandes ont créé une clé en même temps, on garde celle qui est enregistrée
+    c = (await lireCoffre<{ publique: string; jwk: JsonWebKey }>(sb, COFFRE_CLES)) ?? nouvelle;
+  }
+  const privee = await crypto.subtle.importKey("jwk", c.jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  clesVapidCache = { publique: c.publique, privee };
+  return clesVapidCache;
+}
+
+/** Signature VAPID (prouve au service de notifications que le message vient bien de saccb.fr) */
+async function enteteVapid(endpoint: string, cles: { publique: string; privee: CryptoKey }): Promise<string> {
+  const enc = (o: unknown) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const corps = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:contact@saccb.fr" })}`;
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, cles.privee, new TextEncoder().encode(corps)));
+  return `vapid t=${corps}.${b64u(sig)}, k=${cles.publique}`;
+}
+
+async function hkdfOctets(sel: Uint8Array, ikm: Uint8Array, info: Uint8Array, longueur: number): Promise<Uint8Array> {
+  const k = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: sel, info }, k, longueur * 8));
+}
+
+/** Chiffre le message pour CE téléphone (RFC 8291, aes128gcm) : seul lui peut le lire */
+async function chiffrerAlerte(p256dh: string, auth: string, message: Uint8Array): Promise<Uint8Array> {
+  const t = new TextEncoder();
+  const uaPublique = deB64u(p256dh);
+  const secretAuth = deB64u(auth);
+  const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair;
+  const asPublique = new Uint8Array(await crypto.subtle.exportKey("raw", eph.publicKey));
+  const cleUa = await crypto.subtle.importKey("raw", uaPublique, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const partage = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: cleUa }, eph.privateKey, 256));
+  const ikm = await hkdfOctets(secretAuth, partage, concatOctets(t.encode("WebPush: info\0"), uaPublique, asPublique), 32);
+  const sel = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdfOctets(sel, ikm, t.encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdfOctets(sel, ikm, t.encode("Content-Encoding: nonce\0"), 12);
+  const cle = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const chiffre = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, cle, concatOctets(message, new Uint8Array([2]))));
+  const entete = new Uint8Array(16 + 4 + 1 + 65);
+  entete.set(sel, 0);
+  new DataView(entete.buffer).setUint32(16, 4096);
+  entete[20] = 65;
+  entete.set(asPublique, 21);
+  return concatOctets(entete, chiffre);
+}
+
+/** Adresses d'envoi acceptées : uniquement les vrais services de notifications (Apple, Google, Mozilla, Microsoft) */
+function adresseAlerteAutorisee(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== "https:" || u.port) return false;
+    const h = u.hostname.toLowerCase();
+    return h === "fcm.googleapis.com" || h === "android.googleapis.com" || h === "web.push.apple.com" || h.endsWith(".push.apple.com")
+      || h === "updates.push.services.mozilla.com" || h.endsWith(".push.services.mozilla.com") || h.endsWith(".notify.windows.com");
+  } catch { return false; }
+}
+
+/** Nombre de choses à traiter pour CET admin (même calcul que les pastilles rouges de l'admin) */
+function pastillesAdminServeur(d: Record<string, unknown>, email: string): number {
+  const s = droitsAdmin(d, email).sections;
+  const voit = (x: string) => s === undefined || s.includes(x);
+  let n = 0;
+  if (voit("engagement")) {
+    n += ((d.agItems || []) as Record<string, unknown>[]).filter((i) => i.resolved !== true).length;
+    n += ((d.tshirtOrders || []) as Record<string, unknown>[]).filter((o) => (o.demande as Record<string, unknown> | undefined)?.statut === "en_attente").length;
+  }
+  if (voit("emailing")) n += ((d.contactMessages || []) as Record<string, unknown>[]).filter((m) => !m.archived && !m.respondedBy).length;
+  return n;
+}
+
+/** Est-ce toujours un admin du site ? (liste des admins ou identifiants admin) */
+function estAdminSite(d: Record<string, unknown>, email: string): boolean {
+  const e = email.toLowerCase();
+  return parseAdminEmails((d.adminEmails as unknown[]) || []).some((x) => x.email === e)
+    || ((d.adminCredentials || []) as { email?: string }[]).some((c) => String(c.email || "").toLowerCase() === e);
+}
+
+async function envoyerAlerte(ab: AbonnementAlerte, cles: { publique: string; privee: CryptoKey }, message: { titre: string; corps: string; badge: number; url: string; tag?: string }): Promise<number> {
+  const corps = await chiffrerAlerte(ab.p256dh, ab.auth, new TextEncoder().encode(JSON.stringify(message)));
+  const res = await fetch(ab.endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: await enteteVapid(ab.endpoint, cles),
+      "Content-Encoding": "aes128gcm",
+      "Content-Type": "application/octet-stream",
+      TTL: "86400",
+      Urgency: "high",
+    },
+    body: corps,
+  });
+  return res.status;
+}
+
+let derniereAlerte: Promise<number> = Promise.resolve(0); // (pour les tests : attendre la fin de l'envoi en tâche de fond)
+/**
+ * Prévient sur leur téléphone les admins qui ont activé les alertes ET qui voient la rubrique concernée.
+ * En tâche de fond : la personne qui a écrit (adhérent, visiteur) n'attend jamais.
+ * Les abonnements expirés (téléphone changé, alertes coupées) sont retirés tout seuls.
+ */
+function alerterAdmins(d: Record<string, unknown>, section: string, titre: string, corps: string, tag: string): Promise<number> {
+  const tache = (async () => {
+    let envoyes = 0;
+    try {
+      const sb = clientCoffre();
+      const abonnements = (await lireCoffre<AbonnementAlerte[]>(sb, COFFRE_ABONNEMENTS)) ?? [];
+      if (abonnements.length === 0) return 0;
+      const cles = await clesVapid(sb);
+      if (!cles) return 0;
+      const expires: string[] = [];
+      for (const ab of abonnements) {
+        if (!estAdminSite(d, ab.email)) continue; // n'est plus admin
+        const s = droitsAdmin(d, ab.email).sections;
+        if (s !== undefined && !s.includes(section)) continue; // n'a pas accès à cette rubrique
+        if (verrouAdminActif(d) && ab.email !== JOURNAL_PROPRIETAIRE) continue; // 🚨 verrou d'urgence
+        try {
+          const statut = await envoyerAlerte(ab, cles, { titre, corps: corps.slice(0, 180), badge: pastillesAdminServeur(d, ab.email), url: "/admin/", tag });
+          if (statut === 404 || statut === 410) expires.push(ab.endpoint);
+          else if (statut >= 200 && statut < 300) envoyes++;
+        } catch { /* réseau : tant pis pour cette alerte, la pastille reste dans l'admin */ }
+      }
+      if (expires.length) {
+        const actuels = (await lireCoffre<AbonnementAlerte[]>(sb, COFFRE_ABONNEMENTS)) ?? [];
+        await ecrireCoffre(sb, COFFRE_ABONNEMENTS, actuels.filter((x) => !expires.includes(x.endpoint)));
+      }
+    } catch (e) { console.error("[alertes] envoi", e); }
+    return envoyes;
+  })();
+  (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(tache);
+  derniereAlerte = tache;
+  return tache;
+}
+
 async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Response> {
   // 📨 Si une adresse de réception inbound est configurée (INBOUND_REPLY_ADDRESS),
   // on l'injecte comme Reply-To par défaut. Ainsi quand un destinataire répond,
@@ -1116,6 +1306,7 @@ async function checkAdminAuth(
 const ACTIONS_ADMIN_LECTURE = new Set([
   "admin_fetch", "admin_faq_pending_list", "admin_list_locked_accounts", "admin_drafts_list",
   "admin_espace", "admin_espace_analyse",
+  "admin_alertes_cle", "admin_alertes_abonner", "admin_alertes_desabonner", "admin_alertes_etat", // 🔔 ses propres appareils
 ]);
 
 /** 🔒 Sections autorisées d'un admin (undefined = toutes) et lecture seule — même règle que l'écran admin */
@@ -2352,7 +2543,12 @@ async function traiter(req: Request): Promise<Response> {
       // Trim à 200 messages max (rolling window)
       const trimmed = messages.length > 200 ? messages.slice(messages.length - 200) : messages;
       dbCurrent.contactMessages = trimmed;
-      await saveDB(dbCurrent);
+      const { error: errInbound } = await saveDB(dbCurrent);
+      if (!errInbound) {
+        const dernier = messages[messages.length - 1];
+        alerterAdmins(dbCurrent, "emailing", processed > 1 ? `✉️ ${processed} nouveaux messages reçus` : "✉️ Nouveau message reçu",
+          `${String(dernier?.name || "")} : ${String(dernier?.subject || dernier?.message || "")}`, "message"); // 🔔
+      }
     }
 
     return json({ ok: true, processed });
@@ -5281,7 +5477,8 @@ async function traiter(req: Request): Promise<Response> {
       // Conserver max 200 messages (on coupe les + anciens si > 200)
       const trimmed = messages.length > 200 ? messages.slice(messages.length - 200) : messages;
       dbCurrent.contactMessages = trimmed;
-      await saveDB(dbCurrent);
+      const { error: errContact } = await saveDB(dbCurrent);
+      if (!errContact && !suspect) alerterAdmins(dbCurrent, "emailing", "✉️ Nouveau message reçu", `${name} : ${message}`, "message"); // 🔔
     } catch (_e) {
       // L'email est parti, c'est l'essentiel — on n'echoue pas si la sauvegarde echoue
     }
@@ -6518,6 +6715,58 @@ async function traiter(req: Request): Promise<Response> {
   }
 
   // 🔕 Désinscription depuis la page saccb.fr/desabonnement (bouton de confirmation)
+  // ─── 🔔 [ADMIN] Alertes sur le téléphone : clé publique, activer, désactiver, état ───
+  // Chaque admin gère SES appareils. Autorisé aux admins en lecture seule (rien du club n'est modifié).
+  if (action === "admin_alertes_cle" || action === "admin_alertes_abonner" || action === "admin_alertes_desabonner" || action === "admin_alertes_etat") {
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    const sb = clientCoffre();
+    if (action === "admin_alertes_cle") {
+      const cles = await clesVapid(sb);
+      if (!cles) return json({ ok: false, reason: "Impossible de préparer les alertes, réessaie plus tard." }, 500);
+      return json({ ok: true, cle: cles.publique });
+    }
+    const ab = (isPlainObject(body.abonnement) ? body.abonnement : {}) as Record<string, unknown>;
+    const endpoint = String(ab.endpoint || body.endpoint || "").slice(0, 1000);
+    const abonnements = (await lireCoffre<AbonnementAlerte[]>(sb, COFFRE_ABONNEMENTS)) ?? [];
+    if (action === "admin_alertes_etat") {
+      return json({ ok: true, actif: !!endpoint && abonnements.some((x) => x.endpoint === endpoint && x.email === qui) });
+    }
+    if (action === "admin_alertes_desabonner") {
+      const reste = abonnements.filter((x) => !(x.endpoint === endpoint && x.email === qui));
+      if (reste.length !== abonnements.length && !(await ecrireCoffre(sb, COFFRE_ABONNEMENTS, reste))) return json({ ok: false, reason: "Erreur d'enregistrement, réessaie." }, 500);
+      return json({ ok: true });
+    }
+    // admin_alertes_abonner
+    const clesAb = (isPlainObject(ab.keys) ? ab.keys : {}) as Record<string, unknown>;
+    const p256dh = String(clesAb.p256dh || "");
+    const auth = String(clesAb.auth || "");
+    if (!adresseAlerteAutorisee(endpoint)) return json({ ok: false, reason: "Adresse d'alerte refusée." }, 400);
+    if (!/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,32}$/.test(auth)) return json({ ok: false, reason: "Abonnement invalide." }, 400);
+    const appareil = sanitize(String(body.appareil || "")).replace(/[<>]/g, "").slice(0, 60);
+    const autres = abonnements.filter((x) => x.endpoint !== endpoint);
+    if (autres.filter((x) => x.email === qui).length >= 10) return json({ ok: false, reason: "Déjà 10 appareils pour ce compte : désactive les alertes sur un ancien téléphone d'abord." }, 400);
+    if (autres.length >= 100) return json({ ok: false, reason: "Trop d'appareils enregistrés." }, 400);
+    const nouvel: AbonnementAlerte = { email: qui, endpoint, p256dh, auth, appareil, le: new Date().toISOString() };
+    if (!(await ecrireCoffre(sb, COFFRE_ABONNEMENTS, [...autres, nouvel]))) return json({ ok: false, reason: "Erreur d'enregistrement, réessaie." }, 500);
+    // 🕵️ Journal (privé) : on note l'activation, jamais l'adresse d'envoi
+    try {
+      d.adminJournal = noterJournal(d.adminJournal, qui, ip, [`🔔 Alertes activées sur un appareil${appareil ? ` (${appareil})` : ""}`]);
+      await saveDB(d);
+    } catch { /* l'activation passe avant le journal */ }
+    // Alerte de bienvenue : prouve que ça marche et met le bon chiffre sur le logo
+    let essai = 0;
+    try {
+      const k = await clesVapid(sb);
+      if (k) essai = await envoyerAlerte(nouvel, k, { titre: "✅ Alertes activées", corps: "Tu recevras ici les nouvelles questions AG, les messages reçus et les demandes de changement de t-shirt.", badge: pastillesAdminServeur(d, qui), url: "/admin/", tag: "bienvenue" });
+    } catch { /* l'alerte de bienvenue n'est pas indispensable */ }
+    return json({ ok: true, essai });
+  }
+
   if (action === "desabonner") {
     const r = await appliquerDesabonnement(String(body.t || "").slice(0, 64), ip);
     if (!r.ok) return json({ ok: false, reason: "Ce lien n'est pas valide." }, 400);
@@ -6547,6 +6796,7 @@ async function traiter(req: Request): Promise<Response> {
     o.demande = { texte, le: new Date().toISOString(), statut: "en_attente" };
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    alerterAdmins(d, "engagement", "👕 Demande de changement de t-shirt", `${`${o.prenom || ""} ${o.nom || ""}`.trim() || "Un adhérent"} : ${texte}`, "tshirt"); // 🔔
     return json({ ok: true, demande: o.demande });
   }
 
@@ -7090,6 +7340,9 @@ async function traiter(req: Request): Promise<Response> {
 
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    // 🔔 Alerte sur le téléphone des admins qui gèrent « Sondages & AG »
+    const auteurAG = anonymous ? "Un adhérent (anonyme)" : (extractFirstName(String(membre.nom || "")) || "Un adhérent");
+    alerterAdmins(d, "engagement", itemType === "question" ? "🙋 Nouvelle question pour l'AG" : "💡 Nouvelle idée pour l'AG", `${auteurAG} : ${text.trim()}`, "ag");
     return json({ ok: true });
   }
 

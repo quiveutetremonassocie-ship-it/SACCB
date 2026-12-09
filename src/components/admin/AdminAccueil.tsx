@@ -52,7 +52,7 @@ const ETAPES_RENTREE: { id: string; texte: string; section: string; auto?: (db: 
 
 /** 🏠 Tableau de bord de l'admin : ce qui attend une action, puis les chiffres clés */
 export default function AdminAccueil({
-  db, totals, aller, prenom, peutVoir, onPersist, lectureSeule = false,
+  db, totals, aller, prenom, peutVoir, onPersist, lectureSeule = false, alertes,
 }: {
   db: DB;
   totals: Totaux;
@@ -61,6 +61,7 @@ export default function AdminAccueil({
   peutVoir: (section: string) => boolean;
   onPersist?: (db: DB) => Promise<void>;
   lectureSeule?: boolean;
+  alertes?: React.ReactNode; // 🔔 carte « Alertes sur ton téléphone »
 }) {
   const saison = `${db.y1}-${db.y2}`;
   const membres = db.membres || [];
@@ -150,6 +151,8 @@ export default function AdminAccueil({
         </div>
         <MaintenantFR />
       </div>
+
+      {alertes}
 
       {/* 🚨 Rappel visible tant que le verrou d'urgence est actif (seul le propriétaire peut voir cette page dans ce cas) */}
       {db.verrouAdmin?.actif && (

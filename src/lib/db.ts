@@ -365,6 +365,28 @@ export async function adminTshirtRelance(adminEmail: string, adminCode: string, 
   }
 }
 
+// 🔔 [ADMIN] Alertes sur le téléphone (notifications + chiffre sur le logo de l'appli)
+async function appelAlertes<T>(corps: Record<string, unknown>): Promise<T & { ok: boolean; reason?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: JSON.stringify(corps),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Erreur réseau" } as T & { ok: boolean; reason?: string };
+  }
+}
+export const adminAlertesCle = (adminEmail: string, adminCode: string) =>
+  appelAlertes<{ cle?: string }>({ action: "admin_alertes_cle", adminEmail, adminCode });
+export const adminAlertesAbonner = (adminEmail: string, adminCode: string, abonnement: unknown, appareil: string) =>
+  appelAlertes<{ essai?: number }>({ action: "admin_alertes_abonner", adminEmail, adminCode, abonnement, appareil });
+export const adminAlertesDesabonner = (adminEmail: string, adminCode: string, endpoint: string) =>
+  appelAlertes<object>({ action: "admin_alertes_desabonner", adminEmail, adminCode, endpoint });
+export const adminAlertesEtat = (adminEmail: string, adminCode: string, endpoint: string) =>
+  appelAlertes<{ actif?: boolean }>({ action: "admin_alertes_etat", adminEmail, adminCode, endpoint });
+
 // 🔕 Désinscription des nouvelles du club (page saccb.fr/desabonnement, jeton reçu dans le mail)
 export async function desabonnerNouvelles(t: string): Promise<{ ok: boolean; reason?: string }> {
   try {

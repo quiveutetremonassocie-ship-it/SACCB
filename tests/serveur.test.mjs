@@ -1013,3 +1013,155 @@ test("questions AG : la question d'un adhérent arrive « à traiter » dans l'a
   assert.equal(s.json?.ok, true, s.texte);
   assert.equal(etat.base.agItems.find((i) => i.id === q.id).resolved, true);
 });
+
+// ─── 🔔 Alertes sur le téléphone des admins (Web Push) ───
+
+const b64u = (o) => Buffer.from(o).toString("base64url");
+const deB64u = (s) => new Uint8Array(Buffer.from(s, "base64url"));
+const concatO = (...p) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { o.set(x, i); i += x.length; } return o; };
+
+/** Déchiffre comme le ferait le téléphone (RFC 8291, aes128gcm) */
+async function dechiffrerAlerte(corps, uaPrivee, uaPublique, auth) {
+  const o = new Uint8Array(corps);
+  const sel = o.slice(0, 16);
+  const idlen = o[20];
+  const asPub = o.slice(21, 21 + idlen);
+  const chiffre = o.slice(21 + idlen);
+  const hk = async (salt, ikm, info, n) => new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]), n * 8));
+  const t = new TextEncoder();
+  const asCle = await crypto.subtle.importKey("raw", asPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const partage = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: asCle }, uaPrivee, 256));
+  const ikm = await hk(auth, partage, concatO(t.encode("WebPush: info\0"), uaPublique, asPub), 32);
+  const cek = await hk(sel, ikm, t.encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hk(sel, ikm, t.encode("Content-Encoding: nonce\0"), 12);
+  const clair = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["decrypt"]), chiffre));
+  let fin = clair.length - 1;
+  while (fin >= 0 && clair[fin] === 0) fin--;
+  assert.equal(clair[fin], 2, "délimiteur de fin du dernier bloc");
+  return new TextDecoder().decode(clair.slice(0, fin));
+}
+
+/** Un faux téléphone : ses clés et son adresse d'envoi */
+async function fauxTelephone(endpoint) {
+  const paire = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const publique = new Uint8Array(await crypto.subtle.exportKey("raw", paire.publicKey));
+  const auth = crypto.getRandomValues(new Uint8Array(16));
+  return { paire, publique, auth, abonnement: { endpoint, expirationTime: null, keys: { p256dh: b64u(publique), auth: b64u(auth) } } };
+}
+const lireMessage = (tel, appel) => dechiffrerAlerte(appel.body, tel.paire.privateKey, tel.publique, tel.auth).then(JSON.parse);
+
+test("alertes : le déchiffrement du test suit bien la norme (exemple officiel de la RFC 8291)", async () => {
+  const uaPub = deB64u("BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4");
+  const uaPriv = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", d: "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94", x: b64u(uaPub.slice(1, 33)), y: b64u(uaPub.slice(33, 65)) }, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+  const corps = deB64u("DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN");
+  assert.equal(await dechiffrerAlerte(corps, uaPriv, uaPub, deB64u("BTBZMqHH6r4Tts7J_aSIgg")), "When I grow up, I want to be a watermelon");
+});
+
+test("alertes : activer refuse un intrus et les fausses adresses, range l'appareil HORS de la base, et l'alerte de bienvenue est chiffrée et signée", async () => {
+  const appels = [];
+  etat.externe = (url, init) => (url.startsWith("https://fcm.googleapis.com/") ? (appels.push({ url, headers: init.headers, body: init.body }), new Response("", { status: 201 })) : null);
+  try {
+    const tel = await fauxTelephone("https://fcm.googleapis.com/fcm/send/tel-gabin-123");
+    const admin = { adminEmail: ADMIN.email, adminCode: ADMIN.code };
+    assert.equal((await appeler({ action: "admin_alertes_abonner", abonnement: tel.abonnement })).status, 401, "sans être connecté : refusé");
+    for (const endpoint of ["https://pirate.exemple.com/x", "http://fcm.googleapis.com/fcm/send/x", "https://fcm.googleapis.com:8443/x", "https://169.254.169.254/latest"]) {
+      const r = await appeler({ action: "admin_alertes_abonner", ...admin, abonnement: { ...tel.abonnement, endpoint } });
+      assert.equal(r.status, 400, `adresse refusée : ${endpoint}`);
+    }
+    assert.equal(appels.length, 0);
+    const cle = await appeler({ action: "admin_alertes_cle", ...admin });
+    assert.equal(cle.json?.ok, true, cle.texte);
+    const r = await appeler({ action: "admin_alertes_abonner", ...admin, abonnement: tel.abonnement, appareil: "iPhone" });
+    assert.equal(r.json?.ok, true, r.texte);
+    assert.equal(r.json.essai, 201, "l'alerte de bienvenue est partie");
+    // Rangé dans le stockage privé, jamais dans la base (donc jamais dans l'admin, les sauvegardes ou Google Sheets)
+    const enregistres = JSON.parse(new TextDecoder().decode(etat.fichiers.serveur["alertes/abonnements.json"]));
+    assert.equal(enregistres.length, 1);
+    assert.equal(enregistres[0].email, ADMIN.email);
+    assert.ok(etat.fichiers.serveur["alertes/cles-vapid.json"], "clés rangées à part");
+    const base = JSON.stringify(etat.base);
+    assert.ok(!base.includes("fcm.googleapis.com") && !base.includes("jwk"), "rien dans la base");
+    assert.ok(etat.base.adminJournal.some((j) => j.actions.some((a) => /🔔 Alertes activées sur un appareil \(iPhone\)/.test(a))), "noté au journal");
+    const vue = await appeler({ action: "admin_fetch", email: ADMIN.email, code: ADMIN.code });
+    assert.ok(!vue.texte.includes("fcm.googleapis.com") && !vue.texte.includes("jwk"));
+    assert.ok(!(await appeler({ action: "fetch_public" })).texte.includes("fcm.googleapis.com"));
+    // Signature VAPID valide, pour le bon service
+    const a = appels[0];
+    const m = String(a.headers.Authorization).match(/^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/);
+    assert.ok(m, a.headers.Authorization);
+    assert.equal(m[4], cle.json.cle, "la clé annoncée est celle donnée au téléphone");
+    const cleVerif = await crypto.subtle.importKey("raw", deB64u(m[4]), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    assert.ok(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, cleVerif, deB64u(m[3]), new TextEncoder().encode(`${m[1]}.${m[2]}`)), "signature valide");
+    const jwt = JSON.parse(Buffer.from(m[2], "base64url").toString());
+    assert.equal(jwt.aud, "https://fcm.googleapis.com");
+    assert.ok(jwt.exp > Date.now() / 1000 && jwt.exp < Date.now() / 1000 + 24 * 3600);
+    assert.equal(a.headers["Content-Encoding"], "aes128gcm");
+    // Seul le téléphone peut lire le message
+    const msg = await lireMessage(tel, a);
+    assert.equal(msg.titre, "✅ Alertes activées");
+    assert.equal(msg.url, "/admin/");
+    assert.equal(typeof msg.badge, "number");
+    // État puis désactivation
+    assert.equal((await appeler({ action: "admin_alertes_etat", ...admin, endpoint: tel.abonnement.endpoint })).json.actif, true);
+    assert.equal((await appeler({ action: "admin_alertes_desabonner", ...admin, endpoint: tel.abonnement.endpoint })).json?.ok, true);
+    assert.equal((await appeler({ action: "admin_alertes_etat", ...admin, endpoint: tel.abonnement.endpoint })).json.actif, false);
+  } finally { etat.externe = null; }
+});
+
+test("alertes : une question AG prévient seulement les admins qui voient « Sondages & AG », avec le bon chiffre ; un téléphone disparu est retiré", async () => {
+  const appels = [];
+  etat.externe = (url, init) => {
+    if (!url.startsWith("https://fcm.googleapis.com/")) return null;
+    appels.push({ url, headers: init.headers, body: init.body });
+    return new Response("", { status: url.endsWith("/disparu") ? 410 : 201 });
+  };
+  try {
+    etat.base.adminEmails = [ADMIN.email, { email: "limite@exemple.fr", permissions: ["tournois"] }];
+    etat.base.agOpen = true;
+    const telAdmin = await fauxTelephone("https://fcm.googleapis.com/fcm/send/admin");
+    const telLimite = await fauxTelephone("https://fcm.googleapis.com/fcm/send/limite");
+    const telAncien = await fauxTelephone("https://fcm.googleapis.com/fcm/send/ancien-admin");
+    const telDisparu = await fauxTelephone("https://fcm.googleapis.com/fcm/send/disparu");
+    const ab = (email, tel) => ({ email, endpoint: tel.abonnement.endpoint, p256dh: tel.abonnement.keys.p256dh, auth: tel.abonnement.keys.auth, le: "2026-12-09T00:00:00Z" });
+    etat.fichiers.serveur = { "alertes/abonnements.json": new TextEncoder().encode(JSON.stringify([
+      ab(ADMIN.email, telAdmin), ab("limite@exemple.fr", telLimite), ab("plus.admin@exemple.fr", telAncien), ab(ADMIN.email, telDisparu),
+    ])) };
+    const r = await appeler({ action: "submit_ag_item", email: "marie.secrete@exemple.fr", code: "CodeMarieXy", membreId: "m-marie", text: "Peut-on avoir un créneau le samedi ?", type: "question" });
+    assert.equal(r.json?.ok, true, r.texte);
+    await serveur.derniereAlerte;
+    const urls = appels.map((a) => a.url).sort();
+    assert.deepEqual(urls, ["https://fcm.googleapis.com/fcm/send/admin", "https://fcm.googleapis.com/fcm/send/disparu"], "ni l'admin limité aux tournois, ni un ancien admin");
+    const msg = await lireMessage(telAdmin, appels.find((a) => a.url.endsWith("/admin")));
+    assert.equal(msg.titre, "🙋 Nouvelle question pour l'AG");
+    assert.match(msg.corps, /^Marie : Peut-on avoir un créneau le samedi \?$/);
+    const attendu = etat.base.agItems.filter((i) => i.resolved !== true).length
+      + (etat.base.tshirtOrders ?? []).filter((o) => o.demande?.statut === "en_attente").length
+      + (etat.base.contactMessages ?? []).filter((x) => !x.archived && !x.respondedBy).length;
+    assert.equal(msg.badge, attendu, "le chiffre du logo = ce qui reste à traiter pour cet admin");
+    const restants = JSON.parse(new TextDecoder().decode(etat.fichiers.serveur["alertes/abonnements.json"])).map((x) => x.endpoint);
+    assert.ok(!restants.includes("https://fcm.googleapis.com/fcm/send/disparu"), "le téléphone disparu (410) est retiré");
+    assert.equal(restants.length, 3);
+  } finally { etat.externe = null; }
+});
+
+test("alertes : un message du formulaire de contact prévient l'admin ; un message suspect (lien) ne réveille personne", async () => {
+  const appels = [];
+  etat.mailsReussis = true;
+  etat.externe = (url, init) => (url.startsWith("https://fcm.googleapis.com/") ? (appels.push({ url, headers: init.headers, body: init.body }), new Response("", { status: 201 })) : null);
+  try {
+    const tel = await fauxTelephone("https://fcm.googleapis.com/fcm/send/admin-contact");
+    etat.fichiers.serveur = { "alertes/abonnements.json": new TextEncoder().encode(JSON.stringify([
+      { email: ADMIN.email, endpoint: tel.abonnement.endpoint, p256dh: tel.abonnement.keys.p256dh, auth: tel.abonnement.keys.auth, le: "2026-12-09T00:00:00Z" },
+    ])) };
+    assert.equal((await contact({ message: "Bonjour, je voudrais essayer une séance avant de m'inscrire." })).json?.ok, true);
+    await serveur.derniereAlerte;
+    assert.equal(appels.length, 1);
+    const msg = await lireMessage(tel, appels[0]);
+    assert.equal(msg.titre, "✉️ Nouveau message reçu");
+    assert.match(msg.corps, /je voudrais essayer une séance/);
+    appels.length = 0;
+    assert.equal((await contact()).json?.ok, true); // message avec un lien (suspect)
+    await serveur.derniereAlerte;
+    assert.equal(appels.length, 0, "pas d'alerte pour un message suspect (il reste visible dans l'admin)");
+  } finally { etat.externe = null; }
+});

@@ -20,6 +20,7 @@ import MembresAdmin from "./MembresAdmin";
 import ActualitesAdmin from "./ActualitesAdmin";
 import EngagementAdmin from "./EngagementAdmin";
 import TshirtAdmin from "./TshirtAdmin";
+import AlertesTelephone from "./AlertesTelephone";
 import GuideAdmin from "./GuideAdmin";
 import FaqAdmin from "./FaqAdmin";
 import OfficialDocsAdmin from "./OfficialDocsAdmin";
@@ -318,7 +319,7 @@ export default function AdminPanel({
   const messagesNonLus = (db.contactMessages ?? []).filter((m) => !m.archived && !m.respondedBy).length;
   const SECTIONS: { id: string; label: string; icon: typeof Users; groupe: string; visible: boolean; badge?: number; render: () => React.ReactNode }[] = [
     { id: "admin-accueil", label: "Tableau de bord", icon: LayoutDashboard, groupe: "", visible: true, render: () => (
-      <AdminAccueil db={db} totals={totals} aller={aller} prenom={prenomAdmin} peutVoir={canSee} onPersist={safePersist} lectureSeule={readOnly} />
+      <AdminAccueil db={db} totals={totals} aller={aller} prenom={prenomAdmin} peutVoir={canSee} onPersist={safePersist} lectureSeule={readOnly} alertes={<AlertesTelephone adminEmail={adminEmail} adminCode={adminCode} />} />
     ) },
     { id: "admin-membres", label: "Adhérents", icon: Users, groupe: "Adhérents", visible: canSee("membres"), render: () => (
       <>
@@ -532,6 +533,14 @@ export default function AdminPanel({
   const courante = SECTIONS.find((x) => x.id === section) || SECTIONS[0];
   // 🔴 Sur téléphone le menu est caché : le bouton ☰ montre le total des nouveautés (rubriques visibles par cet admin)
   const totalPastilles = sommePastilles(SECTIONS);
+  // 🔔 Chiffre rouge sur le logo de l'appli SACCB (écran d'accueil du téléphone) : remis à jour à chaque changement
+  useEffect(() => {
+    const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    try {
+      if (totalPastilles > 0) nav.setAppBadge?.(totalPastilles).catch(() => {});
+      else nav.clearAppBadge?.().catch(() => {});
+    } catch { /* pas pris en charge */ }
+  }, [totalPastilles]);
   const GROUPES = ["", "Adhérents", "Tournois", "Communication", "Trésorerie", "Réglages"];
 
   const navigation = (
