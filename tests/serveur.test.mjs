@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { demarrer, appeler, appelerAdresse, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
-import { RACINE } from "./outils/compiler.mjs";
+import { RACINE, compiler } from "./outils/compiler.mjs";
 import { ADMIN, SECRETS, baseDeTest, chiffrer } from "./outils/donnees.mjs";
 
 let serveur;
@@ -1164,4 +1164,170 @@ test("alertes : un message du formulaire de contact prévient l'admin ; un messa
     await serveur.derniereAlerte;
     assert.equal(appels.length, 0, "pas d'alerte pour un message suspect (il reste visible dans l'admin)");
   } finally { etat.externe = null; }
+});
+
+// ─── 📅 Agenda du club dans le téléphone des adhérents ───
+
+function agendaDeTest() {
+  const dans = (j) => new Date(Date.now() + j * 86400000).toISOString().slice(0, 10);
+  etat.base.config_tournois = [{ id: "tg", name: "Tournoi de Gonneville", date: dans(10), description: "Double mixte, salle municipale" }];
+  etat.base.interclubs = [
+    { id: "ic1", name: "Rencontre contre Montivilliers", date: dans(20), salleNom: "Gymnase Paul Vatine", salleAdresse: "30bis rue Georges Boissaye du Bocage, Sainte-Adresse" },
+    { id: "int1", name: "Tournoi interne en préparation", date: dans(25), interne: true, visible: false },
+    { id: "int2", name: "Tournoi interne de Noël", date: dans(30), interne: true, visible: true },
+  ];
+  etat.base.agendaEvents = [
+    { id: "ev1", titre: "🎉 Repas du club ; apéro, jeux", date: dans(5), heureDebut: "19:30", heureFin: "23:00", lieu: "Salle des fêtes", description: "Chacun apporte un plat.\nInscription auprès du bureau." },
+    { id: "ev-cache", titre: "Événement retiré", date: dans(6) },
+    { id: "ev-vieux", titre: "Vieil événement", date: dans(-400) },
+  ];
+  etat.base.agendaMasques = ["ev-cache"];
+}
+
+test("agenda : chaque adhérent a son lien personnel (sans son adresse), qui donne les mêmes dates que l'agenda du site", async () => {
+  agendaDeTest();
+  const session = await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: "m-marie", code: "CodeMarieXy" });
+  const lien = session.json?.agenda?.lien;
+  assert.match(lien || "", /^http:\/\/fausse-base\.test\/functions\/v1\/public-api\?agenda=[A-Za-z0-9_-]{32}$/, session.texte);
+  assert.ok(!/marie|secrete/i.test(lien), "l'adresse n'apparaît jamais dans le lien");
+  const jeton = lien.split("agenda=")[1];
+  assert.notEqual(jeton, await serveur.jetonDesabonnement("marie.secrete@exemple.fr"), "différent du lien de désinscription");
+  const r = await appelerAdresse(`?agenda=${jeton}`, "GET");
+  assert.equal(r.status, 200);
+  assert.match(r.type, /^text\/calendar/);
+  const ics = r.texte;
+  assert.ok(ics.startsWith("BEGIN:VCALENDAR\r\n") && ics.trimEnd().endsWith("END:VCALENDAR"));
+  assert.match(ics, /X-WR-CALNAME:SACCB/);
+  assert.ok(ics.split("\r\n").every((l) => new TextEncoder().encode(l).length <= 75), "lignes de 75 octets au plus");
+  assert.ok(!/\r?\n(?!\s)[^\r]*\n/.test(ics.replace(/\r\n/g, "")), "fins de ligne CRLF");
+  // Mêmes événements que l'agenda affiché dans l'espace adhérent (sauf le très vieux)
+  const A = await import(compiler("src/lib/agenda.ts", "agenda-test.mjs"));
+  const ag = session.json.agenda;
+  const site = A.evenementsAgenda({ config_tournois: etat.base.config_tournois, agendaEvents: ag.events, agendaTournois: ag.tournois, agendaMasques: ag.masques })
+    .filter((e) => e.id !== "ev-vieux").map((e) => e.id).sort();
+  const uids = [...ics.matchAll(/UID:([^@]+)@saccb\.fr/g)].map((m) => m[1]).sort();
+  assert.deepEqual(uids, site);
+  assert.deepEqual(uids, ["ev1", "ic-ic1", "ic-int2", "t-tg"], "ni l'événement retiré, ni le tournoi interne en préparation");
+  // Contenu d'un événement avec heures, lieu et texte à protéger
+  const plat = ics.replace(/\r\n /g, "");
+  assert.ok(plat.includes("SUMMARY:Repas du club \\; apéro\\, jeux\r\n"), "titre sans emoji, ; et , protégés");
+  assert.match(plat, /DTSTART;TZID=Europe\/Paris:\d{8}T193000/);
+  assert.match(plat, /DTEND;TZID=Europe\/Paris:\d{8}T230000/);
+  assert.ok(plat.includes("DESCRIPTION:Chacun apporte un plat.\\nInscription auprès du bureau.\\n\\nhttps://saccb.fr"), "retours à la ligne protégés");
+  assert.ok(plat.includes("LOCATION:Gymnase Paul Vatine\\, 30bis rue Georges Boissaye du Bocage\\, Sainte-Adresse"));
+  assert.match(plat, /UID:t-tg@saccb\.fr\r\nDTSTAMP:\d{8}T\d{6}Z\r\nDTSTART;VALUE=DATE:\d{8}\r\nDTEND;VALUE=DATE:\d{8}/, "tournoi sur la journée");
+  assert.ok(!/@exemple\.fr|0611223344/.test(ics), "aucune donnée personnelle");
+});
+
+test("agenda : un faux lien ne montre rien, un lien mal formé est refusé, et si le bureau masque l'agenda il se vide", async () => {
+  agendaDeTest();
+  const invente = await appelerAdresse(`?agenda=${"A".repeat(32)}`, "GET");
+  assert.equal(invente.status, 200, "calendrier valide mais vide (rien n'est révélé)");
+  assert.ok(!invente.texte.includes("BEGIN:VEVENT"));
+  assert.equal((await appelerAdresse("?agenda=abc", "GET")).status, 404);
+  const jeton = (await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: "m-marie", code: "CodeMarieXy" })).json.agenda.lien.split("agenda=")[1];
+  etat.ecritures = 0; // (la connexion note la visite du jour ; on ne compte que la lecture de l'agenda)
+  assert.ok((await appelerAdresse(`?agenda=${jeton}`, "GET")).texte.includes("BEGIN:VEVENT"));
+  etat.base.sectionsVisible = { ...(etat.base.sectionsVisible || {}), agenda: false };
+  assert.ok(!(await appelerAdresse(`?agenda=${jeton}`, "GET")).texte.includes("BEGIN:VEVENT"), "rubrique masquée : agenda vide");
+  etat.base.sectionsVisible.agenda = true;
+  etat.base.membres = etat.base.membres.filter((m) => m.id !== "m-marie");
+  assert.ok(!(await appelerAdresse(`?agenda=${jeton}`, "GET")).texte.includes("BEGIN:VEVENT"), "adhérente supprimée : son agenda se vide");
+  assert.equal(etat.ecritures, 0, "lire l'agenda n'écrit rien dans la base");
+});
+
+// ─── ❓ Questions au bureau (espace adhérent, toute l'année) ───
+
+const LEA = { email: "lea.voisine@exemple.fr", membreId: "m-lea", code: "CodeLeaVoisine9" };
+const MARIE = { email: "marie.secrete@exemple.fr", membreId: "m-marie", code: "CodeMarieXy" };
+function ajouterLea() {
+  etat.base.membres.push({ id: LEA.membreId, nom: "Léa Voisine", email: LEA.email, tel: "0633445566", code: LEA.code, type: "Adulte", ok: true, date: "2026-09-04" });
+}
+const poser = (qui, texte, publique) => appeler({ action: "membre_question_poser", ...qui, texte, publique });
+const vueDe = async (qui) => (await appeler({ action: "check_session", email: qui.email, membreId: qui.membreId, code: qui.code })).json?.questions;
+
+test("questions au bureau : seul un adhérent à jour pose une question ; il choisit perso ou pour tous ; 5 en attente au plus", async () => {
+  assert.equal((await poser({ email: MARIE.email, membreId: MARIE.membreId }, "Une question ?", false)).status, 401, "sans code");
+  assert.equal((await poser({ ...MARIE, code: "MauvaisCode1" }, "Une question ?", false)).status, 403, "mauvais code");
+  assert.equal((await poser({ ...MARIE, membreId: "m-paul" }, "Une question ?", false)).status, 403, "pas la fiche de quelqu'un d'autre");
+  assert.equal((await poser({ email: "paul.attente@exemple.fr", membreId: "m-paul", code: "CodePaul" }, "Une question ?", false)).status, 403, "adhésion pas validée");
+  assert.equal((await poser(MARIE, "abc", false)).status, 400, "trop court");
+  assert.equal(etat.ecritures, 0);
+  const perso = await poser(MARIE, "Mon certificat médical est-il bien arrivé ?", false);
+  assert.equal(perso.json?.ok, true, perso.texte);
+  assert.deepEqual({ ...perso.json.question, id: "x", createdAt: "x" }, { id: "x", texte: "Mon certificat médical est-il bien arrivé ?", publique: false, createdAt: "x", mienne: true });
+  const pourTous = await poser(MARIE, "Peut-on venir essayer avec un ami ?", true);
+  assert.equal(pourTous.json?.ok, true);
+  const enBase = etat.base.questionsBureau;
+  assert.equal(enBase.length, 2);
+  assert.deepEqual(enBase.map((q) => [q.membreId, q.auteurNom, q.publique]), [["m-marie", "Marie Secrète", false], ["m-marie", "Marie Secrète", true]]);
+  for (let i = 0; i < 3; i++) assert.equal((await poser(MARIE, `Encore une question n°${i}`, false)).json?.ok, true);
+  const trop = await poser(MARIE, "Une sixième question", false);
+  assert.equal(trop.status, 429, "5 questions en attente au plus");
+  assert.equal(etat.base.questionsBureau.length, 5);
+});
+
+test("questions au bureau : chacun voit les siennes ; les « pour tous » n'apparaissent aux autres qu'avec la réponse, sans nom ; jamais les perso des autres", async () => {
+  ajouterLea();
+  etat.base.questionsBureau = [
+    { id: "qb-perso", membreId: "m-marie", auteurNom: "Marie Secrète", texte: "Question perso de Marie", publique: false, createdAt: "2026-12-01T10:00:00Z", reponse: "Réponse perso", reponseDate: "2026-12-02T10:00:00Z", traitee: true },
+    { id: "qb-tous-repondue", membreId: "m-marie", auteurNom: "Marie Secrète", texte: "Question pour tous : créneau du samedi ?", publique: true, createdAt: "2026-12-03T10:00:00Z", reponse: "Oui, le samedi", reponseDate: "2026-12-04T10:00:00Z", traitee: true },
+    { id: "qb-tous-attente", membreId: "m-marie", auteurNom: "Marie Secrète", texte: "Pour tous sans réponse", publique: true, createdAt: "2026-12-05T10:00:00Z" },
+  ];
+  const marie = await vueDe(MARIE);
+  assert.deepEqual(marie.map((q) => q.id), ["qb-tous-attente", "qb-tous-repondue", "qb-perso"], "Marie voit toutes les siennes (récentes d'abord)");
+  assert.ok(marie.every((q) => q.mienne === true));
+  const lea = await vueDe(LEA);
+  assert.deepEqual(lea.map((q) => q.id), ["qb-tous-repondue"], "Léa ne voit que la question pour tous qui a une réponse");
+  assert.equal(lea[0].mienne, false);
+  assert.equal(lea[0].reponse, "Oui, le samedi");
+  const brut = JSON.stringify(lea);
+  assert.ok(!/Marie|m-marie|perso de Marie|sans réponse/.test(brut), "ni nom, ni identifiant, ni autres questions : " + brut);
+  // Rubrique masquée par le bureau : rien n'est envoyé et on ne peut plus poser de question
+  etat.base.sectionsVisible = { questions: false };
+  assert.equal(await vueDe(MARIE), undefined);
+  assert.equal((await poser(MARIE, "Question rubrique fermée", false)).status, 403);
+});
+
+test("questions au bureau : seul un admin qui gère la rubrique répond ; la réponse part par mail à l'auteur seulement (si demandé), notée au journal", async () => {
+  etat.mailsReussis = true;
+  etat.base.questionsBureau = [
+    { id: "qb1", membreId: "m-marie", auteurNom: "Marie Secrète", texte: "Peut-on venir essayer <b>avec</b> un ami ?", publique: true, createdAt: "2026-12-09T10:00:00Z" },
+    { id: "qb2", membreId: "m-marie", auteurNom: "Marie Secrète", texte: "Question perso", publique: false, createdAt: "2026-12-09T11:00:00Z" },
+  ];
+  etat.base.adminEmails = [ADMIN.email, { email: "lecteur@exemple.fr", readOnly: true }, { email: "tournois@exemple.fr", permissions: ["tournois"] }];
+  etat.base.adminCredentials = [...(etat.base.adminCredentials ?? []), { email: "lecteur@exemple.fr", code: "CodeLecteur7", readOnly: true }, { email: "tournois@exemple.fr", code: "CodeTournois7", permissions: ["tournois"] }];
+  const repondre = (qui, itemId, reponse, mail) => appeler({ action: "admin_question_repondre", ...qui, itemId, reponse, mail });
+  const admin = { adminEmail: ADMIN.email, adminCode: ADMIN.code };
+  assert.equal((await repondre({}, "qb1", "Oui", true)).status, 401, "pas connecté");
+  assert.notEqual((await repondre({ adminEmail: "lecteur@exemple.fr", adminCode: "CodeLecteur7" }, "qb1", "Oui", true)).json?.ok, true, "lecture seule");
+  assert.equal((await repondre({ adminEmail: "tournois@exemple.fr", adminCode: "CodeTournois7" }, "qb1", "Oui", true)).status, 403, "sans accès à la rubrique");
+  assert.equal((await repondre(admin, "inconnue", "Oui", true)).status, 404);
+  assert.equal((await repondre(admin, "qb1", " ", true)).status, 400, "réponse vide");
+  assert.ok(!etat.base.questionsBureau[0].reponse);
+  const r = await repondre(admin, "qb1", "Oui, avec plaisir <i>!</i>\nPréviens le bureau.", true);
+  assert.equal(r.json?.ok, true, r.texte);
+  assert.equal(r.json.mailEnvoye, true);
+  const q = etat.base.questionsBureau[0];
+  assert.equal(q.reponse, "Oui, avec plaisir <i>!</i>\nPréviens le bureau.");
+  assert.equal(q.traitee, true);
+  assert.equal(q.reponduPar, ADMIN.email);
+  assert.ok(q.reponseDate && q.reponseEnvoyeeLe);
+  const mails = mailsIntercepte().filter((m) => m.subject === "Le bureau a répondu à ta question — SACCB");
+  assert.equal(mails.length, 1);
+  assert.deepEqual(mails[0].to.map((t) => t.email), ["marie.secrete@exemple.fr"], "à l'auteur seulement");
+  assert.match(mails[0].textContent, /Bonjour Marie/);
+  assert.match(mails[0].htmlContent, /Peut-on venir essayer &lt;b&gt;avec&lt;\/b&gt; un ami \?/, "question échappée");
+  assert.match(mails[0].htmlContent, /Oui, avec plaisir &lt;i&gt;!&lt;\/i&gt;/, "réponse échappée");
+  assert.match(mails[0].textContent, /visibles par les adhérents \(sans ton nom\)/, "question pour tous : le mail le dit");
+  assert.ok(etat.base.adminJournal.some((j) => j.actions.some((a) => a === "❓ Réponse à la question de Marie Secrète (envoyée par mail)")));
+  // Sans mail : la réponse est enregistrée, aucun mail ne part
+  const r2 = await repondre(admin, "qb2", "Vu avec toi à l'entraînement.", false);
+  assert.equal(r2.json?.ok, true);
+  assert.equal(r2.json.mailEnvoye, false);
+  assert.ok(!etat.base.questionsBureau[1].reponseEnvoyeeLe);
+  assert.equal(mailsIntercepte().filter((m) => m.subject === "Le bureau a répondu à ta question — SACCB").length, 1, "toujours un seul mail");
+  // La question « pour tous » répondue apparaît maintenant pour les autres adhérents
+  ajouterLea();
+  assert.deepEqual((await vueDe(LEA)).map((x) => x.id), ["qb1"]);
 });

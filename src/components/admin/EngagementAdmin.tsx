@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Plus, Trash2, BarChart3, MessageSquare, Lightbulb, FileText, Lock, Unlock, Send, X, Check, Calendar, Eye, EyeOff, ChevronDown, ChevronUp, Upload, FileDown, Mail, Bell, Paperclip } from "lucide-react";
-import { DB, Poll, AGItem, ReunionReport, questionsAGATraiter } from "@/lib/types";
+import { Plus, Trash2, BarChart3, HelpCircle, MessageSquare, Lightbulb, FileText, Lock, Unlock, Send, X, Check, Calendar, Eye, EyeOff, ChevronDown, ChevronUp, Upload, FileDown, Mail, Bell, Paperclip } from "lucide-react";
+import { DB, Poll, AGItem, ReunionReport, questionsAGATraiter, questionsBureauATraiter } from "@/lib/types";
+import QuestionsBureauAdmin from "./QuestionsBureauAdmin";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import { adminNotifyEngagementOpen, adminNotifyNewPoll, adminSendReport } from "@/lib/db";
 
@@ -33,7 +34,8 @@ export default function EngagementAdmin({
   // Note : le hook useState pour notifying est défini plus bas (à côté des togglers)
   // 🙋 Une question d'adhérent à traiter → on ouvre directement l'onglet « Questions AG »
   const agATraiter = questionsAGATraiter(db).length;
-  const [tab, setTab] = useState<"sondages" | "ag" | "reports">(() => (agATraiter > 0 ? "ag" : "sondages"));
+  const questionsATraiter = questionsBureauATraiter(db).length; // ❓ questions au bureau à traiter
+  const [tab, setTab] = useState<"questions" | "sondages" | "ag" | "reports">(() => (questionsATraiter > 0 ? "questions" : agATraiter > 0 ? "ag" : "sondages"));
 
   // Migration douce : engagementOpen ancien équivaut aux 2 toggles
   // reportsOpen est nouveau : si non défini mais pollsOpen est true => on prend l'ancien comportement (groupé)
@@ -165,6 +167,16 @@ export default function EngagementAdmin({
       {/* Tabs */}
       <div className="flex gap-2 mb-5 border-b border-slate-200">
         <button
+          onClick={() => setTab("questions")}
+          className={`px-3 py-2 text-sm font-medium transition border-b-2 -mb-[1px] ${tab === "questions" ? "border-sky-500 text-sky-700" : "border-transparent text-slate-400 hover:text-slate-700"}`}
+        >
+          <HelpCircle className="w-4 h-4 inline mr-1.5" />
+          Questions au bureau ({(db.questionsBureau ?? []).length})
+          {questionsATraiter > 0 && (
+            <span className="ml-1.5 inline-flex min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold items-center justify-center align-middle" title="Nouvelles questions à traiter">{questionsATraiter}</span>
+          )}
+        </button>
+        <button
           onClick={() => setTab("sondages")}
           className={`px-3 py-2 text-sm font-medium transition border-b-2 -mb-[1px] ${tab === "sondages" ? "border-purple-500 text-purple-700" : "border-transparent text-slate-400 hover:text-slate-700"}`}
         >
@@ -190,6 +202,7 @@ export default function EngagementAdmin({
         </button>
       </div>
 
+      {tab === "questions" && <QuestionsBureauAdmin db={db} onPersist={onPersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />}
       {tab === "sondages" && <PollsTab db={db} onPersist={onPersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />}
       {tab === "ag" && <AGTab db={db} onPersist={onPersist} readOnly={readOnly} />}
       {tab === "reports" && <ReportsTab db={db} onPersist={onPersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />}

@@ -871,6 +871,24 @@ function adresseAlerteAutorisee(endpoint: string): boolean {
   } catch { return false; }
 }
 
+/** ❓ Question au bureau sans réponse ni ✓ « traitée » (même règle que questionsBureauATraiter côté site) */
+function questionBureauATraiter(q: Record<string, unknown>): boolean {
+  return !String(q.reponse || "").trim() && q.traitee !== true;
+}
+/** ❓ Ce qu'un adhérent voit des questions au bureau : les siennes (même sans réponse) + celles « pour tous »
+ *  auxquelles le bureau a répondu. Jamais le nom ni l'identifiant de l'auteur d'une autre question. */
+function vueQuestionsAdherent(d: Record<string, unknown>, membreId: string) {
+  return ((Array.isArray(d.questionsBureau) ? d.questionsBureau : []) as Record<string, unknown>[])
+    .filter((q) => (membreId && String(q.membreId) === membreId) || (q.publique === true && String(q.reponse || "").trim()))
+    .map((q) => ({
+      id: String(q.id), texte: String(q.texte || ""), publique: q.publique === true, createdAt: String(q.createdAt || ""),
+      reponse: String(q.reponse || "").trim() || undefined, reponseDate: String(q.reponse || "").trim() ? String(q.reponseDate || "") || undefined : undefined,
+      traitee: q.traitee === true, mienne: !!membreId && String(q.membreId) === membreId,
+    }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 100);
+}
+
 /** Nombre de choses à traiter pour CET admin (même calcul que les pastilles rouges de l'admin) */
 function pastillesAdminServeur(d: Record<string, unknown>, email: string): number {
   const s = droitsAdmin(d, email).sections;
@@ -878,6 +896,7 @@ function pastillesAdminServeur(d: Record<string, unknown>, email: string): numbe
   let n = 0;
   if (voit("engagement")) {
     n += ((d.agItems || []) as Record<string, unknown>[]).filter((i) => i.resolved !== true).length;
+    n += ((Array.isArray(d.questionsBureau) ? d.questionsBureau : []) as Record<string, unknown>[]).filter(questionBureauATraiter).length;
     n += ((d.tshirtOrders || []) as Record<string, unknown>[]).filter((o) => (o.demande as Record<string, unknown> | undefined)?.statut === "en_attente").length;
   }
   if (voit("emailing")) n += ((d.contactMessages || []) as Record<string, unknown>[]).filter((m) => !m.archived && !m.respondedBy).length;
@@ -944,6 +963,125 @@ function alerterAdmins(d: Record<string, unknown>, section: string, titre: strin
   (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(tache);
   derniereAlerte = tache;
   return tache;
+}
+
+// 📅 AGENDA DU CLUB DANS LE TÉLÉPHONE DES ADHÉRENTS (abonnement : les dates se mettent à jour toutes seules)
+// L'agenda est réservé aux adhérents : chaque adhérent a SON lien, signé (HMAC de son adresse, jamais l'adresse
+// elle-même). Le serveur retrouve l'adhérent en recalculant les jetons ; adhérent supprimé = agenda vide.
+async function jetonAgenda(email: string): Promise<string> {
+  const cle = new TextEncoder().encode("agenda:" + (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""));
+  const k = await crypto.subtle.importKey("raw", cle, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(String(email || "").toLowerCase().trim())));
+  return b64u(sig).slice(0, 32);
+}
+async function lienAgendaAbonnement(email: string): Promise<string> {
+  return `${Deno.env.get("SUPABASE_URL")}/functions/v1/public-api?agenda=${await jetonAgenda(email)}`;
+}
+
+const MOIS_AGENDA: Record<string, string> = {
+  janvier: "01", fevrier: "02", février: "02", mars: "03", avril: "04", mai: "05", juin: "06",
+  juillet: "07", aout: "08", août: "08", septembre: "09", octobre: "10", novembre: "11", decembre: "12", décembre: "12",
+};
+/** Même lecture des dates que l'agenda du site (src/lib/agenda.ts → dateISO) */
+function dateAgendaISO(s: unknown): string {
+  const t = String(s || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+  const slash = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (slash) return `${slash[3]}-${slash[2].padStart(2, "0")}-${slash[1].padStart(2, "0")}`;
+  const fr = t.match(/(\d{1,2})(?:er)?\s+([a-zéûî]+)\s+(\d{4})/i);
+  if (fr) { const m = MOIS_AGENDA[fr[2].toLowerCase()]; if (m) return `${fr[3]}-${m}-${fr[1].padStart(2, "0")}`; }
+  return "";
+}
+type EvenementCalendrier = { id: string; titre: string; date: string; heureDebut?: string; heureFin?: string; lieu?: string; description?: string };
+/** Les mêmes événements que l'agenda de l'espace adhérent (tournois, inter-clubs / internes publiés, vie du club) */
+function evenementsCalendrier(d: Record<string, unknown>): EvenementCalendrier[] {
+  const out: EvenementCalendrier[] = [];
+  for (const t of (d.config_tournois || []) as Record<string, unknown>[]) {
+    const date = dateAgendaISO(t.date);
+    if (date) out.push({ id: "t-" + t.id, titre: String(t.name || "Tournoi"), date, description: t.description ? String(t.description) : undefined });
+  }
+  for (const t of (d.interclubs || []) as Record<string, unknown>[]) {
+    if (t.interne === true && t.visible !== true) continue; // tournoi interne encore en préparation
+    const date = dateAgendaISO(t.date);
+    if (!date) continue;
+    const lieu = [t.salleNom, t.salleAdresse].filter(Boolean).map(String).join(", ");
+    out.push({ id: "ic-" + t.id, titre: String(t.name || (t.interne ? "Tournoi interne" : "Tournoi inter-clubs")), date, lieu: lieu || undefined });
+  }
+  for (const e of (d.agendaEvents || []) as Record<string, unknown>[]) {
+    if (!e.date) continue;
+    out.push({
+      id: String(e.id), titre: String(e.titre || "Événement"), date: String(e.date).slice(0, 10),
+      heureDebut: /^\d{2}:\d{2}$/.test(String(e.heureDebut || "")) ? String(e.heureDebut) : undefined,
+      heureFin: /^\d{2}:\d{2}$/.test(String(e.heureFin || "")) ? String(e.heureFin) : undefined,
+      lieu: e.lieu ? String(e.lieu) : undefined, description: e.description ? String(e.description) : undefined,
+    });
+  }
+  const masques = new Set(((d.agendaMasques || []) as unknown[]).map(String));
+  return out.filter((e) => !masques.has(e.id)).sort((a, b) => (a.date + (a.heureDebut || "")).localeCompare(b.date + (b.heureDebut || "")));
+}
+
+const echapIcs = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+/** Lignes de 75 octets au plus (norme iCalendar), coupées sans casser un caractère accentué */
+function plierIcs(ligne: string): string {
+  const enc = new TextEncoder();
+  const morceaux: string[] = [];
+  let courant = "";
+  let octets = 0;
+  for (const c of ligne) {
+    const n = enc.encode(c).length;
+    const max = morceaux.length === 0 ? 75 : 74;
+    if (octets + n > max) { morceaux.push(courant); courant = ""; octets = 0; }
+    courant += c;
+    octets += n;
+  }
+  morceaux.push(courant);
+  return morceaux.join("\r\n ");
+}
+const sansEmojiDebut = (s: string) => s.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "");
+
+/** Fichier d'agenda complet (format iCalendar) */
+function calendrierClub(evenements: EvenementCalendrier[]): string {
+  const compacte = (x: string) => x.replace(/-/g, "");
+  const jourSuivant = (x: string) => { const j = new Date(x + "T12:00:00Z"); j.setUTCDate(j.getUTCDate() + 1); return j.toISOString().slice(0, 10); };
+  const maintenant = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const lignes = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SACCB//Agenda du club//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "X-WR-CALNAME:SACCB", "X-WR-CALDESC:Tournois et vie du club — saccb.fr", "X-WR-TIMEZONE:Europe/Paris",
+    "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H",
+    "BEGIN:VTIMEZONE", "TZID:Europe/Paris",
+    "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
+    "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
+    "END:VTIMEZONE",
+  ];
+  // Les 6 derniers mois et tout ce qui est à venir
+  const depuis = new Date(Date.now() - 183 * 86_400_000).toISOString().slice(0, 10);
+  for (const e of evenements.filter((x) => x.date >= depuis)) {
+    lignes.push("BEGIN:VEVENT", `UID:${e.id}@saccb.fr`, `DTSTAMP:${maintenant}`);
+    if (!e.heureDebut) {
+      lignes.push(`DTSTART;VALUE=DATE:${compacte(e.date)}`, `DTEND;VALUE=DATE:${compacte(jourSuivant(e.date))}`);
+    } else {
+      const fin = e.heureFin || `${String(Math.min(23, Number(e.heureDebut.slice(0, 2)) + 2)).padStart(2, "0")}:${e.heureDebut.slice(3, 5)}`;
+      lignes.push(`DTSTART;TZID=Europe/Paris:${compacte(e.date)}T${e.heureDebut.replace(":", "")}00`, `DTEND;TZID=Europe/Paris:${compacte(e.date)}T${fin.replace(":", "")}00`);
+    }
+    lignes.push(`SUMMARY:${echapIcs(sansEmojiDebut(e.titre))}`);
+    if (e.lieu) lignes.push(`LOCATION:${echapIcs(e.lieu)}`);
+    lignes.push(`DESCRIPTION:${echapIcs((e.description ? e.description + "\n\n" : "") + "https://saccb.fr")}`, "URL:https://saccb.fr/", "END:VEVENT");
+  }
+  lignes.push("END:VCALENDAR");
+  return lignes.map(plierIcs).join("\r\n") + "\r\n";
+}
+
+/** Agenda d'un adhérent d'après son jeton (vide si inconnu ou si la rubrique Agenda est masquée par le bureau) */
+async function agendaPourJeton(jeton: string): Promise<string | null> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(jeton)) return null;
+  const { data } = await createDbAccess(clientCoffre()).loadDB();
+  if (!data) return null;
+  const d = data.data as Record<string, unknown>;
+  const emails = new Set(((d.membres || []) as Record<string, unknown>[]).map((m) => String(m.email || "").toLowerCase().trim()).filter(Boolean));
+  let trouve = false;
+  for (const e of emails) { if ((await jetonAgenda(e)) === jeton) { trouve = true; break; } }
+  const masquee = (d.sectionsVisible as Record<string, unknown> | undefined)?.agenda === false;
+  return calendrierClub(trouve && !masquee ? evenementsCalendrier(d) : []);
 }
 
 async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Response> {
@@ -2165,6 +2303,16 @@ async function traiter(req: Request): Promise<Response> {
   // 🔕 Lien de désinscription des mails (…/public-api?desabonner=JETON)
   //    POST = « Se désabonner » de Gmail / Yahoo (en un clic, RFC 8058) ; GET = lien ouvert dans un navigateur
   //    → page de confirmation sur saccb.fr (un GET ne désinscrit jamais : les antivirus des messageries ouvrent les liens).
+  // 📅 Agenda du club pour le téléphone d'un adhérent (…/public-api?agenda=JETON), lu par l'appli Calendrier
+  const jetonAgendaUrl = new URL(req.url).searchParams.get("agenda");
+  if (jetonAgendaUrl !== null && (req.method === "GET" || req.method === "HEAD")) {
+    const ipA = ipClient(req);
+    if (isRateLimited(ipA)) return new Response("Trop de requêtes", { status: 429 });
+    const ics = await agendaPourJeton(jetonAgendaUrl.slice(0, 64));
+    if (ics === null) return new Response("Lien d'agenda invalide.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    return new Response(req.method === "HEAD" ? null : ics, { status: 200, headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'inline; filename="saccb.ics"', "Cache-Control": "private, max-age=1800" } });
+  }
+
   const jetonUrl = new URL(req.url).searchParams.get("desabonner");
   if (jetonUrl !== null) {
     const ipD = ipClient(req);
@@ -6413,7 +6561,9 @@ async function traiter(req: Request): Promise<Response> {
     // 📅 Agenda réservé aux adhérents : événements du bureau + dates des tournois inter-clubs / internes
     // 👥 Noms des adhérents à jour (choix du partenaire à l'inscription d'un tournoi) : réservé aux adhérents
     const membreNoms = membres.filter((m) => m.ok === true).map((m) => String(m.nom || "")).filter(Boolean).sort();
+    const questionsOuvertes = (d.sectionsVisible as Record<string, unknown> | undefined)?.questions !== false;
     const agenda = {
+      lien: await lienAgendaAbonnement(email), // 📲 abonnement à l'agenda du club dans le téléphone (lien personnel)
       events: Array.isArray(d.agendaEvents) ? d.agendaEvents : [],
       masques: Array.isArray(d.agendaMasques) ? d.agendaMasques : [],
       tournois: ((d.interclubs || []) as Record<string, unknown>[])
@@ -6446,7 +6596,7 @@ async function traiter(req: Request): Promise<Response> {
       if (!fiche) return json({ ok: true });
       await noterVisite(fiche);
       const jf = justifInfo(fiche);
-      return json({ ok: true, whatsappLink, adherent: adherentInfo(fiche), justificatifManquant: jf.manquant, justificatif: jf.info, agenda, membreNoms });
+      return json({ ok: true, whatsappLink, adherent: adherentInfo(fiche), justificatifManquant: jf.manquant, justificatif: jf.info, agenda, membreNoms, questions: questionsOuvertes ? vueQuestionsAdherent(d, String(fiche.id || "")) : undefined });
     }
 
     // Vérifier si le membre existe encore par email + id
@@ -6469,6 +6619,8 @@ async function traiter(req: Request): Promise<Response> {
       adherent: adherentInfo(membre),
       agenda,
       membreNoms: membre.ok === true ? membreNoms : [],
+      // ❓ Questions au bureau : les siennes + celles « pour tous » qui ont une réponse
+      questions: questionsOuvertes ? vueQuestionsAdherent(d, String(membre.id || "")) : undefined,
       // 🎓 État du justificatif pour l'espace membre d'un étudiant (fourni le…)
       justificatif: membre.type === "Etudiant" ? { fourni: justifOk, date: justifOk ? justif?.uploadedAt : undefined, nom: justifOk ? justif?.name : undefined } : undefined,
     });
@@ -6765,6 +6917,96 @@ async function traiter(req: Request): Promise<Response> {
       if (k) essai = await envoyerAlerte(nouvel, k, { titre: "✅ Alertes activées", corps: "Tu recevras ici les nouvelles questions AG, les messages reçus et les demandes de changement de t-shirt.", badge: pastillesAdminServeur(d, qui), url: "/admin/", tag: "bienvenue" });
     } catch { /* l'alerte de bienvenue n'est pas indispensable */ }
     return json({ ok: true, essai });
+  }
+
+  // ─── ❓ [ADHÉRENT] Poser une question au bureau (toute l'année, hors AG) ───
+  // « perso » : seuls l'adhérent et le bureau la voient. « pour tous » : visible par les adhérents (sans le nom)
+  // une fois que le bureau a répondu, avec la réponse en dessous.
+  if (action === "membre_question_poser") {
+    const email = sanitize(String(body.email || "")).toLowerCase();
+    const code = sanitize(String(body.code || ""));
+    const membreId = String(body.membreId || "");
+    const texte = String(body.texte || "").replace(/\r\n/g, "\n").trim().slice(0, 1500);
+    const publique = body.publique === true;
+    if (!email || !code || !membreId) return json({ ok: false, reason: "Reconnecte-toi à ton espace adhérent." }, 401);
+    if (texte.length < 5) return json({ ok: false, reason: "Ta question est trop courte." }, 400);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    if ((d.sectionsVisible as Record<string, unknown> | undefined)?.questions === false) return json({ ok: false, reason: "Les questions au bureau sont fermées pour le moment." }, 403);
+    const membre = await findMembreOuAdmin((d.membres || []) as Record<string, unknown>[], email, code);
+    if (!membre) return json({ ok: false, reason: "Email ou code incorrect. Reconnecte-toi à ton espace adhérent." }, 403);
+    if (String(membre.id) !== membreId) return json({ ok: false, reason: "Session périmée. Reconnecte-toi à ton espace adhérent." }, 403);
+    if (membre.ok !== true) return json({ ok: false, reason: "Ton adhésion doit être validée pour poser une question." }, 403);
+    const questions = (Array.isArray(d.questionsBureau) ? d.questionsBureau : []) as Record<string, unknown>[];
+    if (questions.filter((q) => q.membreId === membreId && questionBureauATraiter(q)).length >= 5) {
+      return json({ ok: false, reason: "Tu as déjà 5 questions en attente : le bureau te répond d'abord." }, 429);
+    }
+    const q = { id: `qb-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`, membreId, auteurNom: String(membre.nom || ""), texte, publique, createdAt: new Date().toISOString() };
+    questions.push(q);
+    d.questionsBureau = questions;
+    const { error: saveErr } = await saveDB(d);
+    if (saveErr) return json({ ok: false, reason: "Erreur de sauvegarde, réessaie." }, 500);
+    alerterAdmins(d, "engagement", "❓ Nouvelle question au bureau", `${extractFirstName(String(membre.nom || "")) || "Un adhérent"}${publique ? "" : " (perso)"} : ${texte}`, "questions");
+    return json({ ok: true, question: { id: q.id, texte, publique, createdAt: q.createdAt, mienne: true } });
+  }
+
+  // ─── ❓ [ADMIN] Répondre à une question au bureau (et l'envoyer par mail à l'adhérent) ───
+  if (action === "admin_question_repondre") {
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    const droits = droitsAdmin(d, qui);
+    if (droits.lectureSeule) return json({ ok: false, reason: "Votre accès est en lecture seule." }, 403);
+    if (droits.sections !== undefined && !droits.sections.includes("engagement")) return json({ ok: false, reason: "Ton compte admin n'a pas accès à cette partie." }, 403);
+    const q = ((Array.isArray(d.questionsBureau) ? d.questionsBureau : []) as Record<string, unknown>[]).find((x) => String(x.id) === String(body.itemId || ""));
+    if (!q) return json({ ok: false, reason: "Question introuvable (supprimée ?)." }, 404);
+    const reponse = String(body.reponse || "").replace(/\r\n/g, "\n").trim().slice(0, 3000);
+    if (reponse.length < 2) return json({ ok: false, reason: "Écris une réponse." }, 400);
+    q.reponse = reponse;
+    q.reponseDate = new Date().toISOString();
+    q.reponduPar = qui;
+    q.traitee = true;
+    let mailEnvoye = false;
+    const membre = ((d.membres || []) as Record<string, unknown>[]).find((m) => String(m.id) === String(q.membreId));
+    const to = String(membre?.email || "").trim();
+    const brevoKey = Deno.env.get("BREVO_API_KEY");
+    if (body.mail === true && to && brevoKey) {
+      const prenom = extractFirstName(String(membre?.nom || ""));
+      const ou = q.publique === true
+        ? "Ta question et la réponse sont aussi visibles par les adhérents (sans ton nom) dans la rubrique « Questions » du site."
+        : "Tu retrouves aussi la réponse dans la rubrique « Questions » du site (visible seulement par toi).";
+      const res = await sendBrevo(brevoKey, {
+        from: "SACCB <contact@saccb.fr>",
+        to: [to],
+        subject: "Le bureau a répondu à ta question — SACCB",
+        text: `${prenom ? `Bonjour ${prenom},` : "Bonjour,"}\n\nLe bureau a répondu à la question que tu as posée sur le site.\n\nTa question :\n${String(q.texte || "")}\n\nRéponse du bureau :\n${reponse}\n\n${ou}\nhttps://saccb.fr/#questions\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
+        html: `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6;">
+      <p>${prenom ? `Bonjour ${escapeHtml(prenom)},` : "Bonjour,"}</p>
+      <p>Le bureau a répondu à la question que tu as posée sur le site.</p>
+      <div style="background: #f8fafc; border-left: 4px solid #94a3b8; border-radius: 6px; padding: 12px 16px; margin: 16px 0;">
+        <p style="margin: 0 0 4px; font-size: 13px; font-weight: 700; color: #64748b;">Ta question</p>
+        <p style="margin: 0; white-space: pre-wrap;">${escapeHtml(String(q.texte || ""))}</p>
+      </div>
+      <div style="background: #ecf9fe; border-left: 4px solid #00B0F0; border-radius: 6px; padding: 12px 16px; margin: 16px 0;">
+        <p style="margin: 0 0 4px; font-size: 13px; font-weight: 700; color: #007DB0;">Réponse du bureau</p>
+        <p style="margin: 0; white-space: pre-wrap;">${escapeHtml(reponse)}</p>
+      </div>
+      <p>${ou.replace("« Questions » du site", `« Questions » du <a href="https://saccb.fr/#questions" style="color: #007DB0;">site</a>`)}</p>
+      <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
+    </div>`,
+      });
+      mailEnvoye = res.ok;
+      if (mailEnvoye) q.reponseEnvoyeeLe = new Date().toISOString();
+      await logEmailToHistory(supabaseAdmin, { type: "question_reponse", subject: "Le bureau a répondu à ta question — SACCB", recipients: [to], status: mailEnvoye ? "sent" : "failed" });
+    }
+    d.adminJournal = noterJournal(d.adminJournal, qui, ip, [`❓ Réponse à la question de ${String(q.auteurNom || "un adhérent")}${mailEnvoye ? " (envoyée par mail)" : ""}`]);
+    const { error: saveErr } = await saveDB(d);
+    if (saveErr) return json({ ok: false, reason: "Erreur de sauvegarde, réessaie." }, 500);
+    return json({ ok: true, question: q, mailEnvoye, sansAdresse: body.mail === true && !to });
   }
 
   if (action === "desabonner") {

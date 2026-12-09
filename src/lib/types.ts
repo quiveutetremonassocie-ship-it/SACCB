@@ -138,6 +138,21 @@ export type Poll = {
   saison?: string; // pour archivage
 };
 
+/** ❓ Question posée au bureau par un adhérent depuis le site (toute l'année, hors AG) */
+export type QuestionBureau = {
+  id: string;
+  membreId: string;
+  auteurNom: string;
+  texte: string;
+  publique: boolean; // true = « pour tous » (visible par les adhérents, sans le nom, une fois répondue) ; false = perso
+  createdAt: string;
+  reponse?: string;
+  reponseDate?: string;
+  reponduPar?: string;
+  reponseEnvoyeeLe?: string; // ✉️ réponse envoyée par mail à l'adhérent
+  traitee?: boolean; // ✓ traitée (répondue, ou réglée autrement)
+};
+
 export type AGItem = {
   id: string;
   type: "question" | "amelioration"; // question à l'AG ou idée d'amélioration
@@ -417,6 +432,7 @@ export type DB = {
   // Engagement adhérents (saison courante, archivés dans SeasonArchive lors du changement de saison)
   polls?: Poll[];
   agItems?: AGItem[];
+  questionsBureau?: QuestionBureau[]; // ❓ questions au bureau (espace adhérent, toute l’année)
   reunionReports?: ReunionReport[];
   // Toggle global (deprecated, gardé pour rétrocompat — équivaut à pollsOpen + agOpen tous les 2)
   engagementOpen?: boolean;
@@ -496,6 +512,7 @@ export type DB = {
     presentation?: boolean;
     inscription?: boolean;
     agenda?: boolean;
+    questions?: boolean; // ❓ questions au bureau (espace adhérent)
     classementBwf?: boolean; // 🏸 classement mondial BWF + tournois (accueil)
   };
   // 🏸 Classement mondial BWF et calendrier : relevés chaque jour par le serveur (cron_classement_bwf), jamais saisis à la main
@@ -653,6 +670,11 @@ export function joueursCourts(joueurs: string): string {
  */
 export function questionsAGATraiter(db: { agItems?: AGItem[] }): AGItem[] {
   return (db.agItems ?? []).filter((i) => i.resolved !== true);
+}
+
+/** ❓ Questions au bureau à traiter : ni réponse, ni ✓ « traitée » (pastille rouge, tableau de bord, alertes) */
+export function questionsBureauATraiter(db: { questionsBureau?: QuestionBureau[] }): QuestionBureau[] {
+  return (db.questionsBureau ?? []).filter((q) => !(q.reponse || "").trim() && q.traitee !== true);
 }
 
 /** 🔴 Total des pastilles rouges des rubriques que cet admin peut voir (point rouge sur le bouton ☰ du téléphone) */

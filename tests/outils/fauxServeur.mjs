@@ -156,5 +156,5 @@ export async function appelerAdresse(chemin, methode = "GET", corps = null) {
     body: corps,
   });
   const res = await gestionnaire(req);
-  return { status: res.status, texte: await res.text(), location: res.headers.get("location") };
+  return { status: res.status, texte: await res.text(), location: res.headers.get("location"), type: res.headers.get("content-type") };
 }

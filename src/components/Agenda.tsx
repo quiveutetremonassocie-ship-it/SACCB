@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, CalendarPlus, MapPin, Clock, Plus, Pencil, Trash2, X, EyeOff, Eye } from "lucide-react";
+import { ChevronLeft, ChevronRight, CalendarPlus, MapPin, Clock, Plus, Pencil, Trash2, X, EyeOff, Eye, Smartphone, Copy, Check } from "lucide-react";
 import type { AgendaEvent } from "@/lib/types";
 import { EvenementAgenda, lienGoogle, telechargerIcs } from "@/lib/agenda";
 
@@ -12,6 +12,46 @@ const COULEUR: Record<EvenementAgenda["genre"], { point: string; badge: string; 
   interne: { point: "bg-violet-500", badge: "bg-violet-50 text-violet-800 border-violet-200", nom: "Tournoi interne" },
   club: { point: "bg-emerald-500", badge: "bg-emerald-50 text-emerald-800 border-emerald-200", nom: "Vie du club" },
 };
+
+/**
+ * 📲 Abonnement à l'agenda du club depuis le téléphone (lien personnel de l'adhérent).
+ * Une fois abonné, les nouvelles dates apparaissent toutes seules dans l'appli Calendrier.
+ */
+function AbonnementAgenda({ lien }: { lien: string }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [copie, setCopie] = useState(false);
+  const webcal = lien.replace(/^https?:\/\//, "webcal://");
+  const google = "https://calendar.google.com/calendar/render?cid=" + encodeURIComponent(webcal);
+  async function copier() {
+    try { await navigator.clipboard.writeText(lien); } catch { window.prompt("Copie ce lien :", lien); return; }
+    setCopie(true);
+    setTimeout(() => setCopie(false), 2500);
+  }
+  const bouton = "inline-flex items-center justify-center gap-1.5 text-sm font-semibold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700";
+  return (
+    <div className="mt-6 max-w-xl mx-auto text-center">
+      {!ouvert ? (
+        <button onClick={() => setOuvert(true)} className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F1B26] shadow-sm">
+          <Smartphone className="w-4 h-4 text-emerald-600" /> Avoir les dates du club dans mon téléphone
+        </button>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 text-left">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-semibold text-[#0F1B26]">Les dates du club dans ton agenda</p>
+            <button onClick={() => setOuvert(false)} className="p-1 -m-1 rounded-lg hover:bg-slate-100 text-slate-400" aria-label="Fermer"><X className="w-4 h-4" /></button>
+          </div>
+          <p className="text-sm text-slate-500 mt-1">Une seule fois : ensuite, les nouveaux tournois et événements s&apos;ajoutent tout seuls dans ton téléphone.</p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <a href={webcal} className={bouton}><CalendarPlus className="w-4 h-4" /> iPhone / Mac</a>
+            <a href={google} target="_blank" rel="noopener noreferrer" className={bouton}><CalendarPlus className="w-4 h-4" /> Android / Google Agenda</a>
+            <button onClick={copier} className={bouton}>{copie ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />} {copie ? "Lien copié" : "Copier le lien"}</button>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-3">Ce lien est personnel : ne le partage pas. Google Agenda peut mettre quelques heures à afficher une nouvelle date.</p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const joliJour = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
@@ -28,6 +68,7 @@ export default function Agenda({
   onMasquer,
   onAdmin,
   sansTitre,
+  lienAbonnement,
 }: {
   evenements: EvenementAgenda[];
   clubEvents?: AgendaEvent[];
@@ -35,6 +76,7 @@ export default function Agenda({
   onMasquer?: (id: string, masquer: boolean) => void | Promise<void>; // admin : retirer / remettre un tournoi dans l'agenda
   onAdmin?: () => void; // admin connecté sur le site : lien vers la gestion de l'agenda
   sansTitre?: boolean;
+  lienAbonnement?: string; // 📲 adhérent : lien personnel pour abonner son téléphone à l'agenda du club
 }) {
   const aujourdhui = iso(new Date());
   const [mois, setMois] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
@@ -246,6 +288,7 @@ export default function Agenda({
           <p className="text-slate-500 max-w-xl mx-auto">Tournois, rencontres et vie du club. Clique sur une date pour l&apos;ajouter à ton agenda.</p>
         </div>
         {contenu}
+        {lienAbonnement && <AbonnementAgenda lien={lienAbonnement} />}
       </div>
     </section>
   );

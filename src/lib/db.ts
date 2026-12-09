@@ -566,13 +566,45 @@ export async function verifyMembre(
 
 /** 📅 Agenda réservé aux adhérents (renvoyé avec la session) */
 export type AgendaAdherent = {
+  lien?: string; // 📲 abonnement à l'agenda du club depuis le téléphone (lien personnel)
   events: import("./types").AgendaEvent[];
   masques?: string[];
   tournois: { id: string; name: string; date: string; interne?: boolean; salleNom?: string; salleAdresse?: string }[];
 };
 
+/** ❓ Question au bureau telle que l'adhérent la voit (les siennes + celles « pour tous » répondues, sans nom) */
+export type QuestionAdherent = { id: string; texte: string; publique: boolean; createdAt: string; reponse?: string; reponseDate?: string; traitee?: boolean; mienne: boolean };
+
+// ❓ [ADHÉRENT] Poser une question au bureau
+export async function membreQuestionPoser(email: string, code: string, membreId: string, texte: string, publique: boolean): Promise<{ ok: boolean; question?: QuestionAdherent; reason?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: JSON.stringify({ action: "membre_question_poser", email: email.toLowerCase().trim(), code, membreId, texte, publique }),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Erreur réseau, réessaie." };
+  }
+}
+
+// ❓ [ADMIN] Répondre à une question au bureau (mail = l'envoyer aussi à l'adhérent)
+export async function adminQuestionRepondre(adminEmail: string, adminCode: string, itemId: string, reponse: string, mail: boolean): Promise<{ ok: boolean; question?: import("./types").QuestionBureau; mailEnvoye?: boolean; sansAdresse?: boolean; reason?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: JSON.stringify({ action: "admin_question_repondre", adminEmail, adminCode, itemId, reponse, mail }),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Erreur réseau, réessaie." };
+  }
+}
+
 // ─── Vérification session membre (existe encore en DB ? statut payé à jour ?) ───
-export async function checkMemberSession(email: string, membreId: string, code?: string): Promise<{ valid: boolean; paid?: boolean; whatsappLink?: string; justificatifManquant?: boolean; justificatif?: { fourni: boolean; date?: string; nom?: string }; adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean }; agenda?: AgendaAdherent; membreNoms?: string[] }> {
+export async function checkMemberSession(email: string, membreId: string, code?: string): Promise<{ valid: boolean; paid?: boolean; whatsappLink?: string; justificatifManquant?: boolean; justificatif?: { fourni: boolean; date?: string; nom?: string }; adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean }; agenda?: AgendaAdherent; membreNoms?: string[]; questions?: QuestionAdherent[] }> {
   try {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
@@ -580,7 +612,7 @@ export async function checkMemberSession(email: string, membreId: string, code?:
       body: JSON.stringify({ action: "check_session", email: email.toLowerCase().trim(), membreId, code: code || undefined }),
     });
     const data = await res.json();
-    return { valid: data.ok === true, paid: data.paid, whatsappLink: typeof data.whatsappLink === "string" ? data.whatsappLink : undefined, justificatifManquant: data.justificatifManquant === true, justificatif: data.justificatif, adherent: data.adherent, agenda: data.agenda, membreNoms: Array.isArray(data.membreNoms) ? data.membreNoms : undefined };
+    return { valid: data.ok === true, paid: data.paid, whatsappLink: typeof data.whatsappLink === "string" ? data.whatsappLink : undefined, justificatifManquant: data.justificatifManquant === true, justificatif: data.justificatif, adherent: data.adherent, agenda: data.agenda, membreNoms: Array.isArray(data.membreNoms) ? data.membreNoms : undefined, questions: Array.isArray(data.questions) ? data.questions : undefined };
   } catch {
     return { valid: true }; // En cas d'erreur réseau, on laisse passer pour ne pas bloquer l'accès
   }

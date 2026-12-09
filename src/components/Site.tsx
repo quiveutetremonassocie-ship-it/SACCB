@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { DB, QUOTA_DEFAULT, getEffectiveConfig, getEffectiveHoraires, getEffectivePrix } from "@/lib/types";
-import { emptyDB, fetchAdminDBByMember, fetchPublicDB, saveDBByMember, checkMemberSession, fetchPrivateActualites, trackView, membreInterne, type AgendaAdherent } from "@/lib/db";
+import { emptyDB, fetchAdminDBByMember, fetchPublicDB, saveDBByMember, checkMemberSession, fetchPrivateActualites, trackView, membreInterne, type AgendaAdherent, type QuestionAdherent } from "@/lib/db";
 import { supabaseClient } from "@/lib/supabase";
 import ResetCodeLinkModal from "./modals/ResetCodeLinkModal";
 import { getMemberSession, clearMemberSession, setMemberSession as persistMemberSession, MemberSession } from "@/lib/useMemberSession";
 import Navbar from "./Navbar";
 import AccueilHero from "./AccueilHero";
 import Agenda from "./Agenda";
+import QuestionsBureau from "./QuestionsBureau";
 import { evenementsAgenda } from "@/lib/agenda";
 import Presentation from "./Presentation";
 import Actualites from "./Actualites";
@@ -61,13 +62,14 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   const [memberWhatsapp, setMemberWhatsapp] = useState<string | undefined>(undefined);
   // 📅 Agenda : réservé aux adhérents connectés (envoyé par le serveur avec la session)
   const [memberAgenda, setMemberAgenda] = useState<AgendaAdherent | undefined>(undefined);
+  const [memberQuestions, setMemberQuestions] = useState<QuestionAdherent[] | undefined>(undefined); // ❓ questions au bureau
   const [membreNoms, setMembreNoms] = useState<string[]>([]); // 🔒 noms des adhérents : seulement une fois connecté
   // 🎓 Étudiant sans justificatif pour la saison en cours
   const [justificatifManquant, setJustificatifManquant] = useState(false);
   const [justificatifInfo, setJustificatifInfo] = useState<{ fourni: boolean; date?: string; nom?: string } | undefined>(undefined);
   // 📄 Fiche adhérent réelle (nom, type, montant payé) pour le reçu d'adhésion
   // 👁 Rubriques activées/désactivées dans l'admin : une rubrique cachée n'a plus de lien nulle part
-  const visibleRubrique = (k: "presentation" | "actualites" | "horaires" | "tournois" | "palmares" | "inscription" | "agenda" | "classementBwf") =>
+  const visibleRubrique = (k: "presentation" | "actualites" | "horaires" | "tournois" | "palmares" | "inscription" | "agenda" | "questions" | "classementBwf") =>
     db.presentationMode === true || db.sectionsVisible?.[k] !== false;
   const rubriques = {
     presentation: visibleRubrique("presentation"), actualites: visibleRubrique("actualites"), horaires: visibleRubrique("horaires"),
@@ -92,7 +94,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   }, [memberSession?.email, memberSession?.membreId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [memberAdherent, setMemberAdherent] = useState<{ id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean } | undefined>(undefined);
   useEffect(() => {
-    if (!memberSession) { setMemberWhatsapp(undefined); setJustificatifManquant(false); setJustificatifInfo(undefined); setMembreNoms([]); setMemberAgenda(undefined); return; }
+    if (!memberSession) { setMemberWhatsapp(undefined); setJustificatifManquant(false); setJustificatifInfo(undefined); setMembreNoms([]); setMemberAgenda(undefined); setMemberQuestions(undefined); return; }
     let cancelled = false;
     // Compte admin : le code permet de retrouver sa fiche adhérent même avec une ancienne session
     let adminSessionCode: string | undefined;
@@ -104,6 +106,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       if (cancelled) return;
       setMemberWhatsapp(res.valid ? res.whatsappLink : undefined);
       setMemberAgenda(res.valid ? res.agenda : undefined);
+      setMemberQuestions(res.valid ? res.questions : undefined);
       setMembreNoms(res.valid && res.membreNoms ? res.membreNoms : []);
       setJustificatifManquant(res.valid && res.justificatifManquant === true);
       setJustificatifInfo(res.valid ? res.justificatif : undefined);
@@ -525,7 +528,15 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
             <Agenda
               evenements={evenementsAgenda({ config_tournois: db.config_tournois, agendaEvents: memberAgenda.events, agendaTournois: memberAgenda.tournois, agendaMasques: memberAgenda.masques })}
               onAdmin={isMemberAdmin ? () => { try { localStorage.setItem("saccb_admin_section", "admin-agenda"); } catch { /* ignore */ } onReopenAdmin?.(); } : undefined}
+              lienAbonnement={memberAgenda.lien?.startsWith("https://") ? memberAgenda.lien : undefined}
             />
+          </FadeInSection>
+        )}
+
+        {/* ❓ Questions au bureau : réservé aux adhérents à jour (toute l'année, hors AG) */}
+        {mode === "full" && !db.presentationMode && visibleRubrique("questions") && memberSession?.paid === true && memberQuestions && (
+          <FadeInSection>
+            <QuestionsBureau session={memberSession} questions={memberQuestions} onNouvelle={(q) => setMemberQuestions((l) => [q, ...(l || [])])} />
           </FadeInSection>
         )}
 

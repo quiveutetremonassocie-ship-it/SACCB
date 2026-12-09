@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { X, FileSpreadsheet, FileText, QrCode, Download, ExternalLink, Eye, RefreshCw, DatabaseBackup, Upload, Users, Inbox, Mail, Trophy, Receipt, Newspaper, MessageSquare, BookOpen, CalendarCog, ChevronUp, ChevronDown, Send, HelpCircle, Shirt, BarChart3, LayoutDashboard, Menu, ClipboardList, Swords, LifeBuoy, CalendarDays } from "lucide-react";
 import AdminAccueil from "./AdminAccueil";
 // FileText réutilisé pour Documents officiels (déjà importé ci-dessus)
-import { DB, Membre, getMontantMembre, questionsAGATraiter, sommePastilles } from "@/lib/types";
+import { DB, Membre, getMontantMembre, questionsAGATraiter, questionsBureauATraiter, sommePastilles } from "@/lib/types";
 import { adminExportBackup, adminImportBackup, adminRestaurerFichier, adminSendBackupEmail, togglePresentationMode } from "@/lib/db";
 import { getMemberSession } from "@/lib/useMemberSession";
 import Accounting from "./Accounting";
@@ -393,7 +393,7 @@ export default function AdminPanel({
         <ActualitesAdmin db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("actualites")} />
       </>
     ) },
-    { id: "admin-engagement", label: "Sondages & AG", icon: MessageSquare, groupe: "Communication", visible: canSee("engagement"), badge: questionsAGATraiter(db).length, render: () => (
+    { id: "admin-engagement", label: "Sondages & AG", icon: MessageSquare, groupe: "Communication", visible: canSee("engagement"), badge: questionsAGATraiter(db).length + questionsBureauATraiter(db).length, render: () => (
       <>
         <EngagementAdmin db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("engagement")} />
       </>

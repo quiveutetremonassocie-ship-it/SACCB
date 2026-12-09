@@ -28,3 +28,16 @@ test("bouton ☰ du téléphone : total des pastilles des seules rubriques que l
   ]), 3);
   assert.equal(T.sommePastilles([]), 0, "rien de nouveau : pas de point rouge");
 });
+
+test("questions au bureau à traiter : ni réponse, ni ✓ « traitée » (pastille rouge + tableau de bord)", () => {
+  const db = {
+    questionsBureau: [
+      { id: "a", membreId: "m1", auteurNom: "Marie S.", texte: "Créneau le samedi ?", publique: true, createdAt: "2026-12-09T10:00:00Z" },
+      { id: "b", membreId: "m2", auteurNom: "Paul A.", texte: "Mon certificat ?", publique: false, createdAt: "2026-12-09T11:00:00Z", reponse: "Reçu, merci", traitee: true },
+      { id: "c", membreId: "m2", auteurNom: "Paul A.", texte: "Réglé à l'entraînement", publique: false, createdAt: "2026-12-09T12:00:00Z", traitee: true },
+      { id: "d", membreId: "m3", auteurNom: "Léa V.", texte: "Réponse vide", publique: false, createdAt: "2026-12-09T13:00:00Z", reponse: "   " },
+    ],
+  };
+  assert.deepEqual(T.questionsBureauATraiter(db).map((q) => q.id), ["a", "d"]);
+  assert.equal(T.questionsBureauATraiter({}).length, 0);
+});
