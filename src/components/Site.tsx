@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { DB, QUOTA_DEFAULT, getEffectiveConfig, getEffectiveHoraires, getEffectivePrix } from "@/lib/types";
 import { emptyDB, fetchAdminDBByMember, fetchPublicDB, saveDBByMember, checkMemberSession, fetchPrivateActualites, trackView, membreInterne, type AgendaAdherent } from "@/lib/db";
@@ -20,8 +21,12 @@ import Inscription from "./Inscription";
 import Footer from "./Footer";
 import MemberLoginModal from "./modals/MemberLoginModal";
 import ResetPasswordModal from "./modals/ResetPasswordModal";
-import AdminPanel from "./admin/AdminPanel";
-import MemberPanel from "./MemberPanel";
+// ⚡ L'admin et l'espace adhérent ne sont téléchargés que quand on les ouvre (site plus léger pour les visiteurs)
+const Chargement = () => (
+  <div className="fixed inset-0 z-[2000] bg-[#F2F6F9]/90 flex items-center justify-center text-slate-600 font-semibold" role="status">Chargement…</div>
+);
+const AdminPanel = dynamic(() => import("./admin/AdminPanel"), { ssr: false, loading: Chargement });
+const MemberPanel = dynamic(() => import("./MemberPanel"), { ssr: false, loading: Chargement });
 import Palmares from "./Palmares";
 import Engagement from "./Engagement";
 import Rules from "./Rules";
