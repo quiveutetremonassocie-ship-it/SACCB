@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X, FileSpreadsheet, FileText, QrCode, Download, ExternalLink, Eye, RefreshCw, DatabaseBackup, Upload, Users, Inbox, Mail, Trophy, Receipt, Newspaper, MessageSquare, BookOpen, CalendarCog, ChevronUp, ChevronDown, Send, HelpCircle, Shirt, BarChart3, LayoutDashboard, Menu, ClipboardList, Swords, LifeBuoy, CalendarDays } from "lucide-react";
+import { X, FileDown, FileSpreadsheet, FileText, QrCode, Download, ExternalLink, Eye, RefreshCw, DatabaseBackup, Upload, Users, Inbox, Mail, Trophy, Receipt, Newspaper, MessageSquare, BookOpen, CalendarCog, ChevronUp, ChevronDown, Send, HelpCircle, Shirt, BarChart3, LayoutDashboard, Menu, ClipboardList, Swords, LifeBuoy, CalendarDays } from "lucide-react";
 import AdminAccueil from "./AdminAccueil";
 // FileText réutilisé pour Documents officiels (déjà importé ci-dessus)
 import { DB, Membre, getMontantMembre, questionsAGATraiter, questionsBureauATraiter, sommePastilles } from "@/lib/types";
-import { adminExportBackup, adminImportBackup, adminRestaurerFichier, adminSendBackupEmail, togglePresentationMode } from "@/lib/db";
+import { adminEspace, adminExportBackup, adminImportBackup, adminRestaurerFichier, adminSendBackupEmail, togglePresentationMode } from "@/lib/db";
 import { getMemberSession } from "@/lib/useMemberSession";
 import Accounting from "./Accounting";
 import SeasonSettings from "./SeasonSettings";
@@ -30,6 +30,8 @@ import EmailingAdmin from "./EmailingAdmin";
 import MessagesAdmin from "./MessagesAdmin";
 import JournalAdmin from "./JournalAdmin";
 import RapportAG from "./RapportAG";
+import DocumentsPdf, { listeDocuments, type ActionsDocuments } from "./DocumentsPdf";
+import { ouvrirBilanFinancier, ouvrirQuestionsAg, telechargerCommandeTshirts, telechargerTableurAdherents } from "@/lib/pdfAdmin";
 import Agenda from "../Agenda";
 import { evenementsAgenda } from "@/lib/agenda";
 import RecuModal from "./RecuModal";
@@ -294,8 +296,13 @@ export default function AdminPanel({
   }, []);
   // 🗂️ Tournois, inscriptions aux tournois et inter-clubs sont réunis sur une page à onglets
   const [ongletTournois, setOngletTournois] = useState<"tournois" | "inscriptions" | "interclubs">("tournois");
+  // Onglet de « Sondages & AG » à ouvrir (depuis Documents & PDF) ; undefined = choix automatique
+  const [ongletEngagement, setOngletEngagement] = useState<"ag" | "reports" | undefined>(undefined);
   function aller(cible: string) {
     let id = cible;
+    setOngletEngagement(undefined);
+    if (cible === "admin-engagement-ag") { id = "admin-engagement"; setOngletEngagement("ag"); }
+    else if (cible === "admin-engagement-reports") { id = "admin-engagement"; setOngletEngagement("reports"); }
     if (cible === "admin-inscriptions") { id = "admin-tournois"; setOngletTournois("inscriptions"); }
     else if (cible === "admin-interclubs") { id = "admin-tournois"; setOngletTournois("interclubs"); }
     else if (cible === "admin-tournois") setOngletTournois("tournois");
@@ -315,11 +322,42 @@ export default function AdminPanel({
     return m?.nom?.trim().split(/\s+/)[0];
   })();
 
+  // 📄 Documents & PDF : chaque document se télécharge directement (même code que sur sa page)
+  const actionsDocuments: ActionsDocuments = {
+    emargement: () => setEmargementOpen(true),
+    exportCsv: exportCSV,
+    sauvegarde: adminEmail && adminCode ? downloadJSONBackup : undefined,
+    qrHelloAsso: () => { const a = document.createElement("a"); a.href = "/qr-helloasso.png"; a.download = "QR-HelloAsso-SACCB.png"; a.click(); },
+    questionsAg: () => ouvrirQuestionsAg(db),
+    rapportAg: async () => {
+      const { telechargerRapportAg } = await import("@/lib/rapportAg");
+      await telechargerRapportAg(db, { tournois: true, palmares: true, finances: true, detailDepenses: false }); // mêmes cases que la page Statistiques au départ
+    },
+    bilan: () => ouvrirBilanFinancier(db),
+    tableurAdherents: () => telechargerTableurAdherents(db.membres),
+    tshirts: () => telechargerCommandeTshirts(db),
+    ficheSite: async () => {
+      const espace = adminEmail && adminCode ? await adminEspace(adminEmail, adminCode).catch(() => null) : null;
+      const { telechargerFicheSite } = await import("@/lib/pdfFicheSite");
+      await telechargerFicheSite(db, espace);
+    },
+    interclub: async (id, quoi) => {
+      const t = (db.interclubs ?? []).find((x) => x.id === id);
+      if (!t) return;
+      if (quoi === "qr") { const { imprimerQrCodes } = await import("@/lib/interclubQr"); await imprimerQrCodes(t); return; }
+      const pdf = await import("@/lib/interclubPdf");
+      if (quoi === "classement") await pdf.exporterResultatsPdf(t); else await pdf.exporterScoresPdf(t);
+    },
+  };
+
   // 🧭 Navigation de l'admin : une page à la fois, rangée par thème
   const messagesNonLus = (db.contactMessages ?? []).filter((m) => !m.archived && !m.respondedBy).length;
   const SECTIONS: { id: string; label: string; icon: typeof Users; groupe: string; visible: boolean; badge?: number; render: () => React.ReactNode }[] = [
     { id: "admin-accueil", label: "Tableau de bord", icon: LayoutDashboard, groupe: "", visible: true, render: () => (
       <AdminAccueil db={db} totals={totals} aller={aller} prenom={prenomAdmin} peutVoir={canSee} onPersist={safePersist} lectureSeule={readOnly} alertes={<AlertesTelephone adminEmail={adminEmail} adminCode={adminCode} />} />
+    ) },
+    { id: "admin-documents", label: "Documents & PDF", icon: FileDown, groupe: "", visible: true, render: () => (
+      <DocumentsPdf aller={aller} groupes={listeDocuments(db, canSee, actionsDocuments)} />
     ) },
     { id: "admin-membres", label: "Adhérents", icon: Users, groupe: "Adhérents", visible: canSee("membres"), render: () => (
       <>
@@ -395,7 +433,7 @@ export default function AdminPanel({
     ) },
     { id: "admin-engagement", label: "Sondages & AG", icon: MessageSquare, groupe: "Communication", visible: canSee("engagement"), badge: questionsAGATraiter(db).length + questionsBureauATraiter(db).length, render: () => (
       <>
-        <EngagementAdmin db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("engagement")} />
+        <EngagementAdmin key={ongletEngagement ?? "auto"} ongletInitial={ongletEngagement} db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("engagement")} />
       </>
     ) },
     { id: "admin-faq", label: "FAQ adhérents", icon: HelpCircle, groupe: "Communication", visible: canSee("engagement"), render: () => (

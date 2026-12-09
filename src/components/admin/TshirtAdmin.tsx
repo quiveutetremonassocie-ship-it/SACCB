@@ -5,6 +5,7 @@ import { Shirt, Trash2, Download } from "lucide-react";
 import { type DB, type TshirtOrder, type TshirtPhoto, TSHIRT_SIZES_ALL, getTshirtSizesFor } from "@/lib/types";
 import { adminDeleteTshirtOrder, adminSetTshirt, adminTshirtArrivee, adminTshirtModifier, adminTshirtPaid, adminTshirtRelance, adminUploadFile } from "@/lib/db";
 import { REPORTS_BUCKET, supabaseClient } from "@/lib/supabase";
+import { telechargerCommandeTshirts } from "@/lib/pdfAdmin";
 
 const TAILLES = TSHIRT_SIZES_ALL;
 
@@ -348,93 +349,10 @@ export default function TshirtAdmin({
     link.click();
   }
 
-  // 🏭 Bon de commande fabricant : récap par taille + détail trié par sexe, taille (floquage compris)
-  // Tri : sexe (H puis F puis ?), couleur, taille, nom
-  function sexeTri(s: string | undefined): number {
-    if (s === "H") return 0;
-    if (s === "F") return 1;
-    return 2;
-  }
-  const ordersBySize = [...orders].sort((a, b) =>
-    sexeTri(a.sexe) - sexeTri(b.sexe) ||
-    (a.couleur || "").localeCompare(b.couleur || "", "fr") ||
-    TAILLES.indexOf(a.taille as (typeof TAILLES)[number]) - TAILLES.indexOf(b.taille as (typeof TAILLES)[number]) ||
-    `${a.nom} ${a.prenom}`.localeCompare(`${b.nom} ${b.prenom}`, "fr")
-  );
 
   // 📄 PDF pour le fabricant : Sexe, Taille, Couleur, Floquage, Nom, trié par sexe puis taille
   async function exportFabricantPdf() {
-    const { jsPDF } = await import("jspdf");
-    const autoTable = (await import("jspdf-autotable")).default;
-    const doc = new jsPDF();
-    const totalH = orders.filter((o) => o.sexe === "H").length;
-    const totalF = orders.filter((o) => o.sexe === "F").length;
-    const totalNC = orders.length - totalH - totalF;
-    doc.setFontSize(16);
-    doc.text(`Commande T-shirts SACCB - saison ${db.y1}-${db.y2}`, 14, 18);
-    doc.setFontSize(10);
-    const recapSexe = [
-      totalH > 0 ? `${totalH} Homme${totalH > 1 ? "s" : ""}` : null,
-      totalF > 0 ? `${totalF} Femme${totalF > 1 ? "s" : ""}` : null,
-      totalNC > 0 ? `${totalNC} non renseigne${totalNC > 1 ? "s" : ""}` : null,
-    ].filter(Boolean).join(" - ");
-    doc.text(
-      `${orders.length} t-shirt${orders.length > 1 ? "s" : ""}${recapSexe ? ` - ${recapSexe}` : ""}`,
-      14, 25,
-    );
-    doc.text(shownSizes.map((t) => `${t}: ${totals[t]}`).join("  -  "), 14, 31);
-    let y = 37;
-    // 👤 Récapitulatif par sexe × taille (hommes et femmes séparés) pour le fabricant
-    const recapRows: (string | number)[][] = [];
-    if (totalH > 0) {
-      const de = orders.filter((o) => o.sexe === "H");
-      recapRows.push(["Hommes", ...shownSizes.map((t) => de.filter((o) => o.taille === t).length || ""), de.length]);
-    }
-    if (totalF > 0) {
-      const de = orders.filter((o) => o.sexe === "F");
-      recapRows.push(["Femmes", ...shownSizes.map((t) => de.filter((o) => o.taille === t).length || ""), de.length]);
-    }
-    if (totalNC > 0) {
-      const de = orders.filter((o) => o.sexe !== "H" && o.sexe !== "F");
-      recapRows.push(["Non renseigne", ...shownSizes.map((t) => de.filter((o) => o.taille === t).length || ""), de.length]);
-    }
-    if (recapRows.length > 0) {
-      autoTable(doc, {
-        startY: y,
-        head: [["Sexe", ...shownSizes, "Total"]],
-        body: recapRows,
-        styles: { fontSize: 10, halign: "center" },
-        columnStyles: { 0: { halign: "left", fontStyle: "bold" } },
-        headStyles: { fillColor: [30, 58, 95] },
-      });
-      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
-    }
-    if (avecCouleur) {
-      // Récapitulatif couleur × taille pour le fabricant
-      const cols = [...new Set(orders.map((o) => o.couleur || "Sans couleur"))];
-      autoTable(doc, {
-        startY: y,
-        head: [["Couleur", ...shownSizes, "Total"]],
-        body: cols.map((c) => {
-          const de = orders.filter((o) => (o.couleur || "Sans couleur") === c);
-          return [c, ...shownSizes.map((t) => String(de.filter((o) => o.taille === t).length || "")), String(de.length)];
-        }),
-        styles: { fontSize: 10, halign: "center" },
-        columnStyles: { 0: { halign: "left", fontStyle: "bold" } },
-        headStyles: { fillColor: [16, 185, 129] },
-      });
-      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
-    }
-    autoTable(doc, {
-      startY: y,
-      head: [avecCouleur ? ["Sexe", "Taille", "Couleur", "Floquage", "Nom"] : ["Sexe", "Taille", "Floquage", "Nom"]],
-      body: ordersBySize.map((o) => avecCouleur
-        ? [sexeLabel(o.sexe) || "-", o.taille, o.couleur || "", o.nomFloque || "", `${o.prenom} ${o.nom}`.trim()]
-        : [sexeLabel(o.sexe) || "-", o.taille, o.nomFloque || "", `${o.prenom} ${o.nom}`.trim()]),
-      styles: { fontSize: 11 },
-      headStyles: { fillColor: [30, 58, 95] },
-    });
-    doc.save(`commande_tshirts_saccb_${db.y1}_${db.y2}.pdf`);
+    await telechargerCommandeTshirts(db);
   }
 
   return (

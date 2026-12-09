@@ -6,16 +6,8 @@ import { DB, Poll, AGItem, ReunionReport, questionsAGATraiter, questionsBureauAT
 import QuestionsBureauAdmin from "./QuestionsBureauAdmin";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import { adminNotifyEngagementOpen, adminNotifyNewPoll, adminSendReport } from "@/lib/db";
+import { ouvrirQuestionsAg } from "@/lib/pdfAdmin";
 
-// Échappe le HTML pour insertion sûre dans des templates générés
-function escapeHtmlClient(s: string): string {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 export default function EngagementAdmin({
   db,
@@ -23,19 +15,22 @@ export default function EngagementAdmin({
   adminEmail,
   adminCode,
   readOnly,
+  ongletInitial,
 }: {
   db: DB;
   onPersist: (db: DB) => Promise<void>;
   adminEmail?: string;
   adminCode?: string;
   readOnly?: boolean;
+  /** Onglet à ouvrir (depuis Documents & PDF) ; sinon choisi selon ce qui est à traiter */
+  ongletInitial?: "ag" | "reports";
 }) {
   // Toggle granulaire géré juste après (besoin d'un state pour le bouton notifier)
   // Note : le hook useState pour notifying est défini plus bas (à côté des togglers)
   // 🙋 Une question d'adhérent à traiter → on ouvre directement l'onglet « Questions AG »
   const agATraiter = questionsAGATraiter(db).length;
   const questionsATraiter = questionsBureauATraiter(db).length; // ❓ questions au bureau à traiter
-  const [tab, setTab] = useState<"questions" | "sondages" | "ag" | "reports">(() => (questionsATraiter > 0 ? "questions" : agATraiter > 0 ? "ag" : "sondages"));
+  const [tab, setTab] = useState<"questions" | "sondages" | "ag" | "reports">(() => ongletInitial ?? (questionsATraiter > 0 ? "questions" : agATraiter > 0 ? "ag" : "sondages"));
 
   // Migration douce : engagementOpen ancien équivaut aux 2 toggles
   // reportsOpen est nouveau : si non défini mais pollsOpen est true => on prend l'ancien comportement (groupé)
@@ -405,82 +400,7 @@ function AGTab({ db, onPersist, readOnly }: { db: DB; onPersist: (db: DB) => Pro
   const items = db.agItems ?? [];
 
   function exportPdf() {
-    const questions = items.filter((i) => i.type === "question");
-    const ameliorations = items.filter((i) => i.type === "amelioration");
-    const today = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-
-    const renderItem = (item: typeof items[number]) => `
-      <div class="item ${item.resolved ? "resolved" : ""}">
-        <div class="item-header">
-          <span class="item-author">${item.anonymous ? "Anonyme" : escapeHtmlClient(item.authorNom || "?")}</span>
-          <span class="item-date">${new Date(item.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</span>
-          ${item.resolved ? '<span class="badge-traite">Traité</span>' : ""}
-        </div>
-        <p class="item-text">${escapeHtmlClient(item.text)}</p>
-        ${item.reponse ? `
-          <div class="item-reponse">
-            <p class="item-reponse-label">Réponse du bureau ${item.reponseDate ? `(${new Date(item.reponseDate).toLocaleDateString("fr-FR")})` : ""}</p>
-            <p>${escapeHtmlClient(item.reponse)}</p>
-          </div>
-        ` : ""}
-      </div>
-    `;
-
-    const html = `<!DOCTYPE html>
-<html><head>
-<meta charset="UTF-8">
-<title>Questions et idées AG — Saison ${db.y1}–${db.y2}</title>
-<style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 800px; margin: 0 auto; padding: 32px; color: #1e293b; }
-  .header { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #0F1B26; padding-bottom: 12px; margin-bottom: 24px; }
-  .header img { width: 70px; height: 70px; object-fit: contain; }
-  h1 { color: #0F1B26; font-size: 22px; margin: 0; }
-  .subtitle { font-size: 12px; color: #64748b; margin: 4px 0 0; }
-  h2 { color: #0F1B26; font-size: 16px; border-bottom: 2px solid #cbd5e1; padding-bottom: 6px; margin: 28px 0 12px; }
-  .empty { color: #94a3b8; font-style: italic; padding: 12px 0; }
-  .item { background: #f8fafc; border-left: 3px solid #f59e0b; padding: 12px 16px; margin-bottom: 12px; border-radius: 4px; page-break-inside: avoid; }
-  .item.resolved { border-left-color: #3b82f6; background: #eff6ff; }
-  .item-header { display: flex; gap: 12px; align-items: center; font-size: 11px; color: #64748b; margin-bottom: 6px; }
-  .item-author { font-weight: 600; color: #1e293b; }
-  .badge-traite { background: #dbeafe; color: #1e40af; padding: 2px 8px; border-radius: 8px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
-  .item-text { font-size: 13px; line-height: 1.5; margin: 0; white-space: pre-wrap; }
-  .item-reponse { margin-top: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0; background: white; padding: 8px 12px; border-radius: 4px; }
-  .item-reponse-label { text-transform: uppercase; font-size: 10px; font-weight: 700; color: #0F1B26; margin: 0 0 4px; letter-spacing: 0.05em; }
-  .item-reponse p { font-size: 12px; line-height: 1.5; margin: 0; white-space: pre-wrap; }
-  .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #94a3b8; text-align: center; }
-  @media print { body { padding: 16px; } }
-</style>
-</head>
-<body>
-  <div class="header">
-    <img src="/logo.png" alt="Logo SACCB" />
-    <div>
-      <h1>Questions & idées des adhérents</h1>
-      <p class="subtitle">Saison ${db.y1}–${db.y2} &nbsp;|&nbsp; Document généré le ${today}</p>
-    </div>
-  </div>
-
-  <h2>Questions à l'assemblée (${questions.length})</h2>
-  ${questions.length === 0 ? '<p class="empty">Aucune question soumise pour cette saison.</p>' : questions.slice().reverse().map(renderItem).join("")}
-
-  <h2>Idées d'améliorations (${ameliorations.length})</h2>
-  ${ameliorations.length === 0 ? `<p class="empty">Aucune idée d'amélioration soumise pour cette saison.</p>` : ameliorations.slice().reverse().map(renderItem).join("")}
-
-  <div class="footer">
-    SACCB — Sainte-Adresse Club Compétition Badminton<br>
-    contact@saccb.fr · saccb.fr
-  </div>
-
-  <script>window.onload = () => window.print();</script>
-</body></html>`;
-
-    const win = window.open("", "_blank");
-    if (win) {
-      win.document.write(html);
-      win.document.close();
-    } else {
-      alert("Le navigateur a bloqué l'ouverture du PDF. Autorisez les popups pour ce site.");
-    }
+    ouvrirQuestionsAg(db);
   }
 
   async function saveResponse(id: string) {

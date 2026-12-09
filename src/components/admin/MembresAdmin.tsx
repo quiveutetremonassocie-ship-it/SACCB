@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Pencil, Trash2, Receipt, Mail, Search, Users, CheckCircle2, Clock, Send, Bell, BellOff, UserPlus, X, Camera, CameraOff, KeyRound, AlarmClock, Landmark } from "lucide-react";
 import { DB, Membre, FormerMember, remiseSaison } from "@/lib/types";
 import { adminRemiseDecision, adminSendConfirmation, adminSendWelcome, adminResetMemberCode, adminSendPaymentReminder, adminSendVirementReminder, adminFactureFile } from "@/lib/db";
+import { telechargerTableurAdherents } from "@/lib/pdfAdmin";
 
 export default function MembresAdmin({
   db,
@@ -208,17 +209,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
 
   /** 📊 Export de la sélection (ou de la liste affichée) en fichier tableur, ouvrable dans Excel */
   function exporterTableur(liste: Membre[]) {
-    const col = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lignes = [
-      ["Nom", "Email", "Téléphone", "Catégorie", "Payé", "Mode de paiement", "Date de paiement"].map(col).join(";"),
-      ...liste.map((m) => [m.nom, m.email, m.tel || "", m.type, m.ok ? "oui" : "non", m.paymentMethod === "virement" ? "virement" : "en ligne", m.paymentDate ? new Date(m.paymentDate).toLocaleDateString("fr-FR") : ""].map(col).join(";")),
-    ];
-    const blob = new Blob(["\ufeff" + lignes.join("\r\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `adherents-saccb-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(a.href);
+    telechargerTableurAdherents(liste);
   }
 
   /** 💸 Rappel de paiement à tous les non-payés sélectionnés (une seule confirmation, liste des destinataires affichée) */

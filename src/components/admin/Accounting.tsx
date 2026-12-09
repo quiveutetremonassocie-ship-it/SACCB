@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Upload, FileText, Download, Eye, Wallet, FileDown, Pencil } from "lucide-react";
-import { DB, Facture, FactureFile, getEffectivePrix, getMontantMembre } from "@/lib/types";
+import { DB, Facture, FactureFile } from "@/lib/types";
 import { supabaseClient, FACTURE_BUCKET } from "@/lib/supabase";
 import { adminUploadFile, adminFactureFile } from "@/lib/db";
+import { ouvrirBilanFinancier } from "@/lib/pdfAdmin";
 
 export default function Accounting({
   db,
@@ -177,128 +178,7 @@ export default function Accounting({
   }
 
   function exportBilan() {
-    // Calcul des stats membres
-    // Recettes = somme des montants réellement payés (réductions comprises)
-    let aPayes = 0, ePayes = 0, aTotal = 0, eTotal = 0, recetteAdultes = 0, recetteEtudiants = 0;
-    db.membres.forEach((m) => {
-      if (m.type === "Adulte") { aTotal++; if (m.ok) { aPayes++; recetteAdultes += getMontantMembre(db, m); } }
-      else { eTotal++; if (m.ok) { ePayes++; recetteEtudiants += getMontantMembre(db, m); } }
-    });
-    const effectivePrix = getEffectivePrix(db);
-    const report = db.reportPrecedent ?? 0;
-    const totalRecettes = recetteAdultes + recetteEtudiants + report;
-    const totalDepenses = (db.factures || []).reduce((s, f) => s + f.montant, 0);
-    const solde = totalRecettes - totalDepenses;
-    const today = new Date().toLocaleDateString("fr-FR");
-
-    // 💶 Adhérents payés à tarif réduit (montant payé différent du tarif normal)
-    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
-    const reduits = db.membres
-      .filter((m) => m.ok && typeof m.montantPaye === "number")
-      .map((m) => {
-        const tarif = m.type === "Etudiant" ? effectivePrix.Etudiant : effectivePrix.Adulte;
-        return { nom: m.nom, type: m.type, tarif, paye: m.montantPaye as number, ecart: tarif - (m.montantPaye as number) };
-      })
-      .filter((r) => r.ecart !== 0)
-      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-    const totalReductions = reduits.reduce((s, r) => s + r.ecart, 0);
-    const reduitsRows = reduits.map((r) => `
-      <tr>
-        <td>${esc(r.nom)}</td>
-        <td>${r.type === "Etudiant" ? "Étudiant" : "Adulte"}</td>
-        <td class="montant">${r.tarif.toFixed(2)} €</td>
-        <td class="montant">${r.paye.toFixed(2)} €</td>
-        <td class="montant red">${r.ecart > 0 ? "−" : "+"}${Math.abs(r.ecart).toFixed(2)} €</td>
-      </tr>`).join("");
-    const reduitsSection = reduits.length === 0 ? "" : `
-  <h2>Tarifs réduits (${reduits.length})</h2>
-  <p class="subtitle" style="margin: 0 0 8px;">Adhérents ayant payé un montant différent du tarif normal. Ces montants sont déjà pris en compte dans les recettes ci-dessus.</p>
-  <table>
-    <thead><tr><th>Adhérent</th><th>Type</th><th class="montant">Tarif normal</th><th class="montant">Payé</th><th class="montant">Réduction</th></tr></thead>
-    <tbody>
-      ${reduitsRows}
-      <tr class="total-row"><td colspan="4">TOTAL DES RÉDUCTIONS ACCORDÉES</td><td class="montant red">${totalReductions >= 0 ? "−" : "+"}${Math.abs(totalReductions).toFixed(2)} €</td></tr>
-    </tbody>
-  </table>`;
-
-    const facturesRows = [...(db.factures || [])].sort((a, b) => a.date.localeCompare(b.date)).map((f) => `
-      <tr>
-        <td>${f.date}</td>
-        <td>${f.desc}</td>
-        <td class="montant red">${f.montant.toFixed(2)} €</td>
-      </tr>`).join("");
-
-    const html = `<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8" />
-  <title>Bilan financier ${db.y1}–${db.y2}</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: Arial, sans-serif; font-size: 13px; color: #1e293b; padding: 32px; }
-    h1 { font-size: 22px; font-weight: bold; color: #0F1B26; margin-bottom: 4px; }
-    .subtitle { font-size: 12px; color: #64748b; margin-bottom: 24px; }
-    h2 { font-size: 14px; font-weight: bold; color: #0F1B26; border-bottom: 2px solid #0F1B26; padding-bottom: 4px; margin: 20px 0 10px; text-transform: uppercase; letter-spacing: 0.05em; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-    th { background: #f1f5f9; text-align: left; padding: 6px 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; }
-    td { padding: 6px 10px; border-bottom: 1px solid #e2e8f0; }
-    .montant { text-align: right; font-weight: 600; }
-    .green { color: #16a34a; }
-    .red { color: #dc2626; }
-    .blue { color: #2563eb; }
-    .total-row td { font-weight: bold; background: #f8fafc; border-top: 2px solid #cbd5e1; }
-    .solde-box { margin-top: 20px; padding: 16px 20px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
-    .solde-box.pos { background: #f0fdf4; border: 2px solid #86efac; }
-    .solde-box.neg { background: #fef2f2; border: 2px solid #fca5a5; }
-    .solde-label { font-size: 14px; font-weight: bold; color: #1e293b; }
-    .solde-value { font-size: 24px; font-weight: bold; }
-    .footer { margin-top: 32px; font-size: 11px; color: #94a3b8; text-align: center; }
-    @media print { body { padding: 16px; } }
-  </style>
-</head>
-<body>
-  <div style="display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #0F1B26; padding-bottom: 12px; margin-bottom: 20px;">
-    <img src="/logo.png" alt="Logo SACCB" style="width: 70px; height: 70px; object-fit: contain;" />
-    <div>
-      <h1 style="margin: 0;">Bilan financier — Saison ${db.y1}–${db.y2}</h1>
-      <p class="subtitle" style="margin: 4px 0 0;">Association SACCB &nbsp;|&nbsp; Généré le ${today}</p>
-    </div>
-  </div>
-
-  <h2>Recettes</h2>
-  <table>
-    <thead><tr><th>Catégorie</th><th>Détail</th><th class="montant">Montant</th></tr></thead>
-    <tbody>
-      <tr><td>Adhésions adultes</td><td>${aPayes} payé(s) sur ${aTotal} (tarif ${effectivePrix.Adulte} €${reduits.some((r) => r.type === "Adulte") ? `, dont ${reduits.filter((r) => r.type === "Adulte").length} à tarif réduit — voir détail` : ""})</td><td class="montant green">${recetteAdultes.toFixed(2)} €</td></tr>
-      <tr><td>Adhésions étudiants</td><td>${ePayes} payé(s) sur ${eTotal} (tarif ${effectivePrix.Etudiant} €${reduits.some((r) => r.type === "Etudiant") ? `, dont ${reduits.filter((r) => r.type === "Etudiant").length} à tarif réduit — voir détail` : ""})</td><td class="montant green">${recetteEtudiants.toFixed(2)} €</td></tr>
-      ${report > 0 ? `<tr><td>Report saison précédente</td><td>Trésorerie reportée</td><td class="montant blue">${report.toFixed(2)} €</td></tr>` : ""}
-      <tr class="total-row"><td colspan="2">TOTAL RECETTES</td><td class="montant green">${totalRecettes.toFixed(2)} €</td></tr>
-    </tbody>
-  </table>
-${reduitsSection}
-
-  <h2>Dépenses</h2>
-  <table>
-    <thead><tr><th>Date</th><th>Désignation</th><th class="montant">Montant</th></tr></thead>
-    <tbody>
-      ${facturesRows || `<tr><td colspan="3" style="color:#94a3b8;text-align:center">Aucune dépense enregistrée</td></tr>`}
-      <tr class="total-row"><td colspan="2">TOTAL DÉPENSES</td><td class="montant red">${totalDepenses.toFixed(2)} €</td></tr>
-    </tbody>
-  </table>
-
-  <div class="solde-box ${solde >= 0 ? "pos" : "neg"}">
-    <span class="solde-label">SOLDE FINAL (Recettes − Dépenses)</span>
-    <span class="solde-value ${solde >= 0 ? "green" : "red"}">${solde >= 0 ? "+" : ""}${solde.toFixed(2)} €</span>
-  </div>
-
-  <p class="footer">Document généré automatiquement par le panneau d'administration SACCB</p>
-
-  <script>window.onload = () => window.print();</script>
-</body>
-</html>`;
-
-    const win = window.open("", "_blank");
-    if (win) { win.document.write(html); win.document.close(); }
+    ouvrirBilanFinancier(db);
   }
 
   return (
