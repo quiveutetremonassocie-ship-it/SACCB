@@ -17,3 +17,14 @@ test("questions AG à traiter : seules celles sans réponse ni ✓ comptent (pas
   assert.equal(T.questionsAGATraiter({}).length, 0, "aucune question : pas de pastille");
   assert.equal(T.questionsAGATraiter({ agItems: db.agItems.map((i) => ({ ...i, resolved: true })) }).length, 0, "tout traité : la pastille disparaît");
 });
+
+test("bouton ☰ du téléphone : total des pastilles des seules rubriques que l'admin peut voir", () => {
+  assert.equal(T.sommePastilles([
+    { visible: true, badge: 1 },   // Sondages & AG
+    { visible: true, badge: 2 },   // Messages reçus
+    { visible: false, badge: 5 },  // rubrique interdite à cet admin
+    { visible: true },             // rien de nouveau
+    { visible: true, badge: 0 },
+  ]), 3);
+  assert.equal(T.sommePastilles([]), 0, "rien de nouveau : pas de point rouge");
+});

@@ -655,6 +655,11 @@ export function questionsAGATraiter(db: { agItems?: AGItem[] }): AGItem[] {
   return (db.agItems ?? []).filter((i) => i.resolved !== true);
 }
 
+/** 🔴 Total des pastilles rouges des rubriques que cet admin peut voir (point rouge sur le bouton ☰ du téléphone) */
+export function sommePastilles(rubriques: { visible: boolean; badge?: number }[]): number {
+  return rubriques.reduce((n, r) => n + (r.visible && r.badge && r.badge > 0 ? r.badge : 0), 0);
+}
+
 /**
  * « Prénom N. » pour chaque adhérent, sans confusion possible : si deux personnes donnent le même résultat
  * (Julie Martin / Julie Moreau), on ajoute des lettres du nom jusqu'à les distinguer (Julie Ma. / Julie Mo.).

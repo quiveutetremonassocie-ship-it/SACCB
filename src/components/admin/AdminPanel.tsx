@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { X, FileSpreadsheet, FileText, QrCode, Download, ExternalLink, Eye, RefreshCw, DatabaseBackup, Upload, Users, Inbox, Mail, Trophy, Receipt, Newspaper, MessageSquare, BookOpen, CalendarCog, ChevronUp, ChevronDown, Send, HelpCircle, Shirt, BarChart3, LayoutDashboard, Menu, ClipboardList, Swords, LifeBuoy, CalendarDays } from "lucide-react";
 import AdminAccueil from "./AdminAccueil";
 // FileText réutilisé pour Documents officiels (déjà importé ci-dessus)
-import { DB, Membre, getMontantMembre, questionsAGATraiter } from "@/lib/types";
+import { DB, Membre, getMontantMembre, questionsAGATraiter, sommePastilles } from "@/lib/types";
 import { adminExportBackup, adminImportBackup, adminRestaurerFichier, adminSendBackupEmail, togglePresentationMode } from "@/lib/db";
 import { getMemberSession } from "@/lib/useMemberSession";
 import Accounting from "./Accounting";
@@ -530,6 +530,8 @@ export default function AdminPanel({
     ) },
   ].filter((x) => x.visible);
   const courante = SECTIONS.find((x) => x.id === section) || SECTIONS[0];
+  // 🔴 Sur téléphone le menu est caché : le bouton ☰ montre le total des nouveautés (rubriques visibles par cet admin)
+  const totalPastilles = sommePastilles(SECTIONS);
   const GROUPES = ["", "Adhérents", "Tournois", "Communication", "Trésorerie", "Réglages"];
 
   const navigation = (
@@ -599,8 +601,11 @@ export default function AdminPanel({
       <div className="flex-1 min-w-0 flex flex-col">
         {/* ── Barre du haut ── */}
         <header className="shrink-0 bg-[#0F1B26] border-b-[3px] border-[#00B0F0] px-3 md:px-6 py-3 flex items-center gap-2 text-white">
-          <button onClick={() => setMenuOuvert(true)} className="lg:hidden p-2 rounded-xl hover:bg-white/10 text-white" aria-label="Menu">
+          <button onClick={() => setMenuOuvert(true)} className="lg:hidden relative p-2 rounded-xl hover:bg-white/10 text-white" aria-label={totalPastilles > 0 ? `Menu, ${totalPastilles} nouveauté${totalPastilles > 1 ? "s" : ""}` : "Menu"}>
             <Menu className="w-5 h-5" />
+            {totalPastilles > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#0F1B26]">{totalPastilles > 99 ? "99+" : totalPastilles}</span>
+            )}
           </button>
           <div className="flex-1 min-w-0">
             {courante.groupe && <p className="text-sm text-[#7FD8F8] font-bold">{courante.groupe}</p>}
