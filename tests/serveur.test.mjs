@@ -995,3 +995,21 @@ test("désinscription depuis la page du site : le bouton désinscrit, un deuxiè
   assert.equal((await appeler({ action: "desabonner", t: jeton })).json?.ok, true);
   assert.equal(etat.ecritures, avant, "déjà désinscrite : pas de nouvelle écriture ni de ligne au journal");
 });
+
+test("questions AG : la question d'un adhérent arrive « à traiter » dans l'admin, et ne l'est plus une fois répondue", async () => {
+  etat.base.agOpen = true;
+  etat.base.agItems = [];
+  const r = await appeler({ action: "submit_ag_item", email: "marie.secrete@exemple.fr", code: "CodeMarieXy", membreId: "m-marie", text: "Peut-on avoir un créneau le samedi ?", type: "question" });
+  assert.equal(r.json?.ok, true, r.texte);
+  const { json } = await appeler({ action: "admin_fetch", email: ADMIN.email, code: ADMIN.code });
+  const q = json.data.agItems.find((i) => /samedi/.test(i.text));
+  assert.ok(q, "la question est visible dans l'admin");
+  assert.equal(q.resolved, false, "elle arrive « à traiter » (pastille rouge)");
+  assert.equal(q.authorNom, "Marie Secrète");
+  // Le bureau répond depuis l'admin : elle passe « traitée »
+  const vue = json.data;
+  const modifiee = { ...structuredClone(vue), agItems: vue.agItems.map((i) => (i.id === q.id ? { ...i, reponse: "Oui, à partir de janvier.", reponseDate: new Date().toISOString(), resolved: true } : i)) };
+  const s = await appeler({ action: "admin_save", email: ADMIN.email, code: ADMIN.code, data: modifiee, base: vue });
+  assert.equal(s.json?.ok, true, s.texte);
+  assert.equal(etat.base.agItems.find((i) => i.id === q.id).resolved, true);
+});

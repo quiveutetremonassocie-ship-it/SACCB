@@ -648,6 +648,14 @@ export function joueursCourts(joueurs: string): string {
 }
 
 /**
+ * 🙋 Questions et idées d'adhérents pour l'AG pas encore traitées (pas de réponse du bureau, pas de ✓) :
+ * pastille rouge sur « Sondages & AG » et ligne dans le tableau de bord de l'admin.
+ */
+export function questionsAGATraiter(db: { agItems?: AGItem[] }): AGItem[] {
+  return (db.agItems ?? []).filter((i) => i.resolved !== true);
+}
+
+/**
  * « Prénom N. » pour chaque adhérent, sans confusion possible : si deux personnes donnent le même résultat
  * (Julie Martin / Julie Moreau), on ajoute des lettres du nom jusqu'à les distinguer (Julie Ma. / Julie Mo.).
  * Clé = nom complet (sans espaces autour).

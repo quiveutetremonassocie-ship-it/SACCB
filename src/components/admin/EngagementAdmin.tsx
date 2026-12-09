@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Plus, Trash2, BarChart3, MessageSquare, Lightbulb, FileText, Lock, Unlock, Send, X, Check, Calendar, Eye, EyeOff, ChevronDown, ChevronUp, Upload, FileDown, Mail, Bell, Paperclip } from "lucide-react";
-import { DB, Poll, AGItem, ReunionReport } from "@/lib/types";
+import { DB, Poll, AGItem, ReunionReport, questionsAGATraiter } from "@/lib/types";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import { adminNotifyEngagementOpen, adminNotifyNewPoll, adminSendReport } from "@/lib/db";
 
@@ -31,7 +31,9 @@ export default function EngagementAdmin({
 }) {
   // Toggle granulaire géré juste après (besoin d'un state pour le bouton notifier)
   // Note : le hook useState pour notifying est défini plus bas (à côté des togglers)
-  const [tab, setTab] = useState<"sondages" | "ag" | "reports">("sondages");
+  // 🙋 Une question d'adhérent à traiter → on ouvre directement l'onglet « Questions AG »
+  const agATraiter = questionsAGATraiter(db).length;
+  const [tab, setTab] = useState<"sondages" | "ag" | "reports">(() => (agATraiter > 0 ? "ag" : "sondages"));
 
   // Migration douce : engagementOpen ancien équivaut aux 2 toggles
   // reportsOpen est nouveau : si non défini mais pollsOpen est true => on prend l'ancien comportement (groupé)
@@ -175,6 +177,9 @@ export default function EngagementAdmin({
         >
           <MessageSquare className="w-4 h-4 inline mr-1.5" />
           Questions AG ({(db.agItems ?? []).length})
+          {agATraiter > 0 && (
+            <span className="ml-1.5 inline-flex min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold items-center justify-center align-middle" title="Nouvelles questions à traiter">{agATraiter}</span>
+          )}
         </button>
         <button
           onClick={() => setTab("reports")}
@@ -538,9 +543,13 @@ function AGTab({ db, onPersist, readOnly }: { db: DB; onPersist: (db: DB) => Pro
                 <span className="text-xs text-slate-400">
                   {new Date(item.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}
                 </span>
-                {item.resolved && (
+                {item.resolved ? (
                   <span className="text-[10px] uppercase tracking-widest bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">
                     Traitée
+                  </span>
+                ) : (
+                  <span className="text-[10px] uppercase tracking-widest bg-red-500 text-white px-2 py-0.5 rounded-full font-bold" title="Pas encore de réponse : réponds ou coche ✓">
+                    Nouvelle
                   </span>
                 )}
               </div>

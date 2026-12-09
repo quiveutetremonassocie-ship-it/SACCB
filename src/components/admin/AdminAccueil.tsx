@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronRight, CheckCircle2, Circle, Radio } from "lucide-react";
-import { DB, remiseSaison } from "@/lib/types";
+import { DB, remiseSaison, questionsAGATraiter } from "@/lib/types";
 
 /** 🕒 Date et heure actuelles, rafraîchies à chaque minute (pour éviter de consommer pour rien). */
 function MaintenantFR() {
@@ -78,6 +78,13 @@ export default function AdminAccueil({
   const tshirts = db.tshirtOrders || [];
   const tshirtsNonPayes = tshirts.filter((o) => !o.paid);
   const demandesTshirt = tshirts.filter((o) => o.demande?.statut === "en_attente");
+  const agATraiter = questionsAGATraiter(db);
+  const agQuestions = agATraiter.filter((i) => i.type === "question").length;
+  const agIdees = agATraiter.length - agQuestions;
+  const texteAG = [
+    agQuestions > 0 ? `${agQuestions} nouvelle${agQuestions > 1 ? "s" : ""} question${agQuestions > 1 ? "s" : ""}` : "",
+    agIdees > 0 ? `${agIdees} nouvelle${agIdees > 1 ? "s" : ""} idée${agIdees > 1 ? "s" : ""}` : "",
+  ].filter(Boolean).join(" et ") + " d'adhérent pour l'AG";
   const interclubEnCours = (db.interclubs || []).find((t) => t.live && !t.live.termine);
 
   // Prochain tournoi (dates au format AAAA-MM-JJ ou JJ/MM/AAAA)
@@ -105,6 +112,7 @@ export default function AdminAccueil({
     { texte: `${pluriel(remises.length, "demande")} de tarif adulte remisé`, detail: "À accepter ou refuser, un mail part à l'adhérent", section: "admin-membres", niveau: "urgent", visible: remises.length > 0 && peutVoir("membres") },
     { texte: `${pluriel(alertesPaiement.length, "paiement")} HelloAsso à vérifier`, detail: "Montant trop faible ou autre formulaire", section: "admin-membres", niveau: "urgent", visible: alertesPaiement.length > 0 && peutVoir("membres") },
     { texte: `${pluriel(messages.length, "message")} sans réponse`, section: "admin-messages", niveau: "traiter", visible: messages.length > 0 && peutVoir("emailing") },
+    { texte: texteAG, detail: "Réponds, ou coche ✓ « traité », dans Sondages & AG", section: "admin-engagement", niveau: "traiter", visible: agATraiter.length > 0 && peutVoir("engagement") },
     { texte: `${pluriel(faq.length, "question")} FAQ en attente de réponse`, section: "admin-faq", niveau: "traiter", visible: faq.length > 0 && peutVoir("engagement") },
     { texte: `${pluriel(virements.length, "virement")} à valider`, detail: "Adhérents qui ont choisi le paiement par virement", section: "admin-membres", niveau: "traiter", visible: virements.length > 0 && peutVoir("membres") },
     { texte: `${pluriel(nonPayes.length - virements.length, "adhérent")} pas encore payé${nonPayes.length - virements.length > 1 ? "s" : ""} en ligne`, detail: `${totals.reste} € restent à encaisser au total`, section: "admin-membres", niveau: "traiter", visible: nonPayes.length - virements.length > 0 && peutVoir("membres") },
