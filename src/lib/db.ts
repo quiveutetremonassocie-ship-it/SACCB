@@ -13,11 +13,15 @@ export const emptyDB = (): DB => ({
 });
 
 // ─── Données publiques (via Edge Function sécurisée) ───
-export async function fetchPublicDB(): Promise<Partial<DB> & { membresCount: number; membreNoms?: string[] }> {
+/** Données du site. Avec un adhérent connecté (`lecteur`), le serveur ajoute ce qui lui est réservé
+ *  (noms des binômes, covoiturages, sondages, questions AG, comptes-rendus) ; sinon, seulement des nombres. */
+export async function fetchPublicDB(lecteur?: { email: string; membreId: string; code?: string } | null): Promise<Partial<DB> & { membresCount: number; membreNoms?: string[]; nbEngagementReserve?: number }> {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "fetch_public" }),
+    body: JSON.stringify(lecteur?.email
+      ? { action: "fetch_public", email: lecteur.email.toLowerCase().trim(), membreId: lecteur.membreId, code: lecteur.code || undefined }
+      : { action: "fetch_public" }),
   });
   const d = await res.json();
   return {
@@ -56,6 +60,7 @@ export async function fetchPublicDB(): Promise<Partial<DB> & { membresCount: num
     officialDocsOpen: d.officialDocsOpen === true,
     officialDocs: Array.isArray(d.officialDocs) ? d.officialDocs : [],
     smashUrl: typeof d.smashUrl === "string" && d.smashUrl ? d.smashUrl : undefined,
+    nbEngagementReserve: typeof d.nbEngagementReserve === "number" ? d.nbEngagementReserve : undefined,
   };
 }
 

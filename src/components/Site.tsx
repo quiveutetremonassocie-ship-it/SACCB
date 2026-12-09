@@ -43,6 +43,7 @@ type SiteMode = "full" | "actualites" | "tournois" | "inscription" | "contact" |
 export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   const [db, setDb] = useState<DB>(emptyDB());
   const [membresCount, setMembresCount] = useState(0);
+  const [nbEngagementReserve, setNbEngagementReserve] = useState(0); // visiteur : sondages / questions / comptes-rendus réservés
   const [adminOpen, setAdminOpen] = useState(false);
   // 🔒 L'administration passe uniquement par /admin (code admin + vérification par mail).
   // L'ancienne connexion par mot de passe Supabase (accès direct à toute la base) est supprimée.
@@ -135,15 +136,41 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   // pour que le serveur n'applique QUE les changements de l'admin (rien d'autre n'est écrasé).
   const adminBaseRef = useRef<DB | null>(null);
 
+  // 🔒 Ce que le site réserve aux adhérents (noms des binômes, covoiturages, sondages, questions AG,
+  // comptes-rendus) n'arrive du serveur qu'avec l'identité de l'adhérent connecté : on recharge
+  // donc à la connexion et à la déconnexion. Un visiteur ne reçoit que des nombres.
+  const sessionRef = useRef<MemberSession | null>(null);
+  sessionRef.current = memberSession;
+  const lecteurDemandeRef = useRef<string | null>(null); // identité de la dernière demande (null = pas encore chargé)
+  const demandePublicRef = useRef(0);
+  const cleLecteur = (s: MemberSession | null) => (s ? `${s.email}|${s.membreId}` : "");
+
   const refreshPublic = useCallback(async () => {
+    const n = ++demandePublicRef.current;
     try {
-      const d = await fetchPublicDB();
+      const s = sessionRef.current || getMemberSession();
+      let code: string | undefined;
+      if (s?.isAdmin) {
+        try { code = sessionStorage.getItem("saccb_member_code") || undefined; } catch { /* ignore */ }
+        code = code || memberAdminCode.current || undefined;
+      }
+      lecteurDemandeRef.current = cleLecteur(s);
+      const d = await fetchPublicDB(s ? { email: s.email, membreId: s.membreId, code } : null);
+      if (n !== demandePublicRef.current) return; // une demande plus récente (connexion / déconnexion) l'emporte
       setMembresCount(d.membresCount);
+      setNbEngagementReserve(d.nbEngagementReserve ?? 0);
       // Admin connecté : on ne mélange pas la version publique (filtrée) dans sa copie complète
       if (adminBaseRef.current) return;
       setDb((prev) => ({ ...prev, ...d, membres: prev.membres, factures: prev.factures }));
     } catch {}
   }, []);
+
+  // Connexion / déconnexion d'un adhérent : recharger la bonne version (pas au tout premier affichage)
+  useEffect(() => {
+    if (lecteurDemandeRef.current === null) return;
+    if (lecteurDemandeRef.current === cleLecteur(memberSession || getMemberSession())) return;
+    refreshPublic();
+  }, [memberSession?.email, memberSession?.membreId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshAdmin = useCallback(async () => {
     if (isMemberAdmin && memberSession && memberAdminCode.current) {
@@ -552,6 +579,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
               polls={(db as unknown as { polls?: import("@/lib/types").Poll[] & { voteCounts?: Record<number, number>; totalVotes?: number }[] }).polls ?? []}
               agItems={db.agItems ?? []}
               reunionReports={db.reunionReports ?? []}
+              nbReserve={nbEngagementReserve}
               archives={db.archives ?? []}
               pollsOpen={db.pollsOpen === true || db.engagementOpen === true}
               agOpen={db.agOpen === true || db.engagementOpen === true}

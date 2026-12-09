@@ -37,10 +37,18 @@ test("le site public ne montre aucune donnée privée (emails, téléphones, cod
   assert.deepEqual(r.json.actualites.map((a) => a.id), ["a1"], "les actus réservées aux adhérents et les actus masquées ne sont pas publiques");
   assert.equal(r.json.actualitesReservees, 1, "on annonce seulement le nombre d'actus réservées (hors masquées)");
   assert.ok(!r.texte.includes("Réservé aux adhérents"), "le contenu des actus réservées n'est pas public");
-  assert.equal(r.json.polls[0].votes, undefined, "on ne voit pas qui a voté quoi");
-  assert.equal(r.json.polls[0].totalVotes, 1);
-  assert.equal(r.json.agItems[0].authorMembreId, null, "aucun identifiant d'adhérent public");
-  assert.equal(r.json.agItems[0].authorNom, "Marie Secrète", "le nom reste affiché");
+  // Sondages et questions AG : le site ne les montre qu'aux adhérents connectés → rien pour un visiteur
+  assert.deepEqual(r.json.polls, [], "le visiteur ne reçoit pas les sondages");
+  assert.deepEqual(r.json.agItems, [], "le visiteur ne reçoit pas les questions AG");
+  assert.equal(r.json.nbEngagementReserve, 2, "seulement le nombre (pour afficher « réservé aux adhérents »)");
+  assert.ok(!r.texte.includes("Marie Secrète"), "aucun nom d'adhérent pour un visiteur");
+  // Adhérente connectée : elle les reçoit, sans les votes de chacun ni les identifiants
+  const m = await appeler({ action: "fetch_public", email: "marie.secrete@exemple.fr", membreId: "m-marie" });
+  sansSecret(m.texte, "fetch_public adhérent");
+  assert.equal(m.json.polls[0].votes, undefined, "on ne voit pas qui a voté quoi");
+  assert.equal(m.json.polls[0].totalVotes, 1);
+  assert.equal(m.json.agItems[0].authorMembreId, null, "aucun identifiant d'adhérent");
+  assert.equal(m.json.agItems[0].authorNom, "Marie Secrète", "le nom reste affiché aux adhérents");
 });
 
 // ─── Accès admin ───
@@ -1334,4 +1342,62 @@ test("questions au bureau : seul un admin qui gère la rubrique répond ; la ré
   // La question « pour tous » répondue apparaît maintenant pour les autres adhérents
   ajouterLea();
   assert.deepEqual((await vueDe(LEA)).map((x) => x.id), ["qb1"]);
+});
+
+// ─── 🔒 Ce que le site réserve aux adhérents n'est envoyé qu'à eux ───
+// (avant : caché à l'écran mais présent dans les données envoyées à tout le monde)
+function baseReservee() {
+  etat.base.config_tournois = [{ id: "t1", name: "Tournoi de Rouen", date: "2027-01-10", quota: 10 }];
+  etat.base.inscrits_tournoi = [{ id: "i1", tournoiId: "t1", joueurs: "Marie Secrète / Léa Durand", covoiturage: { seats: 2, depart: "Le Havre centre", contact: "06 11 22 33 44" } }];
+  etat.base.reunionReports = [
+    { id: "r1", title: "Rapport financier 2026", content: "Solde du compte 1234", visible: true },
+    { id: "r2", title: "Brouillon caché", content: "Pas encore validé", visible: false },
+  ];
+  etat.base.archives = [{
+    y1: 2025, y2: 2026, membresCount: 40, config_tournois: [{ id: "t0", name: "Ancien tournoi" }],
+    inscrits_tournoi: [{ id: "i0", tournoiId: "t0", joueurs: "Paul Attente / Marie Secrète", resultat: "1/8" }],
+    reunionReports: [{ id: "r0", title: "AG 2025", content: "Compte-rendu AG 2025" }],
+    factures: [{ id: "f0", fournisseur: "Magasin de volants", montant: 312 }],
+  }];
+}
+const RESERVE = ["Marie Secrète", "Léa Durand", "06 11 22 33 44", "Le Havre centre", "Solde du compte", "Compte-rendu AG 2025", "Paul Attente", "Budget ?", "Soirée ?"];
+
+test("site public : un visiteur ne reçoit ni les noms des binômes, ni les covoiturages, ni sondages / questions AG / comptes-rendus, ni la compta archivée", async () => {
+  baseReservee();
+  // (une adresse inconnue : même réponse qu'un visiteur, sans passer par la mémoire commune)
+  for (const corps of [{ action: "fetch_public", email: "inconnu@exemple.fr", membreId: "m-marie" }, { action: "fetch_public", email: "marie.secrete@exemple.fr", membreId: "m-paul" }, { action: "fetch_public", email: "marie.secrete@exemple.fr" }, { action: "fetch_public", email: ADMIN.email, code: "MauvaisCode1" }]) {
+    const v = await appeler(corps);
+    assert.equal(v.json.__vue, "visiteur", JSON.stringify(corps));
+    for (const x of [...RESERVE, "Brouillon caché", "Magasin de volants"]) assert.ok(!v.texte.includes(x), `visiteur (${JSON.stringify(corps)}) : « ${x} » ne doit pas être envoyé`);
+    assert.deepEqual(v.json.inscrits_tournoi, [{ id: "i1", tournoiId: "t1" }], "le visiteur peut seulement compter les places prises");
+    assert.deepEqual(v.json.archives[0].inscrits_tournoi, [{ id: "i0", tournoiId: "t0" }]);
+    assert.equal(v.json.archives[0].config_tournois[0].name, "Ancien tournoi", "les tournois eux-mêmes restent publics");
+    assert.equal(v.json.nbEngagementReserve, 3, "1 sondage + 1 question AG + 1 compte-rendu visible");
+  }
+});
+
+test("site public : un adhérent connecté (ou un admin avec son code) reçoit binômes, covoiturages et comptes-rendus visibles — jamais la compta ni les comptes-rendus masqués", async () => {
+  baseReservee();
+  for (const corps of [{ action: "fetch_public", email: "Marie.Secrete@exemple.fr", membreId: "m-marie" }, { action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "m-paul" }, { action: "fetch_public", email: "bureau.secret@exemple.fr", code: "CodeBureau" }]) {
+    const a = await appeler(corps);
+    assert.equal(a.json.__vue, "adherent", JSON.stringify(corps));
+    for (const x of RESERVE) assert.ok(a.texte.includes(x), `adhérent (${JSON.stringify(corps)}) : « ${x} » attendu`);
+    assert.equal(a.json.inscrits_tournoi[0].covoiturage.contact, "06 11 22 33 44");
+    assert.deepEqual(a.json.reunionReports.map((r) => r.id), ["r1"], "le compte-rendu masqué n'est envoyé à personne");
+    assert.deepEqual(a.json.archives[0].reunionReports.map((r) => r.id), ["r0"]);
+    assert.equal(a.json.archives[0].factures, undefined, "la compta archivée n'est jamais publique");
+    assert.ok(!a.texte.includes("Magasin de volants") && !a.texte.includes("Brouillon caché"));
+    assert.equal(a.json.nbEngagementReserve, undefined);
+  }
+  // Mode présentation : le bureau a choisi de tout montrer… sauf la compta et le masqué
+  etat.base.presentationMode = true;
+  const p = await appeler({ action: "fetch_public", email: "inconnu@exemple.fr" });
+  assert.equal(p.json.__vue, "adherent");
+  assert.ok(p.texte.includes("Léa Durand"));
+  assert.ok(!p.texte.includes("Magasin de volants") && !p.texte.includes("Brouillon caché"));
+});
+
+test("site public : seule la version visiteur est gardée en mémoire commune (jamais celle d'un adhérent)", () => {
+  assert.match(source, /action === "fetch_public" && !avecIdentite && cachePublic/, "une demande d'adhérent ne lit pas la mémoire commune");
+  assert.ok(source.includes(`if (rev && j.__vue === "visiteur") cachePublic =`), "seule la version visiteur y est écrite");
 });

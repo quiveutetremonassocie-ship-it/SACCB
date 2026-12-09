@@ -17,6 +17,7 @@ export default function Engagement({
   polls = [],
   agItems = [],
   reunionReports = [],
+  nbReserve = 0,
   archives = [],
   pollsOpen = false,
   agOpen = false,
@@ -28,6 +29,8 @@ export default function Engagement({
   polls?: PollPublic[];
   agItems?: AGItem[];
   reunionReports?: ReunionReport[];
+  /** Visiteur : nombre de sondages / questions / comptes-rendus réservés aux adhérents (leur contenu n'est pas envoyé) */
+  nbReserve?: number;
   archives?: SeasonArchive[];
   pollsOpen?: boolean;
   agOpen?: boolean;
@@ -151,7 +154,7 @@ export default function Engagement({
   const ameliorations = useMemo(() => agItems.filter((i) => i.type === "amelioration"), [agItems]);
 
   const isLoggedIn = !!memberSession;
-  const hasContent = polls.length > 0 || reunionReports.length > 0 || agItems.length > 0 || isLoggedIn;
+  const hasContent = polls.length > 0 || reunionReports.length > 0 || agItems.length > 0 || nbReserve > 0 || isLoggedIn;
 
   if (!hasContent) return null;
 

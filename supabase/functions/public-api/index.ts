@@ -2260,11 +2260,16 @@ async function actualiserClassementBwf(supabaseAdmin: any, ancien: ClassementSto
 Deno.serve(async (req) => {
   const ip = ipClient(req);
   let action = "";
+  let avecIdentite = false; // fetch_public d'un adhérent connecté : jamais servi depuis la mémoire commune
   if (req.method === "POST") {
-    try { action = String((await req.clone().json())?.action || "").slice(0, 40); } catch { /* corps invalide */ }
+    try {
+      const b = await req.clone().json();
+      action = String(b?.action || "").slice(0, 40);
+      avecIdentite = !!b?.email;
+    } catch { /* corps invalide */ }
   }
   // ⚡ Site public : même réponse pour tout le monde, recalculée seulement si la base a changé
-  if (action === "fetch_public" && cachePublic && cachePublic.jour === aujourdhuiParis()) {
+  if (action === "fetch_public" && !avecIdentite && cachePublic && cachePublic.jour === aujourdhuiParis()) {
     let frais = Date.now() - cachePublic.at < 5_000;
     if (!frais) {
       try {
@@ -2284,8 +2289,10 @@ Deno.serve(async (req) => {
   if (action === "fetch_public" && res.status === 200) {
     try {
       const corps = await res.clone().text();
-      const rev = String((JSON.parse(corps) as { __rev?: unknown }).__rev ?? "");
-      if (rev) cachePublic = { at: Date.now(), rev, corps, jour: aujourdhuiParis() };
+      const j = JSON.parse(corps) as { __rev?: unknown; __vue?: unknown };
+      const rev = String(j.__rev ?? "");
+      // 🔒 On ne garde en mémoire commune QUE la version visiteur (jamais celle d'un adhérent)
+      if (rev && j.__vue === "visiteur") cachePublic = { at: Date.now(), rev, corps, jour: aujourdhuiParis() };
     } catch { /* pas de mémoire cette fois */ }
   }
   // en tâche de fond, ne ralentit pas la réponse
@@ -2778,26 +2785,58 @@ async function traiter(req: Request): Promise<Response> {
       authorNom: q.anonymous ? null : q.authorNom,
     }));
 
+    // 🔒 Ce que le site n'affiche qu'aux adhérents connectés (noms des binômes, covoiturages avec
+    // lieu et téléphone, sondages, questions AG, comptes-rendus) n'est envoyé qu'à eux.
+    // Le visiteur reçoit seulement des nombres (places prises, « réservé aux adhérents »).
+    // Adhérent reconnu = même vérification que check_session (email + identifiant de sa fiche),
+    // ou admin avec son code. Mode présentation : le bureau a choisi de tout montrer.
+    const emailLecteur = sanitize(String(body.email || "")).toLowerCase();
+    const idLecteur = String(body.membreId || "");
+    let adherent = d.presentationMode === true;
+    if (!adherent && emailLecteur) {
+      adherent = ((d.membres || []) as Record<string, unknown>[]).some(
+        (m) => String(m.email || "").toLowerCase() === emailLecteur && idLecteur !== "" && String(m.id || "") === idLecteur,
+      );
+      const codeLecteur = sanitize(String(body.code || ""));
+      if (!adherent && codeLecteur) {
+        adherent = !!(await findAdminCredByCredentials((d.adminCredentials || []) as { email: string; code: string }[], emailLecteur, codeLecteur));
+      }
+    }
+    const rapportsVisibles = (l: unknown) => ((Array.isArray(l) ? l : []) as Record<string, unknown>[]).filter((r) => r.visible !== false);
+    const inscritsVus = (l: unknown) => ((Array.isArray(l) ? l : []) as Record<string, unknown>[])
+      .map((i) => adherent ? i : { id: i.id, tournoiId: i.tournoiId }); // visiteur : juste de quoi compter les places
+    // Saisons archivées : jamais la comptabilité (factures), ni les anciens sondages / questions AG
+    const archives = ((d.archives as Record<string, unknown>[] | undefined) ?? []).map((a) => ({
+      y1: a.y1, y2: a.y2, membresCount: a.membresCount,
+      config_tournois: Array.isArray(a.config_tournois) ? a.config_tournois : [],
+      inscrits_tournoi: inscritsVus(a.inscrits_tournoi),
+      ...(adherent ? { reunionReports: rapportsVisibles(a.reunionReports) } : {}),
+    }));
+    const reunionReports = rapportsVisibles(d.reunionReports);
+
     return json({
       __rev: String(d._rev ?? ""),
+      __vue: adherent ? "adherent" : "visiteur",
+      // Visiteur : nombre d'éléments réservés (affiche « Espace réservé aux adhérents »)
+      nbEngagementReserve: adherent ? undefined : polls.length + agItems.length + reunionReports.length,
       insc_open: d.insc_open ?? true,
       y1: d.y1 ?? 2024,
       y2: d.y2 ?? 2025,
       quota: d.quota ?? 65,
       config_tournois: d.config_tournois ?? [],
-      inscrits_tournoi: d.inscrits_tournoi ?? [],
+      inscrits_tournoi: inscritsVus(d.inscrits_tournoi),
       actualites: ((d.actualites as Record<string,unknown>[] | undefined) ?? []).filter((a: Record<string,unknown>) => !a.private && a.masquee !== true).map(actuSansPersonnes),
       // Nombre d'actus réservées aux adhérents (le contenu n'est envoyé qu'aux personnes connectées)
       actualitesReservees: ((d.actualites as Record<string,unknown>[] | undefined) ?? []).filter((a: Record<string,unknown>) => a.private === true && a.masquee !== true).length,
-      archives: d.archives ?? [],
+      archives,
       // 🔒 Le lien WhatsApp n'est plus public : seulement un indicateur. Le lien est
       // donné aux adhérents payés via check_session.
       whatsappEnabled: !!d.whatsappLink,
       membresCount: ((d.membres as unknown[]) || []).length,
       // 🔒 Les noms des adhérents ne sont plus publics : envoyés aux adhérents connectés (check_session)
-      polls,
-      agItems,
-      reunionReports: d.reunionReports ?? [],
+      polls: adherent ? polls : [],
+      agItems: adherent ? agItems : [],
+      reunionReports: adherent ? reunionReports : [],
       // Migration douce : si engagementOpen=true (ancien format), équivaut aux 2 toggles
       pollsOpen: d.pollsOpen === true || d.engagementOpen === true,
       agOpen: d.agOpen === true || d.engagementOpen === true,
