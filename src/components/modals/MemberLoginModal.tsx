@@ -120,6 +120,7 @@ export default function MemberLoginModal({
       isAdmin: r.isAdmin === true,
       adminCode: r.isAdmin ? code : undefined,
       newsOptIn: r.membre.newsOptIn !== false,
+      jeton: r.jeton,
     };
     const adminCode = r.isAdmin ? code : undefined;
 
@@ -180,7 +181,9 @@ export default function MemberLoginModal({
     }
     // Et on finalise la connexion
     if (!pendingSession) return;
-    const finalSession = !pendingSession.session.isAdmin ? { ...pendingSession.session, memberCode: newCode } : pendingSession.session;
+    // 🎫 Nouveau mot de passe = nouveau jeton (l'ancien ne marche plus)
+    const avecJeton = { ...pendingSession.session, jeton: r.jeton ?? pendingSession.session.jeton };
+    const finalSession = !avecJeton.isAdmin ? { ...avecJeton, memberCode: newCode } : avecJeton;
     setMemberSession(finalSession);
     onSuccess({ ...finalSession, expiry: Date.now() + sessionDurationMs(pendingSession.session.isAdmin === true) }, pendingSession.adminCode);
     resetAll();

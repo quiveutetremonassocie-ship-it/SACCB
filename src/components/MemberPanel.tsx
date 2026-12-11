@@ -10,7 +10,7 @@ import OfficialDocsModal from "./modals/OfficialDocsModal";
 import { PRIX } from "@/lib/types";
 import type { ClubConfig, Membre, ReunionReport, OfficialDoc } from "@/lib/types";
 import { useState, useMemo, useEffect } from "react";
-import { MemberSession, clearMemberSession, setMemberSession } from "@/lib/useMemberSession";
+import { MemberSession, clearMemberSession, setMemberSession, getMemberSession } from "@/lib/useMemberSession";
 import { memberChangeCode, memberContact, memberSetType, memberUpdateNewsOptIn, memberToggleRenewalSkip, publicUploadJustificatif } from "@/lib/db";
 import { Tournoi, InscritTournoi, SeasonArchive, joueursCourts } from "@/lib/types";
 import ProcurationModal from "./modals/ProcurationModal";
@@ -241,7 +241,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
     const r = await memberContact(session.email, codeMembre(), session.membreId, { newNom: renNom.trim(), newEmail: nouvelEmail, newTel: renTel.trim(), confirmer: true });
     setRenLoading(false);
     if (!r.ok) { setRenMsg(r.reason || "Erreur, réessayez."); return; }
-    const s = { ...session, email: r.email || session.email, nom: r.nom || session.nom };
+    const s = { ...session, email: r.email || session.email, nom: r.nom || session.nom, ...(r.jeton ? { jeton: r.jeton } : {}) };
     if (s.email !== session.email || s.nom !== session.nom) { setMemberSession(s); onSessionChange?.(s); }
     setInfosOk(true);
   }
@@ -487,6 +487,10 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
     const r = await memberChangeCode(session.email, oldCode, newCode);
     setCodeLoading(false);
     if (r.ok) {
+      // 🎫 Nouveau mot de passe = nouveau jeton de session (l'ancien ne marche plus) ; le code gardé est mis à jour
+      const enCours = getMemberSession();
+      if (enCours) setMemberSession({ ...enCours, jeton: r.jeton ?? enCours.jeton, memberCode: enCours.memberCode ? newCode : undefined });
+      try { if (sessionStorage.getItem("saccb_member_code")) sessionStorage.setItem("saccb_member_code", newCode); } catch { /* ignore */ }
       setCodeMsg({ ok: true, text: "Code modifié avec succès !" });
       setOldCode(""); setNewCode(""); setConfirmCode("");
       setTimeout(() => setShowCodeForm(false), 1500);

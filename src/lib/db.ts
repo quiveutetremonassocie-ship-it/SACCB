@@ -1,5 +1,6 @@
 import { supabaseClient, SUPA_URL, SUPA_KEY, EDGE_FUNCTION_URL } from "./supabase";
 import { DB } from "./types";
+import { jetonSession, enregistrerJetonSession } from "./useMemberSession";
 
 export const emptyDB = (): DB => ({
   membres: [],
@@ -20,7 +21,7 @@ export async function fetchPublicDB(lecteur?: { email: string; membreId: string;
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
     body: JSON.stringify(lecteur?.email
-      ? { action: "fetch_public", email: lecteur.email.toLowerCase().trim(), membreId: lecteur.membreId, code: lecteur.code || undefined }
+      ? { action: "fetch_public", email: lecteur.email.toLowerCase().trim(), membreId: lecteur.membreId, code: lecteur.code || undefined, jeton: jetonSession(lecteur.email) }
       : { action: "fetch_public" }),
   });
   const d = await res.json();
@@ -553,7 +554,7 @@ export async function verifyMembre(
   code: string,
   code2fa?: string,
   resend2FA?: boolean
-): Promise<{ ok: boolean; paid?: boolean; isAdmin?: boolean; adminVerrouille?: boolean; verrouAdmin?: boolean; codeJustReset?: boolean; requires2FA?: boolean; trustToken?: string; membre?: { id: string; nom: string; type: string; email: string; newsOptIn?: boolean }; reason?: string }> {
+): Promise<{ ok: boolean; paid?: boolean; isAdmin?: boolean; adminVerrouille?: boolean; verrouAdmin?: boolean; codeJustReset?: boolean; requires2FA?: boolean; trustToken?: string; jeton?: string; membre?: { id: string; nom: string; type: string; email: string; newsOptIn?: boolean }; reason?: string }> {
   const normalizedEmail = email.toLowerCase().trim();
   const trustToken = getTrustToken(normalizedEmail);
   const res = await fetch(EDGE_FUNCTION_URL, {
@@ -614,9 +615,10 @@ export async function checkMemberSession(email: string, membreId: string, code?:
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "check_session", email: email.toLowerCase().trim(), membreId, code: code || undefined }),
+      body: JSON.stringify({ action: "check_session", email: email.toLowerCase().trim(), membreId, code: code || undefined, jeton: jetonSession(email) }),
     });
     const data = await res.json();
+    if (data.ok === true) enregistrerJetonSession(email, data.jeton);
     return { valid: data.ok === true, paid: data.paid, whatsappLink: typeof data.whatsappLink === "string" ? data.whatsappLink : undefined, justificatifManquant: data.justificatifManquant === true, justificatif: data.justificatif, adherent: data.adherent, agenda: data.agenda, membreNoms: Array.isArray(data.membreNoms) ? data.membreNoms : undefined, questions: Array.isArray(data.questions) ? data.questions : undefined };
   } catch {
     return { valid: true }; // En cas d'erreur réseau, on laisse passer pour ne pas bloquer l'accès
@@ -721,7 +723,7 @@ export async function memberChangeCode(
   email: string,
   oldCode: string,
   newCode: string
-): Promise<{ ok: boolean; reason?: string }> {
+): Promise<{ ok: boolean; reason?: string; jeton?: string }> {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
@@ -993,7 +995,7 @@ export async function memberContact(
   code: string,
   membreId: string,
   changes?: { newEmail?: string; newTel?: string; newNom?: string; confirmer?: boolean }
-): Promise<{ ok: boolean; nom?: string; email?: string; tel?: string; infosConfirmees?: boolean; inchange?: boolean; nbFiches?: number; reason?: string }> {
+): Promise<{ ok: boolean; nom?: string; email?: string; tel?: string; infosConfirmees?: boolean; inchange?: boolean; nbFiches?: number; jeton?: string; reason?: string }> {
   try {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",

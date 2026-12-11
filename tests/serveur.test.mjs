@@ -1443,3 +1443,68 @@ test("Paramètres saison : « Réinitialiser les adhérents » demande de taper 
   assert.ok(zone.includes("<details") && zone.includes("onClick={reset}"), "le bouton est dans une zone repliée");
   assert.ok(!src.slice(src.indexOf("onClick={newSeason}"), src.indexOf("Zone dangereuse")).includes("onClick={reset}"), "plus collé à « Démarrer une nouvelle saison »");
 });
+
+// ─── 🎫 Jeton de session adhérent (remplace email + identifiant de fiche, devinable) ───
+const connexionPaul = async () => {
+  const r = await appeler({ action: "verify_membre", email: "paul.attente@exemple.fr", code: "CodePaul" });
+  assert.equal(r.json.ok, true, JSON.stringify(r.json));
+  return r.json;
+};
+
+test("jeton : donné à la connexion, il suffit pour être reconnu (même avec un identifiant de fiche faux)", async () => {
+  const c = await connexionPaul();
+  assert.equal(typeof c.jeton, "string");
+  const s = await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "n-importe-quoi", jeton: c.jeton });
+  assert.equal(s.json.ok, true);
+  etat.base.membres.find((m) => m.id === "m-paul").ok = true;
+  const p = await appeler({ action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "x", jeton: c.jeton });
+  assert.equal(p.json.__vue, "adherent");
+});
+
+test("jeton : un jeton modifié, d'un autre adhérent ou après changement de mot de passe ne marche plus", async () => {
+  const c = await connexionPaul();
+  const [corps, sig] = c.jeton.split(".");
+  const faux = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(corps, "base64url").toString()), i: "m-marie", e: "marie.secrete@exemple.fr" })).toString("base64url") + "." + sig;
+  for (const [email, jeton] of [["marie.secrete@exemple.fr", faux], ["marie.secrete@exemple.fr", c.jeton], ["paul.attente@exemple.fr", c.jeton + "x"]]) {
+    const s = await appeler({ action: "check_session", email, membreId: "m-marie", jeton });
+    assert.equal(s.json.ok, false, `${email} / jeton refusé`);
+  }
+  const ch = await appeler({ action: "change_code", email: "paul.attente@exemple.fr", oldCode: "CodePaul", newCode: "NouveauPaul#77" });
+  assert.equal(ch.json.ok, true, JSON.stringify(ch.json));
+  assert.equal((await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "m-paul", jeton: c.jeton })).json.ok, false, "ancien jeton : plus valable");
+  assert.equal((await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "m-paul", jeton: ch.json.jeton })).json.ok, true, "nouveau jeton : valable");
+});
+
+test("jeton : changer son adresse mail garde le même mot de passe et donne un nouveau jeton (on reste connecté)", async () => {
+  const c = await connexionPaul();
+  const r = await appeler({ action: "member_contact", email: "paul.attente@exemple.fr", code: "CodePaul", membreId: "m-paul", newEmail: "paul.nouveau@exemple.fr" });
+  assert.equal(r.json.ok, true, JSON.stringify(r.json));
+  assert.equal(r.json.email, "paul.nouveau@exemple.fr");
+  assert.equal((await appeler({ action: "check_session", email: "paul.nouveau@exemple.fr", membreId: "m-paul", jeton: r.json.jeton })).json.ok, true);
+  assert.equal((await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "m-paul", jeton: c.jeton })).json.ok, false, "l'ancien jeton (ancienne adresse) ne marche plus");
+  const re = await appeler({ action: "verify_membre", email: "paul.nouveau@exemple.fr", code: "CodePaul" });
+  assert.equal(re.json.ok, true, "même mot de passe avec la nouvelle adresse");
+});
+
+test("jeton : transition — une ancienne session reçoit son jeton ; après la date de fin, email + identifiant ne suffisent plus", async () => {
+  await connexionPaul(); // (code re-chiffré au format actuel)
+  const ancienne = await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "m-paul" });
+  assert.equal(ancienne.json.ok, true);
+  assert.equal(typeof ancienne.json.jeton, "string", "l'ancienne session est mise à niveau toute seule");
+  const { ENV } = await import("./outils/fauxServeur.mjs");
+  const avant = ENV.FIN_ANCIENNES_SESSIONS;
+  ENV.FIN_ANCIENNES_SESSIONS = "2020-01-01T00:00:00Z";
+  try {
+    assert.equal((await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "m-paul" })).json.ok, false);
+    etat.base.membres.find((m) => m.id === "m-paul").ok = true;
+    assert.equal((await appeler({ action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "m-paul" })).json.__vue, "visiteur");
+    assert.equal((await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "m-paul", jeton: ancienne.json.jeton })).json.ok, true, "avec le jeton : toujours connecté");
+  } finally { ENV.FIN_ANCIENNES_SESSIONS = avant; }
+});
+
+test("jeton : deviner l'identifiant de fiche — après 30 essais ratés depuis la même adresse, même le bon est refusé", async () => {
+  const ip = "10.99.99.99";
+  for (let i = 0; i < 30; i++) await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: String(1700000000000 + i) }, ip);
+  assert.equal((await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: "m-marie" }, ip)).json.ok, false);
+  assert.equal((await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: "m-marie" })).json.ok, true, "les autres adresses ne sont pas gênées");
+});

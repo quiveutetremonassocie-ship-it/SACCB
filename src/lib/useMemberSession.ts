@@ -19,6 +19,7 @@ export type MemberSession = {
   type: string;
   email: string;
   expiry: number;
+  jeton?: string; // 🎫 jeton de session signé par le serveur (remplace email + identifiant pour se faire reconnaître)
   paid?: boolean; // false = adhésion non renouvelée pour la saison en cours
   isAdmin?: boolean; // true = accès au panneau admin
   adminCode?: string; // code admin stocké dans la session (évite une clé localStorage séparée)
@@ -54,11 +55,29 @@ export function getMemberSession(): MemberSession | null {
 export function setMemberSession(
   membre: Omit<MemberSession, "expiry">
 ): void {
+  // 🎫 Une mise à jour (statut payé, nom…) faite avec une copie plus ancienne de la session ne doit pas perdre le jeton
+  const avant = getMemberSession();
+  const jeton = membre.jeton ?? (avant && avant.email.toLowerCase() === membre.email.toLowerCase() ? avant.jeton : undefined);
   const session: MemberSession = {
     ...membre,
+    ...(jeton ? { jeton } : {}),
     expiry: Date.now() + sessionDurationMs(membre.isAdmin === true),
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+}
+
+/** 🎫 Jeton de la session enregistrée (si elle est bien celle de cet email) */
+export function jetonSession(email: string): string | undefined {
+  const s = getMemberSession();
+  return s && s.email.toLowerCase().trim() === email.toLowerCase().trim() ? s.jeton : undefined;
+}
+
+/** 🎫 Le serveur a donné un jeton (ancienne session mise à niveau) : on le range sans changer la durée de la session */
+export function enregistrerJetonSession(email: string, jeton: unknown): void {
+  if (typeof window === "undefined" || typeof jeton !== "string" || !jeton) return;
+  const s = getMemberSession();
+  if (!s || s.email.toLowerCase().trim() !== email.toLowerCase().trim()) return;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, jeton }));
 }
 
 export function clearMemberSession(): void {

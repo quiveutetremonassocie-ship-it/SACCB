@@ -14,6 +14,8 @@ export const ENV = {
   CRON_SECRET: "secret-taches-test",
   HELLOASSO_WEBHOOK_SECRET: "secret-helloasso-test",
   BREVO_INBOUND_SECRET: "secret-inbound-test",
+  // 🎫 Fin de la transition des anciennes sessions repoussée pour les tests (un test précis la met dans le passé)
+  FIN_ANCIENNES_SESSIONS: "2999-01-01T00:00:00Z",
 };
 
 export const etat = {
@@ -148,7 +150,7 @@ function baseChangeeALaMain() {
   if (empreinte === derniereEmpreinte) return;
   if (derniereEmpreinte !== null) {
     const avant = JSON.parse(derniereEmpreinte);
-    if (avant?._rev === etat.base?._rev) etat.base._rev = `manuel-${++revManuelle}`;
+    if (avant?._rev === etat.base?._rev) etat.base._rev = 10_000_000 + ++revManuelle; // un nombre, comme la vraie base
     decalageHorloge += 6_000;
   }
   derniereEmpreinte = JSON.stringify(etat.base);

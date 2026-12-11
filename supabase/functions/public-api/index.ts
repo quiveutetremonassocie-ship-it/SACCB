@@ -713,6 +713,75 @@ async function loadWelcomeAttachments(
   return attachments;
 }
 
+// 🎫 JETON DE SESSION ADHÉRENT
+// Donné à la connexion (verify_membre, change_code) et gardé par le téléphone avec la session.
+// Signé par le serveur (HMAC) : impossible à deviner ou à fabriquer, contrairement à l'ancien couple
+// email + identifiant de fiche (l'identifiant = l'heure d'inscription). Il ne marche plus si le mot de
+// passe de l'adhérent change (empreinte du code dedans). Même durée que la session du site (60 jours).
+// Transition : jusqu'au 10/02/2027, une ancienne session sans jeton est encore acceptée et reçoit son jeton.
+const DUREE_JETON_SESSION_MS = 61 * 24 * 60 * 60 * 1000;
+const finAnciennesSessions = () => Date.parse(Deno.env.get("FIN_ANCIENNES_SESSIONS") || "2027-02-10T00:00:00Z");
+function base64Url(octets: Uint8Array): string {
+  let bin = "";
+  for (const b of octets) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function signatureSession(texte: string): Promise<string> {
+  const secret = Deno.env.get("SESSION_SECRET") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode("session-adherent:" + secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return base64Url(new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(texte))));
+}
+async function empreinteCodeSession(m: Record<string, unknown>): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("code:" + String(m.code || ""))));
+  return Array.from(h.slice(0, 8)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function creerJetonSession(m: Record<string, unknown>): Promise<string> {
+  const corps = base64Url(new TextEncoder().encode(JSON.stringify({
+    i: String(m.id || ""), e: String(m.email || "").toLowerCase(), v: await empreinteCodeSession(m), x: Date.now() + DUREE_JETON_SESSION_MS,
+  })));
+  return corps + "." + (await signatureSession(corps));
+}
+async function lireJetonSession(jeton: unknown, membres: Record<string, unknown>[]): Promise<Record<string, unknown> | null> {
+  if (typeof jeton !== "string" || jeton.length > 800) return null;
+  const [corps, sig, reste] = jeton.split(".");
+  if (!corps || !sig || reste !== undefined) return null;
+  if (!constantTimeEqual(sig, await signatureSession(corps))) return null;
+  let p: { i?: unknown; e?: unknown; v?: unknown; x?: unknown };
+  try {
+    const bin = atob(corps.replace(/-/g, "+").replace(/_/g, "/"));
+    p = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+  } catch { return null; }
+  if (typeof p?.x !== "number" || p.x < Date.now() || typeof p.i !== "string" || !p.i) return null;
+  const m = membres.find((x) => String(x.id || "") === p.i && String(x.email || "").toLowerCase() === p.e);
+  if (!m || (await empreinteCodeSession(m)) !== p.v) return null;
+  return m;
+}
+// 🛡️ Anciennes sessions (email + identifiant) : trop d'essais ratés depuis une même adresse IP → refusées une heure
+const essaisSessionRates = new Map<string, { n: number; depuis: number }>();
+function tropEssaisSession(ip: string): boolean {
+  const e = essaisSessionRates.get(ip);
+  return !!e && Date.now() - e.depuis < 3_600_000 && e.n >= 30;
+}
+function noterEssaiSessionRate(ip: string) {
+  const e = essaisSessionRates.get(ip);
+  if (!e || Date.now() - e.depuis >= 3_600_000) essaisSessionRates.set(ip, { n: 1, depuis: Date.now() });
+  else e.n++;
+  if (essaisSessionRates.size > 5000) essaisSessionRates.clear();
+}
+/** Adhérent reconnu par sa session : jeton signé, ou (pendant la transition) ancienne session email + identifiant de fiche. */
+async function membreDeSession(membres: Record<string, unknown>[], body: Record<string, unknown>, ip: string): Promise<{ membre: Record<string, unknown>; nouveauJeton?: string } | null> {
+  const email = String(body.email || "").toLowerCase().trim();
+  if (body.jeton) {
+    const m = await lireJetonSession(body.jeton, membres);
+    return m && (!email || String(m.email || "").toLowerCase() === email) ? { membre: m } : null;
+  }
+  const id = String(body.membreId || "");
+  if (!email || !id || Date.now() >= finAnciennesSessions() || tropEssaisSession(ip)) return null;
+  const m = membres.find((x) => String(x.email || "").toLowerCase() === email && String(x.id || "") === id);
+  if (!m) { noterEssaiSessionRate(ip); return null; }
+  return { membre: m, nouveauJeton: needsRehash(String(m.code || "")) ? undefined : await creerJetonSession(m) };
+}
+
 // 🔕 DÉSINSCRIPTION DES NOUVELLES DU CLUB (lien dans les mails + bouton « Se désabonner » de Gmail / Yahoo)
 // Jeton = signature (HMAC) de l'adresse : l'adresse n'apparaît jamais dans le lien, et personne ne
 // peut fabriquer le lien d'un autre. Le serveur retrouve l'adhérent en recalculant les jetons.
@@ -1219,31 +1288,34 @@ async function migrateCodeIfNeeded(
   supabaseAdmin: ReturnType<typeof createClient>,
   d: Record<string, unknown>,
   target: { type: "membre"; id: string; plainCode: string } | { type: "adminCred"; email: string; plainCode: string }
-): Promise<void> {
+): Promise<string | undefined> { // renvoie le nouveau code chiffré s'il a été enregistré
   try {
     // Canal indépendant + copie fraîche : on ne réécrit QUE le code, rien d'autre
     void d;
     const db = createDbAccess(supabaseAdmin);
     const { data } = await db.loadDB();
-    if (!data) return;
+    if (!data) return undefined;
     const fresh = data.data as Record<string, unknown>;
     const hashed = await hashCode(target.plainCode);
     if (target.type === "membre") {
       const m = ((fresh.membres || []) as Record<string, unknown>[]).find((x) => x.id === target.id);
       if (m && needsRehash(String(m.code || ""))) {
         m.code = hashed;
-        await db.saveDB(fresh);
+        const { error } = await db.saveDB(fresh);
+        return error ? undefined : hashed;
       }
     } else {
       const c = ((fresh.adminCredentials || []) as { email: string; code: string }[]).find((x) => String(x.email || "").toLowerCase() === target.email.toLowerCase());
       if (c && needsRehash(c.code)) {
         c.code = hashed;
-        await db.saveDB(fresh);
+        const { error } = await db.saveDB(fresh);
+        return error ? undefined : hashed;
       }
     }
   } catch (e) {
     console.warn("[migrateCodeIfNeeded] Failed:", e);
   }
+  return undefined;
 }
 
 // Helper : normalise adminEmails (ancien format string[] ou nouveau format {email,readOnly,permissions}[])
@@ -2788,16 +2860,14 @@ async function traiter(req: Request): Promise<Response> {
     // 🔒 Ce que le site n'affiche qu'aux adhérents connectés (noms des binômes, covoiturages avec
     // lieu et téléphone, sondages, questions AG, comptes-rendus) n'est envoyé qu'à eux.
     // Le visiteur reçoit seulement des nombres (places prises, « réservé aux adhérents »).
-    // Adhérent reconnu = même vérification que check_session (email + identifiant de sa fiche)
+    // Adhérent reconnu = même vérification que check_session (jeton de session, ou ancienne session pendant la transition)
     // ET adhésion de la saison validée (un ancien adhérent qui n'a pas renouvelé = visiteur),
     // ou admin avec son code. Mode présentation : le bureau a choisi de tout montrer.
     const emailLecteur = sanitize(String(body.email || "")).toLowerCase();
-    const idLecteur = String(body.membreId || "");
     let adherent = d.presentationMode === true;
     if (!adherent && emailLecteur) {
-      adherent = ((d.membres || []) as Record<string, unknown>[]).some(
-        (m) => String(m.email || "").toLowerCase() === emailLecteur && idLecteur !== "" && String(m.id || "") === idLecteur && m.ok === true,
-      );
+      const lecteur = await membreDeSession((d.membres || []) as Record<string, unknown>[], body, ip);
+      adherent = lecteur?.membre.ok === true;
       const codeLecteur = sanitize(String(body.code || ""));
       if (!adherent && codeLecteur) {
         adherent = !!(await findAdminCredByCredentials((d.adminCredentials || []) as { email: string; code: string }[], emailLecteur, codeLecteur));
@@ -3359,6 +3429,7 @@ async function traiter(req: Request): Promise<Response> {
           ? { id: String(fiche.id), nom: String(fiche.nom || email), type: fiche.type === "Etudiant" ? "Etudiant" : "Adulte", email, newsOptIn: fiche.newsOptIn !== false }
           : { id: "admin-" + email, nom: email, type: "Adulte", email },
         trustToken: issuedTrustToken ?? undefined,
+        jeton: fiche && !needsRehash(String(fiche.code || "")) ? await creerJetonSession(fiche) : undefined,
       });
     }
 
@@ -3373,7 +3444,8 @@ async function traiter(req: Request): Promise<Response> {
 
     // Migration douce du code en clair → hashé
     if (needsRehash(String(membre.code || ""))) { // ancien format → PBKDF2
-      await migrateCodeIfNeeded(supabaseAdmin, currentData, { type: "membre", id: String(membre.id), plainCode: code });
+      const nouveauCode = await migrateCodeIfNeeded(supabaseAdmin, currentData, { type: "membre", id: String(membre.id), plainCode: code });
+      if (nouveauCode) membre.code = nouveauCode; // 🎫 même code chiffré qu'en base (le jeton de session en dépend)
     }
 
     // 🚨 Verrou d'urgence : un adhérent qui est aussi admin se connecte comme simple adhérent (sans 2FA ni accès admin)
@@ -3432,6 +3504,7 @@ async function traiter(req: Request): Promise<Response> {
         renewalSkippedFor: membre.renewalSkippedFor ? String(membre.renewalSkippedFor) : undefined,
       },
       trustToken: issuedTrustToken ?? undefined,
+      jeton: needsRehash(String(membre.code || "")) ? undefined : await creerJetonSession(membre), // (code pas encore re-chiffré : jeton à la prochaine vérification)
     });
   }
 
@@ -5361,7 +5434,8 @@ async function traiter(req: Request): Promise<Response> {
       if (sheetsWebhook) fetch(sheetsWebhook, { method: "POST", body: JSON.stringify(d) }).catch(() => {});
     }
 
-    return json({ ...reponse(), nbFiches: changeEmail ? profils.length : 1 });
+    // 🎫 Nouvelle adresse = nouveau jeton de session (l'adresse est dedans)
+    return json({ ...reponse(), nbFiches: changeEmail ? profils.length : 1, jeton: changeEmail ? await creerJetonSession(cible) : undefined });
   }
 
   if (action === "change_code") {
@@ -5404,7 +5478,8 @@ async function traiter(req: Request): Promise<Response> {
 
     if (updateError) return json({ ok: false, reason: "Erreur serveur." }, 500);
 
-    return json({ ok: true });
+    // 🎫 Nouveau mot de passe = nouveau jeton (les anciens, sur les autres appareils, ne marchent plus)
+    return json({ ok: true, jeton: membre && membres.includes(membre) ? await creerJetonSession(membre) : undefined });
   }
 
   // ─── ACTION: Envoyer l'email de confirmation à un membre (virement validé par admin) ───
@@ -6630,7 +6705,8 @@ async function traiter(req: Request): Promise<Response> {
       // Compte admin : on rattache sa fiche adhérent du même email s'il en a une (payée en priorité)
       // 🔒 Un email admin seul ne suffit pas (il peut être connu) : on ne renvoie les infos
       // (lien WhatsApp, fiche) que si l'identifiant de session est celui de sa fiche adhérent.
-      let fiche = membres.find((m) => String(m.email || "").toLowerCase() === email && String(m.id || "") === membreId);
+      const session = await membreDeSession(membres, body, ip);
+      let fiche = session && String(session.membre.email || "").toLowerCase() === email ? session.membre : undefined;
       // Ancienne session admin (id « admin-… ») : avec le bon code admin, on retrouve la fiche par email
       const sessionCode = sanitize(String(body.code || ""));
       if (!fiche && sessionCode && (await findAdminCredByCredentials(adminCredentials, email, sessionCode))) {
@@ -6640,13 +6716,13 @@ async function traiter(req: Request): Promise<Response> {
       if (!fiche) return json({ ok: true });
       await noterVisite(fiche);
       const jf = justifInfo(fiche);
-      return json({ ok: true, whatsappLink, adherent: adherentInfo(fiche), justificatifManquant: jf.manquant, justificatif: jf.info, agenda, membreNoms, questions: questionsOuvertes ? vueQuestionsAdherent(d, String(fiche.id || "")) : undefined });
+      const jetonFiche = session?.membre === fiche ? session?.nouveauJeton : (!needsRehash(String(fiche.code || "")) ? await creerJetonSession(fiche) : undefined);
+      return json({ ok: true, whatsappLink, adherent: adherentInfo(fiche), justificatifManquant: jf.manquant, justificatif: jf.info, agenda, membreNoms, questions: questionsOuvertes ? vueQuestionsAdherent(d, String(fiche.id || "")) : undefined, jeton: jetonFiche });
     }
 
-    // Vérifier si le membre existe encore par email + id
-    const membre = membres.find(
-      (m) => String(m.email || "").toLowerCase() === email && String(m.id || "") === membreId
-    );
+    // Vérifier la session : jeton signé (ou ancienne session email + id pendant la transition)
+    const sessionMembre = await membreDeSession(membres, body, ip);
+    const membre = sessionMembre?.membre;
 
     if (!membre) return json({ ok: false, reason: "Session expirée ou compte supprimé." });
     await noterVisite(membre);
@@ -6657,6 +6733,7 @@ async function traiter(req: Request): Promise<Response> {
     const justificatifManquant = membre.type === "Etudiant" && !justifOk;
     return json({
       ok: true,
+      jeton: sessionMembre?.nouveauJeton,
       paid: membre.ok === true,
       whatsappLink: membre.ok === true ? whatsappLink : undefined,
       justificatifManquant,
