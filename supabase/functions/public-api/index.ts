@@ -1341,7 +1341,10 @@ function json(data: unknown, status = 200) {
 // Helper : vérifie que email+code correspond à un admin valide (admin credentials OU membre admin)
 // Retourne null si OK, sinon une Response d'erreur à retourner immédiatement
 // 📁 Fichiers du site (photos des actualités, factures, PDF) : inclus dans la sauvegarde complète
-const BUCKETS_SAUVEGARDE = ["actualities", "factures", "reports"];
+// 💾 Copies de la base gardées sur le serveur juste avant un changement de saison ou une réinitialisation.
+// Dossier PRIVÉ, inclus dans la sauvegarde complète → la sauvegarde de nuit les ramène sur le PC du propriétaire.
+const BUCKET_COPIES = "sauvegardes";
+const BUCKETS_SAUVEGARDE = ["actualities", "factures", "reports", BUCKET_COPIES];
 const SAUVEGARDE_FICHIERS_MAX = 120_000_000; // au-delà, les fichiers suivants sont listés mais pas copiés
 // deno-lint-ignore no-explicit-any
 async function listerFichiers(supabaseAdmin: any, bucket: string, prefixe = ""): Promise<{ path: string; taille: number; type: string; cree: string }[]> {
@@ -1370,6 +1373,7 @@ async function analyseEspace(supabaseAdmin: unknown, d: Record<string, unknown>)
   const orphelins: { bucket: string; path: string; taille: number; cree: string }[] = [];
   const photos: { path: string; taille: number; type: string }[] = [];
   for (const bucket of BUCKETS_SAUVEGARDE) {
+    if (bucket === BUCKET_COPIES) continue; // les copies de sauvegarde ne sont jamais des fichiers « inutiles »
     for (const f of await listerFichiers(supabaseAdmin, bucket)) {
       const utilise = fichierUtilise(texte, f.path);
       const recent = !f.cree || new Date(f.cree).getTime() > limite;
@@ -3599,6 +3603,31 @@ async function traiter(req: Request): Promise<Response> {
   // ─── ACTION: Exporter la DB complète (pour sauvegarde locale) — AUTH ADMIN REQUISE ───
   // Retourne le JSON complet de saccb_db sans masquage des codes hashés
   // (la sauvegarde doit être fidèle pour permettre une restauration)
+  // ─── ACTION: 💾 Copie de la base gardée sur le serveur (avant nouvelle saison / réinitialisation) ───
+  // Même format qu'un fichier de sauvegarde (se restaure avec « Restaurer une sauvegarde »). Jamais écrasée.
+  if (action === "admin_copie_serveur") {
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const currentData = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, currentData);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    if (droitsAdmin(currentData, qui).sections !== undefined) return json({ ok: false, reason: "Réservé aux admins à accès complet." }, 403);
+    const motif = body.motif === "reinitialisation" ? "avant-reinitialisation" : "avant-nouvelle-saison";
+    const { adminJournal: _j, securiteBlocages: _sb, ...copie } = currentData;
+    const maintenant = new Date().toISOString();
+    const chemin = `${maintenant.slice(0, 19).replace(/[T:]/g, "-")}_${motif}.json`;
+    const octets = new TextEncoder().encode(JSON.stringify({ ok: true, exportedAt: maintenant, motif, data: copie }));
+    const envoyer = () => supabaseAdmin.storage.from(BUCKET_COPIES).upload(chemin, octets, { upsert: false, contentType: "application/json" });
+    let { error: upErr } = await envoyer();
+    if (upErr && !/exist|duplicate/i.test(String((upErr as { message?: string }).message || ""))) {
+      try { await supabaseAdmin.storage.createBucket(BUCKET_COPIES, { public: false }); } catch { /* existe déjà */ }
+      ({ error: upErr } = await envoyer());
+    }
+    if (upErr) return json({ ok: false, reason: "Copie impossible sur le serveur." }, 500);
+    return json({ ok: true, chemin });
+  }
+
   if (action === "admin_export_backup") {
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);

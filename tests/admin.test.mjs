@@ -127,10 +127,12 @@ const P = await import(compiler("src/lib/pdfAdmin.ts", "pdf-admin.mjs", (s) => s
 
 test("nouvelle saison : questions AG, sondages et photo des adhérents (payé, montant) sont ARCHIVÉS, plus supprimés ; sauvegarde complète téléchargée avant", () => {
   const src = fs.readFileSync(new URL("../src/components/admin/SeasonSettings.tsx", import.meta.url), "utf8");
-  const archive = src.slice(src.indexOf("const archive: SeasonArchive = {"), src.indexOf("const prevArchives"));
-  for (const champ of ["polls: db.polls", "agItems: db.agItems", "adherents: db.membres.map", "prix: getEffectivePrix(db)", "reportPrecedent:", "factures: db.factures", "reunionReports: db.reunionReports"]) assert.ok(archive.includes(champ), champ);
+  const appel = src.slice(src.indexOf("archiverSaison(db, aujourdhui,"), src.indexOf("await onPersist({", src.indexOf("archiverSaison(db, aujourdhui,")));
+  for (const champ of ["adherents: db.membres.map", "montant: getMontantMembre(db, m)", "prix: getEffectivePrix(db)"]) assert.ok(appel.includes(champ), champ);
   assert.ok(!src.includes("SUPPRIMÉS définitivement"), "plus d'annonce de suppression");
-  assert.ok(src.indexOf("adminExportBackup(adminEmail, adminCode)") < src.indexOf("const archive: SeasonArchive"), "la sauvegarde part AVANT le changement");
+  assert.ok(src.indexOf("sauvegardeAvant(`saccb_sauvegarde_fin_saison_") < src.indexOf("archiverSaison(db, aujourdhui,"), "la sauvegarde part AVANT le changement");
+  const lib = fs.readFileSync(new URL("../src/lib/archivesSaison.ts", import.meta.url), "utf8");
+  for (const champ of ["polls: fusion(", "agItems: fusion(", "factures: fusion(", "reunionReports: fusion(", "tshirtOrders: fusion("]) assert.ok(lib.includes(champ), champ);
 });
 
 test("saison archivée : on refait ses questions AG, son bilan et son émargement avec ses propres chiffres", () => {
@@ -169,5 +171,87 @@ test("site public : la photo des adhérents et les questions AG d'une saison arc
   const src = fs.readFileSync(new URL("../supabase/functions/public-api/index.ts", import.meta.url), "utf8");
   const bloc = src.slice(src.indexOf("const archives = ((d.archives"), src.indexOf("const reunionReports = rapportsVisibles(d.reunionReports)"));
   const sansCommentaires = bloc.split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
-  assert.ok(bloc.length > 0 && !/adherents|agItems|polls|factures/.test(sansCommentaires), "liste blanche des champs d'archive publics");
+  assert.ok(bloc.length > 0 && !/adherents|agItems|polls|factures|tshirtOrders|interclubs|agendaEvents/.test(sansCommentaires), "liste blanche des champs d'archive publics");
+});
+
+// ─── 🗂️ Tout est archivé à sa place au changement de saison ───
+const A = await import(compiler("src/lib/archivesSaison.ts", "archives-saison.mjs"));
+
+const baseSaison = () => ({
+  y1: 2026, y2: 2027, reportPrecedent: 150,
+  membres: [{ id: "a", nom: "Ana", type: "Adulte", ok: true }, { id: "b", nom: "Bob", type: "Etudiant", ok: false }],
+  config_tournois: [{ id: "t-fini", name: "Rouen", date: "10 janvier 2027" }, { id: "t-avenir", name: "Caen", date: "2027-09-20" }, { id: "t-flou", name: "Date à venir", date: "printemps" }],
+  inscrits_tournoi: [{ id: "i1", tournoiId: "t-fini", joueurs: "Ana / Léa", resultat: "1/12" }, { id: "i2", tournoiId: "t-avenir", joueurs: "Bob / Max" }],
+  interclubs: [{ id: "ic-fini", name: "Inter-clubs de mars", date: "2027-03-14", clubs: [] }, { id: "ic-avenir", name: "Inter-clubs d'octobre", date: "2027-10-02", clubs: [] }],
+  agendaEvents: [{ id: "e1", titre: "AG", date: "2027-06-01" }, { id: "e2", titre: "Reprise", date: "2027-09-08" }],
+  tshirtOrders: [{ id: "o1", nom: "Ana", prenom: "A", taille: "M", createdAt: "2027-01-02", paid: true }],
+  tshirtOpen: true,
+  factures: [{ id: "f1", date: "2027-02-01", desc: "Volants", montant: 120 }],
+  polls: [{ id: "p1", question: "Soirée ?", options: ["Oui", "Non"], votes: [], createdAt: "x" }],
+  agItems: [{ id: "q1", type: "question", text: "Créneau ?", anonymous: true, createdAt: "x" }],
+  reunionReports: [{ id: "r1", title: "CR", type: "ag", date: "2027-06-01", content: "" }],
+  // Archive de la saison EN COURS déjà créée en cours d'année (tournoi archivé à la main dans l'onglet Tournois)
+  archives: [
+    { y1: 2025, y2: 2026, membresCount: 40, config_tournois: [{ id: "vieux", name: "Vieux", date: "2026-01-01" }], inscrits_tournoi: [] },
+    { y1: 2026, y2: 2027, membresCount: 1, config_tournois: [{ id: "t-manuel", name: "Archivé à la main", date: "2026-11-01" }], inscrits_tournoi: [{ id: "im", tournoiId: "t-manuel", joueurs: "X / Y" }] },
+  ],
+});
+const photo = { adherents: [{ nom: "Ana", type: "Adulte", ok: true, montant: 50 }, { nom: "Bob", type: "Etudiant", ok: false }], prix: { Adulte: 50, Etudiant: 30 } };
+
+test("dates des tournois : ISO, JJ/MM/AAAA et « 14 mars 2027 » ; date illisible = on ne sait pas (pas archivé)", () => {
+  assert.equal(A.dateISO("2027-03-14"), "2027-03-14");
+  assert.equal(A.dateISO("4/3/2027"), "2027-03-04");
+  assert.equal(A.dateISO("1er mars 2027"), "2027-03-01");
+  assert.equal(A.dateISO("14 Décembre 2026"), "2026-12-14");
+  assert.equal(A.dateISO("printemps"), null);
+  assert.equal(A.estPasse("printemps", "2030-01-01"), false);
+});
+
+test("nouvelle saison : tournois, inter-clubs et agenda PASSÉS rangés dans l'archive ; ceux à venir restent ; t-shirts, dépenses, sondages, AG, comptes-rendus archivés", () => {
+  const db = baseSaison();
+  const { archive, autresArchives, reste } = A.archiverSaison(db, "2027-07-01", photo);
+  assert.deepEqual(archive.config_tournois.map((t) => t.id), ["t-manuel", "t-fini"]);
+  assert.deepEqual(archive.inscrits_tournoi.map((i) => i.id), ["im", "i1"]);
+  assert.deepEqual(reste.config_tournois.map((t) => t.id), ["t-avenir", "t-flou"], "à venir (et date illisible) : restent");
+  assert.deepEqual(reste.inscrits_tournoi.map((i) => i.id), ["i2"]);
+  assert.deepEqual(archive.interclubs.map((t) => t.id), ["ic-fini"]);
+  assert.deepEqual(reste.interclubs.map((t) => t.id), ["ic-avenir"]);
+  assert.deepEqual(archive.agendaEvents.map((e) => e.id), ["e1"]);
+  assert.deepEqual(reste.agendaEvents.map((e) => e.id), ["e2"]);
+  assert.deepEqual(archive.tshirtOrders.map((o) => o.id), ["o1"]);
+  assert.deepEqual(reste.tshirtOrders, []);
+  assert.equal(reste.tshirtOpen, false, "commandes de t-shirts fermées pour la nouvelle saison");
+  for (const [k, id] of [["factures", "f1"], ["polls", "p1"], ["agItems", "q1"], ["reunionReports", "r1"]]) {
+    assert.deepEqual(archive[k].map((x) => x.id), [id], k);
+    assert.deepEqual(reste[k], [], k);
+  }
+  assert.deepEqual(archive.adherents, photo.adherents);
+  assert.deepEqual(archive.prix, photo.prix);
+  assert.equal(archive.reportPrecedent, 150);
+  assert.equal(archive.membresCount, 1);
+  assert.equal(archive.archiveeLe, "2027-07-01");
+  assert.deepEqual(autresArchives.map((a) => a.y1), [2025], "les autres saisons ne bougent pas");
+  // Rien n'est perdu : chaque tournoi / inter-club / événement est soit archivé, soit resté
+  assert.equal(archive.config_tournois.length + reste.config_tournois.length, db.config_tournois.length + 1);
+  assert.equal(archive.interclubs.length + reste.interclubs.length, db.interclubs.length);
+  assert.equal(db.config_tournois.length, 3, "la base d'origine n'est pas modifiée");
+});
+
+test("nouvelle saison : une archive de la même saison déjà créée est COMPLÉTÉE (avant : remplacée → tournois archivés à la main perdus), sans doublon", () => {
+  const db = baseSaison();
+  db.archives[1].config_tournois.push({ id: "t-fini", name: "Rouen", date: "10 janvier 2027" }); // déjà archivé à la main
+  const { archive } = A.archiverSaison(db, "2027-07-01", photo);
+  assert.deepEqual(archive.config_tournois.map((t) => t.id), ["t-manuel", "t-fini"], "pas de doublon");
+  const src = fs.readFileSync(new URL("../src/components/admin/SeasonSettings.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("archiverSaison(db, aujourdhui,"), "le bouton utilise la fonction testée");
+  assert.ok(src.includes("archives: [...autresArchives, archive]"));
+  assert.ok(!src.includes("prevArchives.filter"), "plus de remplacement de l'archive de la saison");
+});
+
+test("admin : onglet « Archives » et une partie archives dans T-shirts, Inter-clubs, Comptabilité, Sondages & AG, Adhérents, Agenda", () => {
+  const src = fs.readFileSync(new URL("../src/components/admin/AdminPanel.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes(`{ id: "admin-archives", label: "Archives"`));
+  for (const p of ["tshirts", "interclubs", "depenses", "ag", "adherents", "agenda"]) assert.ok(src.includes(`parties={["${p}"]}`), p);
+  const comp = fs.readFileSync(new URL("../src/components/admin/ArchivesSaisons.tsx", import.meta.url), "utf8");
+  assert.ok(comp.includes("visibles = parties.filter((p) => peutVoir(DROIT[p]))"), "chaque partie suit les droits de l'admin");
 });

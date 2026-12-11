@@ -15,6 +15,9 @@ export function dbDeSaison(db: DB, a: SeasonArchive): DB {
     agItems: a.agItems ?? [],
     polls: a.polls ?? [],
     factures: a.factures ?? [],
+    tshirtOrders: a.tshirtOrders ?? [],
+    interclubs: a.interclubs ?? [],
+    reunionReports: a.reunionReports ?? [],
     reportPrecedent: a.reportPrecedent ?? 0,
     clubConfig: { ...(db.clubConfig ?? {}), ...(a.prix ? { prixAdulte: a.prix.Adulte, prixEtudiant: a.prix.Etudiant } : {}) },
     membres: (a.adherents ?? []).map((x, i) => ({

@@ -1508,3 +1508,27 @@ test("jeton : deviner l'identifiant de fiche — après 30 essais ratés depuis 
   assert.equal((await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: "m-marie" }, ip)).json.ok, false);
   assert.equal((await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: "m-marie" })).json.ok, true, "les autres adresses ne sont pas gênées");
 });
+
+// ─── 💾 Copie gardée sur le serveur avant un changement de saison / une réinitialisation ───
+
+test("copie serveur : la base est gardée dans un dossier privé, ramenée par la sauvegarde de nuit, jamais comptée comme fichier inutile ; refusée aux admins limités", async () => {
+  etat.fichiers = {};
+  const r = await appeler({ action: "admin_copie_serveur", adminEmail: ADMIN.email, adminCode: ADMIN.code, motif: "nouvelle-saison" });
+  assert.equal(r.json?.ok, true, r.texte);
+  assert.match(r.json.chemin, /^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}_avant-nouvelle-saison\.json$/);
+  const garde = JSON.parse(new TextDecoder().decode(etat.fichiers.sauvegardes[r.json.chemin]));
+  assert.equal(garde.ok, true);
+  assert.equal(garde.data.membres.length, etat.base.membres.length, "base entière, au format d'un fichier de sauvegarde");
+  assert.equal(garde.data.adminJournal, undefined, "le journal (propriétaire) ne part pas dans la copie");
+  // La sauvegarde de nuit (avec fichiers) emporte la copie
+  const nuit = await appeler({ action: "admin_export_backup", adminEmail: ADMIN.email, adminCode: ADMIN.code });
+  assert.ok(nuit.json.data._fichiers.fichiers.some((f) => f.bucket === "sauvegardes" && f.path === r.json.chemin), "copie incluse dans la sauvegarde de nuit");
+  const src = fs.readFileSync(path.join(RACINE, "supabase/functions/public-api/index.ts"), "utf8");
+  assert.ok(src.includes("if (bucket === BUCKET_COPIES) continue;"), "jamais proposée au nettoyage");
+  // Admin limité : refusé
+  etat.base.adminEmails = [ADMIN.email, { email: "redac@exemple.fr", permissions: ["actualites"] }];
+  etat.base.adminCredentials.push({ email: "redac@exemple.fr", code: "CodeRedac7" });
+  const k = await appeler({ action: "admin_copie_serveur", adminEmail: "redac@exemple.fr", adminCode: "CodeRedac7", motif: "reinitialisation" });
+  assert.notEqual(k.json?.ok, true);
+  assert.equal(Object.keys(etat.fichiers.sauvegardes).length, 1);
+});

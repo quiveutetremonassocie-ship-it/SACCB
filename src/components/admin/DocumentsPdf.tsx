@@ -217,8 +217,8 @@ export function DocumentsFinDeSaison({ db, peutVoir, actions }: { db: DB; peutVo
     <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4">
       <p className="font-bold text-[#0F1B26]">Avant de démarrer : garde les documents de la saison {db.y1}-{db.y2}</p>
       <p className="text-sm text-slate-700 mt-1">
-        Tout est aussi gardé dans l&apos;historique (Documents &amp; PDF → Saisons précédentes) et une sauvegarde complète se télécharge
-        toute seule au démarrage. Mais c&apos;est plus sûr d&apos;avoir les PDF sur ton téléphone ou ton ordinateur.
+        Tout est aussi gardé dans l&apos;onglet « Archives », et au démarrage une sauvegarde complète se télécharge toute seule
+        (une copie est aussi gardée sur le serveur et arrive la nuit suivante sur le PC de sauvegarde). Mais c&apos;est plus sûr d&apos;avoir les PDF sur ton téléphone ou ton ordinateur.
       </p>
       <div className="flex flex-wrap gap-2 mt-3">
         {docs.map((d) => <BoutonTelecharger key={d.id} b={{ ...(d.boutons as BoutonDocument[])[0], libelle: courts[d.id] }} />)}
@@ -227,7 +227,7 @@ export function DocumentsFinDeSaison({ db, peutVoir, actions }: { db: DB; peutVo
   );
 }
 
-function BoutonTelecharger({ b }: { b: BoutonDocument }) {
+export function BoutonTelecharger({ b }: { b: BoutonDocument }) {
   const [enCours, setEnCours] = useState(false);
   const classe = "btn-primary !min-h-[44px] !py-2 !px-4 !text-sm flex items-center gap-1.5 max-w-full";
   const contenu = <><Download className="w-4 h-4 shrink-0" aria-hidden="true" /><span className="truncate">{enCours ? "Création…" : b.libelle}</span></>;

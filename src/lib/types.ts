@@ -297,6 +297,11 @@ export type SeasonArchive = {
   adherents?: { nom: string; type: "Adulte" | "Etudiant"; ok: boolean; montant?: number }[];
   prix?: { Adulte: number; Etudiant: number };
   reportPrecedent?: number;
+  // 🗂️ Rangés aussi avec leur saison (2026-12-11) : inter-clubs et événements d'agenda passés, commandes de t-shirts
+  interclubs?: InterClub[];
+  tshirtOrders?: TshirtOrder[];
+  agendaEvents?: AgendaEvent[];
+  archiveeLe?: string; // AAAA-MM-JJ : jour du changement de saison
 };
 
 // 🏆 Tournoi inter-clubs : chaque club invité reçoit un lien unique (token)

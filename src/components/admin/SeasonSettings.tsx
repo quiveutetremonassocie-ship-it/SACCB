@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { CalendarCog, RefreshCw, Lock, Unlock, UserPlus, MessageCircle, Archive, Sparkles, Trash2, Pencil, Check, X, RotateCcw, ShieldCheck, Plus, Mail, KeyRound, Settings, Clock, ListChecks, Building2, ChevronDown, Upload, FileText } from "lucide-react";
 import { DB, QUOTA_DEFAULT, SeasonArchive, ADMIN_SECTIONS, ClubConfig, ScheduleSlot, DEFAULT_HORAIRES, getEffectivePrix, getMontantMembre } from "@/lib/types";
-import { adminNotifyNewSeason, adminClassementBwfMaj, adminExportBackup } from "@/lib/db";
+import { adminNotifyNewSeason, adminClassementBwfMaj, adminCopieServeur, adminExportBackup } from "@/lib/db";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import ArchiveEditModal from "./ArchiveEditModal";
+import { archiverSaison } from "@/lib/archivesSaison";
 
 const SUPER_ADMINS = ["gabin.binay@gmail.com", "hernancm68@hotmail.com"];
 
@@ -103,8 +104,12 @@ export default function SeasonSettings({
   }
 
   /** 💾 Télécharge la sauvegarde complète du site avant une grosse opération. false = l'admin préfère annuler. */
-  async function sauvegardeAvant(nomFichier: string, questionSiEchec: string): Promise<boolean> {
+  // 💾 Deux copies avant un grand changement :
+  // 1. gardée sur le serveur → la sauvegarde de nuit (PC du propriétaire) la ramène avec le reste ;
+  // 2. téléchargée sur l'appareil utilisé à ce moment.
+  async function sauvegardeAvant(nomFichier: string, questionSiEchec: string, motif: "nouvelle-saison" | "reinitialisation"): Promise<boolean> {
     if (!adminEmail || !adminCode) return true;
+    const copie = await adminCopieServeur(adminEmail, adminCode, motif);
     const b = await adminExportBackup(adminEmail, adminCode).catch(() => null);
     if (b?.ok && b.data) {
       const lien = document.createElement("a");
@@ -113,7 +118,11 @@ export default function SeasonSettings({
       lien.click();
       return true;
     }
-    return confirm(`La sauvegarde automatique n'a pas pu être téléchargée.\n\n${questionSiEchec}`);
+    if (copie.ok) { // la copie du serveur suffit à ne rien perdre
+      alert("Le téléchargement de la sauvegarde n'a pas marché sur cet appareil, mais une copie complète est bien gardée sur le serveur (elle arrivera sur le PC de sauvegarde cette nuit).");
+      return true;
+    }
+    return confirm(`La sauvegarde automatique n'a pas pu être faite.\n\n${questionSiEchec}`);
   }
 
   // 🧨 Vider la liste des adhérents : il faut taper SUPPRIMER, et une sauvegarde complète part avant
@@ -123,10 +132,10 @@ export default function SeasonSettings({
     const tape = prompt(
       `⚠️ Supprimer les ${n} adhérents (fiches, codes, paiements) ?\n\n` +
       `Ce n'est PAS ce qu'il faut pour changer de saison : utilise plutôt « Démarrer une nouvelle saison », qui garde tout le monde.\n\n` +
-      `Une sauvegarde complète sera téléchargée juste avant.\nPour confirmer, tape SUPPRIMER :`
+      `Une sauvegarde complète sera faite juste avant (téléchargée + copie gardée sur le serveur).\nPour confirmer, tape SUPPRIMER :`
     );
     if ((tape ?? "").trim().toUpperCase() !== "SUPPRIMER") { if (tape !== null) alert("Rien n'a été supprimé (le mot tapé n'est pas SUPPRIMER)."); return; }
-    if (!(await sauvegardeAvant(`saccb_sauvegarde_avant_reinitialisation_${new Date().toISOString().slice(0, 10)}.json`, "Supprimer quand même tous les adhérents ?"))) return;
+    if (!(await sauvegardeAvant(`saccb_sauvegarde_avant_reinitialisation_${new Date().toISOString().slice(0, 10)}.json`, "Supprimer quand même tous les adhérents ?", "reinitialisation"))) return;
     await onPersist({ ...db, membres: [] });
   }
 
@@ -242,9 +251,13 @@ export default function SeasonSettings({
       polls + agItems > 0
         ? `\n• 🗂️ Les ${polls} sondage${polls > 1 ? "s" : ""} et ${agItems} question${agItems > 1 ? "s" : ""} d'AG seront ARCHIVÉS avec cette saison\n  (retrouvables dans Documents & PDF → Saisons précédentes)`
         : "";
-    const facturesNote = facturesCount > 0
+    let facturesNote = facturesCount > 0
       ? `\n• 💰 Les ${facturesCount} dépense${facturesCount > 1 ? "s" : ""} (${facturesTotal.toFixed(2)} €) seront ARCHIVÉES avec cette saison\n  (consultables dans l'historique, la nouvelle saison repart à 0 €)`
       : "";
+    const nbTshirts = (db.tshirtOrders ?? []).length;
+    facturesNote += nbTshirts > 0 ? `\n• 👕 Les ${nbTshirts} commande${nbTshirts > 1 ? "s" : ""} de t-shirts seront ARCHIVÉES (T-shirts → Commandes archivées)` : "";
+    facturesNote += `\n• 🏆 Tournois, inter-clubs et événements d'agenda déjà passés : ARCHIVÉS ; ceux à venir restent dans la nouvelle saison`;
+    facturesNote += `\n• Tout se retrouve dans l'onglet « Archives » de l'admin`;
 
     if (!confirm(
       `Démarrer la saison ${newY1}–${newY2} ?\n\n` +
@@ -257,50 +270,30 @@ export default function SeasonSettings({
     )) return;
 
     // 💾 Sauvegarde complète téléchargée automatiquement avant de changer de saison
-    if (!(await sauvegardeAvant(`saccb_sauvegarde_fin_saison_${db.y1}-${db.y2}.json`, "Démarrer quand même la nouvelle saison ?"))) return;
+    if (!(await sauvegardeAvant(`saccb_sauvegarde_fin_saison_${db.y1}-${db.y2}.json`, "Démarrer quand même la nouvelle saison ?", "nouvelle-saison"))) return;
 
-    // Archive minimaliste : on garde UNIQUEMENT ce qui sert vraiment sur la durée
-    // - résultats tournois (historique + classement membres)
-    // - comptes-rendus (utiles aux nouveaux adhérents pour les décisions passées)
-    // - factures/dépenses de la saison (comptabilité historique consultable)
-    // - sondages et questions AG (plus jamais supprimés : on garde tout)
-    // - photo des adhérents (nom, catégorie, payé, montant), tarifs et report : pour refaire
-    //   plus tard le bilan et l'émargement de la saison (admin seulement, jamais public)
-    const archive: SeasonArchive = {
-      y1: db.y1, y2: db.y2,
-      membresCount: db.membres.filter((m) => m.ok).length,
-      config_tournois: db.config_tournois,
-      inscrits_tournoi: db.inscrits_tournoi,
-      reunionReports: db.reunionReports ?? [],
-      factures: db.factures ?? [],
-      polls: db.polls ?? [],
-      agItems: db.agItems ?? [],
+    // 🗂️ TOUT ce qui appartient à la saison qui se termine est rangé dans son archive (rien n'est supprimé) :
+    // tournois, inter-clubs et événements passés, commandes de t-shirts, dépenses, sondages, questions AG,
+    // comptes-rendus + photo des adhérents (nom, catégorie, payé, montant), tarifs et report (admin seulement).
+    // Une archive de cette saison qui existe déjà (tournois archivés à la main) est complétée, plus remplacée.
+    const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+    const { archive, autresArchives, reste } = archiverSaison(db, aujourdhui, {
       adherents: db.membres.map((m) => ({ nom: m.nom, type: m.type, ok: m.ok === true, ...(m.ok ? { montant: getMontantMembre(db, m) } : {}) })),
       prix: getEffectivePrix(db),
-      reportPrecedent: db.reportPrecedent ?? 0,
-    };
-    const prevArchives = db.archives ?? [];
-    const filtered = prevArchives.filter((a) => !(a.y1 === db.y1 && a.y2 === db.y2));
+    });
 
     await onPersist({
       ...db,
       y1: newY1,
       y2: newY2,
-      archives: [...filtered, archive],
+      ...reste,
+      archives: [...autresArchives, archive],
       // 💶 Le tarif remisé est à redemander chaque saison
       membres: db.membres.map((m) => ({ ...m, ok: false, paymentDate: undefined, montantPaye: undefined, remise: undefined, coordonneesModifiees: undefined, infosConfirmees: undefined, paiementAlerte: undefined })),
-      // 💰 La nouvelle saison repart à 0 € de dépenses — les factures de la
-      // saison passée sont conservées dans l'archive ci-dessus, consultables
-      // via l'historique des saisons.
-      factures: [],
       insc_open: true,
       insc_close_date: inscCloseDate,
       // Réactive les rappels automatiques (au cas où ils étaient désactivés par une réouverture temporaire précédente)
       seasonRemindersDisabled: false,
-      // Reset engagement pour la nouvelle saison
-      polls: [],
-      agItems: [],
-      reunionReports: [],
     });
     alert(`✅ Nouvelle saison ${newY1}–${newY2} démarrée !${inscCloseDate ? `\nDate limite : ${new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : ""}`);
 

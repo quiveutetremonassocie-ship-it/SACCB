@@ -745,6 +745,24 @@ export async function adminExportBackup(
   return res.json();
 }
 
+// 💾 Garder une copie de la base sur le serveur (récupérée chaque nuit par la sauvegarde du PC du propriétaire)
+export async function adminCopieServeur(
+  adminEmail: string,
+  adminCode: string,
+  motif: "nouvelle-saison" | "reinitialisation"
+): Promise<{ ok: boolean; chemin?: string; reason?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: JSON.stringify({ action: "admin_copie_serveur", adminEmail, adminCode, motif }),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Serveur injoignable." };
+  }
+}
+
 // ─── Restaurer la DB depuis un JSON de sauvegarde — AUTH ADMIN REQUISE ───
 export async function adminImportBackup(
   backupData: Record<string, unknown>,
