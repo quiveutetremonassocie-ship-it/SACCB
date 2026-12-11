@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronRight, Download, FileDown } from "lucide-react";
-import type { DB } from "@/lib/types";
+import type { DB, SeasonArchive } from "@/lib/types";
 
 /** Un bouton qui sort le document tout de suite : action (PDF fabriqué sur place) ou lien vers un PDF déposé */
 export type BoutonDocument = { libelle: string; action?: () => void | Promise<void>; url?: string; groupe?: string /* ex. nom du tournoi, affiché au-dessus de ses boutons */ };
@@ -14,6 +14,7 @@ export type DocumentAdmin = {
   contenu: string; // ce qu'il y a dedans, en une phrase
   ou: string; // chemin dans l'admin, ex. « Sondages & AG → Questions AG »
   etat?: string; // ex. « 3 questions, 1 idée »
+  avertissement?: string; // ce qui manque (affiché en orange)
   pasEncore?: boolean; // rien à sortir pour l'instant (grisé, avec l'explication dans `etat`)
   cible: string; // page de l'admin à ouvrir (« Y aller »)
   boutons?: BoutonDocument[]; // téléchargement direct, à côté de « Y aller »
@@ -33,6 +34,7 @@ export type ActionsDocuments = {
   tshirts?: () => Promise<void>;
   ficheSite?: () => Promise<void>;
   interclub?: (id: string, quoi: "classement" | "scores" | "qr") => Promise<void>;
+  saison?: (a: SeasonArchive, quoi: "questions" | "bilan" | "emargement") => void; // documents d'une saison archivée
 };
 
 const pl = (n: number, mot: string, motPluriel = mot + "s") => `${n} ${n > 1 ? motPluriel : mot}`;
@@ -174,7 +176,55 @@ export function listeDocuments(db: DB, peutVoir: (section: string) => boolean, a
       ].filter(Boolean) as DocumentAdmin[],
     },
   ];
+
+  // 🗂️ Saisons précédentes : ce qui a été gardé au changement de saison (de la plus récente à la plus ancienne)
+  const archives = [...(db.archives ?? [])].sort((x, y) => y.y1 - x.y1);
+  groupes.push({
+    titre: "Saisons précédentes",
+    docs: archives.map((ar): DocumentAdmin => {
+      const ag = ar.agItems ?? [];
+      const crs = (ar.reunionReports ?? []).filter((r) => typeof r.pdfUrl === "string" && /^https:\/\//.test(r.pdfUrl));
+      const photo = (ar.adherents ?? []).length > 0;
+      const s = a.saison;
+      const boutons: BoutonDocument[] = [
+        ...(s && peutVoir("engagement") && ag.length ? [{ libelle: `Questions AG (${ag.length})`, action: () => s(ar, "questions") }] : []),
+        ...(s && peutVoir("comptabilite") && photo ? [{ libelle: "Bilan", action: () => s(ar, "bilan") }] : []),
+        ...(s && photo ? [{ libelle: "Émargement", action: () => s(ar, "emargement") }] : []),
+        ...(peutVoir("engagement") ? crs.map((r) => ({ libelle: r.title || r.pdfName || "Compte-rendu", url: r.pdfUrl })) : []),
+      ];
+      const manque = !photo && !ag.length
+        ? "Saison archivée avant la conservation complète : questions AG, bilan et émargement n'ont pas été gardés."
+        : undefined;
+      return {
+        id: `saison-${ar.y1}`, titre: `Saison ${ar.y1}-${ar.y2}`,
+        contenu: "Ce qui a été gardé au changement de saison : questions de l'AG, bilan, feuille d'émargement, comptes-rendus déposés.",
+        ou: "Paramètres saison → historique des saisons",
+        etat: pl(ar.membresCount ?? 0, "adhérent à jour", "adhérents à jour"), avertissement: manque,
+        pasEncore: boutons.length === 0, cible: "admin-saison", boutons,
+      };
+    }),
+  });
   return groupes.filter((g) => g.docs.length > 0);
+}
+
+/** 📦 Avant de démarrer une nouvelle saison : les documents de la saison qui se termine, au même endroit */
+export function DocumentsFinDeSaison({ db, peutVoir, actions }: { db: DB; peutVoir: (section: string) => boolean; actions: ActionsDocuments }) {
+  const courts: Record<string, string> = { "ag-questions": "Questions AG", "ag-rapport": "Rapport d'AG", "ag-bilan": "Bilan comptable", "adh-emargement": "Émargement", "tresor-tshirts": "Commandes t-shirts", "save-json": "Sauvegarde complète" };
+  const voulus = Object.keys(courts);
+  const docs = listeDocuments(db, peutVoir, actions).flatMap((g) => g.docs).filter((d) => voulus.includes(d.id) && !d.pasEncore && (d.boutons ?? []).length > 0);
+  if (docs.length === 0) return null;
+  return (
+    <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4">
+      <p className="font-bold text-[#0F1B26]">Avant de démarrer : garde les documents de la saison {db.y1}-{db.y2}</p>
+      <p className="text-sm text-slate-700 mt-1">
+        Tout est aussi gardé dans l&apos;historique (Documents &amp; PDF → Saisons précédentes) et une sauvegarde complète se télécharge
+        toute seule au démarrage. Mais c&apos;est plus sûr d&apos;avoir les PDF sur ton téléphone ou ton ordinateur.
+      </p>
+      <div className="flex flex-wrap gap-2 mt-3">
+        {docs.map((d) => <BoutonTelecharger key={d.id} b={{ ...(d.boutons as BoutonDocument[])[0], libelle: courts[d.id] }} />)}
+      </div>
+    </div>
+  );
 }
 
 function BoutonTelecharger({ b }: { b: BoutonDocument }) {
@@ -221,6 +271,7 @@ export default function DocumentsPdf({ groupes, aller }: { groupes: GroupeDocume
                   <p className={`font-bold ${d.pasEncore ? "text-slate-500" : "text-[#0F1B26]"}`}>{d.titre}</p>
                   <p className="text-sm text-slate-600 mt-0.5">{d.contenu}</p>
                   <p className="text-xs text-slate-500 mt-1">📍 {d.ou}</p>
+                  {d.avertissement && <p className="text-xs font-semibold mt-1 text-amber-700">{d.avertissement}</p>}
                   {d.etat && (
                     <p className={`text-xs font-semibold mt-1 ${d.pasEncore ? "text-amber-700" : "text-[#157A55]"}`}>{d.etat}</p>
                   )}

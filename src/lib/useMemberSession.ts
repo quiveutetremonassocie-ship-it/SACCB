@@ -9,6 +9,10 @@ export function sessionDurationMs(isAdmin: boolean): number {
   return isAdmin ? ADMIN_SESSION_MS : MEMBER_SESSION_MS;
 }
 
+/** 🔒 Contenu réservé (binômes, résultats, covoiturages, palmarès, actus réservées) : adhérent À JOUR ou admin.
+ *  Un ancien adhérent qui n'a pas renouvelé reste connecté mais ne le voit plus (le serveur ne le lui envoie pas). */
+export const accesReserve = (s?: MemberSession | null): boolean => !!s && (s.paid === true || s.isAdmin === true);
+
 export type MemberSession = {
   membreId: string;
   nom: string;

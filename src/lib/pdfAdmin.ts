@@ -1,10 +1,27 @@
 // 📄 Documents de l'admin (PDF, impression, tableur) : appelables depuis leur page ET depuis « Documents & PDF ».
 // Le code vient tel quel des pages de l'admin (Sondages & AG, Comptabilité, T-shirts, Adhérents).
-import { type DB, type Membre, TSHIRT_SIZES_ALL, getEffectivePrix, getMontantMembre, getTshirtSizesFor } from "@/lib/types";
+import { type DB, type Membre, type SeasonArchive, TSHIRT_SIZES_ALL, getEffectivePrix, getMontantMembre, getTshirtSizesFor } from "@/lib/types";
 
 // Échappe le HTML pour insertion sûre dans des templates générés
 function escapeHtmlClient(s: string): string {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+/** 🗂️ Une saison archivée remise en forme de base, pour refaire ses documents (questions AG, bilan, émargement) */
+export function dbDeSaison(db: DB, a: SeasonArchive): DB {
+  return {
+    ...db,
+    y1: a.y1, y2: a.y2,
+    agItems: a.agItems ?? [],
+    polls: a.polls ?? [],
+    factures: a.factures ?? [],
+    reportPrecedent: a.reportPrecedent ?? 0,
+    clubConfig: { ...(db.clubConfig ?? {}), ...(a.prix ? { prixAdulte: a.prix.Adulte, prixEtudiant: a.prix.Etudiant } : {}) },
+    membres: (a.adherents ?? []).map((x, i) => ({
+      id: `archive-${a.y1}-${i}`, nom: x.nom, type: x.type, ok: x.ok, email: "",
+      ...(typeof x.montant === "number" ? { montantPaye: x.montant } : {}),
+    }) as Membre),
+  };
 }
 
 /** 📝 Questions et idées des adhérents pour l'AG : page imprimable (« Enregistrer en PDF ») */

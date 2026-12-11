@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Trophy, Medal, ChevronDown, ChevronUp, Lock } from "lucide-react";
 import { useState } from "react";
 import { DB, SeasonArchive, InscritTournoi, Tournoi, joueursCourts } from "@/lib/types";
-import { MemberSession } from "@/lib/useMemberSession";
+import { MemberSession, accesReserve } from "@/lib/useMemberSession";
 
 // ─── Helpers ────────────────────────────────────────────
 
@@ -174,14 +174,14 @@ export default function Palmares({ db, memberSession, onLoginRequest }: {
 
         <motion.div
         >
-          {!memberSession ? (
+          {!accesReserve(memberSession) ? (
             <div className="glass-strong p-10 text-center max-w-md mx-auto">
               <Lock className="w-12 h-12 text-slate-300 mx-auto mb-4" />
               <h3 className="font-display text-xl text-slate-700 tracking-wider mb-2">Réservé aux membres</h3>
               <p className="text-slate-500 text-sm mb-6">
-                Le palmarès et les classements sont accessibles aux adhérents connectés uniquement.
+                {memberSession ? "Le palmarès et les classements sont réservés aux adhérents à jour de leur cotisation." : "Le palmarès et les classements sont accessibles aux adhérents connectés uniquement."}
               </p>
-              {onLoginRequest && (
+              {onLoginRequest && !memberSession && (
                 <button onClick={onLoginRequest} className="btn-primary !px-8">
                   Se connecter
                 </button>

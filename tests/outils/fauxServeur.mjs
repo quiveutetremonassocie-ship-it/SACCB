@@ -122,6 +122,7 @@ let n = 0;
 export async function demarrer() {
   if (gestionnaire) return;
   globalThis.fetch = fauxFetch;
+  Date.now = () => maintenantReel() + decalageHorloge;
   globalThis.Deno = {
     env: { get: (k) => ENV[k] },
     serve: (f) => { gestionnaire = f; },
@@ -134,8 +135,28 @@ export async function demarrer() {
   return mod;
 }
 
+// ⏱️ Le serveur garde la page publique 5 s en mémoire (et la ressert tant que le numéro de version de la base ne bouge pas).
+// Un test qui change la base à la main (sans passer par le serveur) doit voir la nouvelle version tout de suite :
+// on fait comme la vraie base (nouveau numéro de version) et on avance l'horloge du serveur au-delà des 5 s.
+// Sans ça, un test pouvait recevoir la page d'un test précédent selon la vitesse de la machine.
+const maintenantReel = Date.now.bind(Date);
+let decalageHorloge = 0;
+let derniereEmpreinte = null;
+let revManuelle = 0;
+function baseChangeeALaMain() {
+  const empreinte = JSON.stringify(etat.base);
+  if (empreinte === derniereEmpreinte) return;
+  if (derniereEmpreinte !== null) {
+    const avant = JSON.parse(derniereEmpreinte);
+    if (avant?._rev === etat.base?._rev) etat.base._rev = `manuel-${++revManuelle}`;
+    decalageHorloge += 6_000;
+  }
+  derniereEmpreinte = JSON.stringify(etat.base);
+}
+
 /** Envoie une requête au serveur comme le ferait le site ; chaque appel a sa propre adresse IP sauf si `ip` est donnée */
 export async function appeler(corps, ip, entetes = {}) {
+  if (corps?.action === "fetch_public" && !corps.email && etat.base) baseChangeeALaMain();
   const req = new Request("http://serveur.test/", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-forwarded-for": ip || `10.0.${Math.floor(++n / 250)}.${n % 250}`, ...entetes },
@@ -143,6 +164,7 @@ export async function appeler(corps, ip, entetes = {}) {
   });
   const res = await gestionnaire(req);
   const texte = await res.text();
+  if (corps?.action === "fetch_public" && !corps.email && etat.base) derniereEmpreinte = JSON.stringify(etat.base);
   let json = null;
   try { json = JSON.parse(texte); } catch { /* pas du JSON */ }
   return { status: res.status, texte, json };

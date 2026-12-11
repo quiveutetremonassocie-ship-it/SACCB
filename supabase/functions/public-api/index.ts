@@ -2788,14 +2788,15 @@ async function traiter(req: Request): Promise<Response> {
     // 🔒 Ce que le site n'affiche qu'aux adhérents connectés (noms des binômes, covoiturages avec
     // lieu et téléphone, sondages, questions AG, comptes-rendus) n'est envoyé qu'à eux.
     // Le visiteur reçoit seulement des nombres (places prises, « réservé aux adhérents »).
-    // Adhérent reconnu = même vérification que check_session (email + identifiant de sa fiche),
+    // Adhérent reconnu = même vérification que check_session (email + identifiant de sa fiche)
+    // ET adhésion de la saison validée (un ancien adhérent qui n'a pas renouvelé = visiteur),
     // ou admin avec son code. Mode présentation : le bureau a choisi de tout montrer.
     const emailLecteur = sanitize(String(body.email || "")).toLowerCase();
     const idLecteur = String(body.membreId || "");
     let adherent = d.presentationMode === true;
     if (!adherent && emailLecteur) {
       adherent = ((d.membres || []) as Record<string, unknown>[]).some(
-        (m) => String(m.email || "").toLowerCase() === emailLecteur && idLecteur !== "" && String(m.id || "") === idLecteur,
+        (m) => String(m.email || "").toLowerCase() === emailLecteur && idLecteur !== "" && String(m.id || "") === idLecteur && m.ok === true,
       );
       const codeLecteur = sanitize(String(body.code || ""));
       if (!adherent && codeLecteur) {
@@ -3225,6 +3226,10 @@ async function traiter(req: Request): Promise<Response> {
 
     if (!membre && !isAdmin) {
       return json({ ok: false, reason: "Non autorisé." }, 403);
+    }
+    // 🔒 Actus réservées : adhérents À JOUR seulement (un ancien adhérent qui n'a pas renouvelé ne les voit plus)
+    if (!isAdmin && membre?.ok !== true) {
+      return json({ ok: false, reason: "Réservé aux adhérents à jour de leur cotisation." }, 403);
     }
 
     const privateActualites = ((d.actualites as Record<string,unknown>[] | undefined) ?? []).filter(

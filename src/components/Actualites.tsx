@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, X, Images, Lock, Download } from "lucide-react";
 import { Actualite, actualiteImages } from "@/lib/types";
-import { MemberSession } from "@/lib/useMemberSession";
+import { MemberSession, accesReserve } from "@/lib/useMemberSession";
 import { lienActu, type DestinationEspace } from "@/lib/liensActu";
 
 // 📰 Actualités en colonnes (style « journal ») : photo principale en haut si l'actu en a une,
@@ -191,7 +191,7 @@ export default function Actualites({
             <Lock className="w-4 h-4 text-[#7A3EB1] shrink-0" aria-hidden="true" />
             <span>
               {nbReserveesCachees} actualité{nbReserveesCachees > 1 ? "s" : ""} réservée{nbReserveesCachees > 1 ? "s" : ""} aux adhérents —{" "}
-              <span className="text-[#007DB0] underline underline-offset-4">se connecter pour {nbReserveesCachees > 1 ? "les" : "la"} voir</span>
+              <span className="text-[#007DB0] underline underline-offset-4">{memberSession && !accesReserve(memberSession) ? "à jour de leur cotisation" : <>se connecter pour {nbReserveesCachees > 1 ? "les" : "la"} voir</>}</span>
             </span>
           </button>
         )}

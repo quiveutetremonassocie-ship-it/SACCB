@@ -45,7 +45,7 @@ test("questions au bureau à traiter : ni réponse, ni ✓ « traitée » (pasti
 
 // 📄 Documents & PDF : tous les documents de l'admin au même endroit (partie sans affichage seulement)
 const D = await import(compiler("src/components/admin/DocumentsPdf.tsx", "documents-pdf.mjs", (s) =>
-  s.replace(/^import \{ (useState|ChevronRight)[^\n]*\n/gm, "").split("function BoutonTelecharger")[0]));
+  s.replace(/^import \{ (useState|ChevronRight)[^\n]*\n/gm, "").split("/** 📦 Avant de démarrer")[0]));
 const tout = () => true;
 const ids = (groupes) => groupes.flatMap((g) => g.docs.map((d) => d.id));
 const baseDocs = (extra = {}) => ({ y1: 2026, y2: 2027, membres: [{ ok: true }, { ok: false }], agItems: [], reunionReports: [], factures: [], tshirtOrders: [], interclubs: [], ...extra });
@@ -120,4 +120,54 @@ test("Documents & PDF : les pages de l'admin et Documents & PDF utilisent le MÊ
   for (const f of ["ouvrirQuestionsAg(db)", "ouvrirBilanFinancier(db)", "telechargerCommandeTshirts(db)", "telechargerTableurAdherents(db.membres)", "telechargerRapportAg(db", "telechargerFicheSite(db", "exporterResultatsPdf(t)", "exporterScoresPdf(t)", "imprimerQrCodes(t)"]) {
     assert.ok(panneau.includes(f), f);
   }
+});
+
+// ─── 🗂️ Changement de saison : plus rien n'est supprimé, documents des saisons précédentes ───
+const P = await import(compiler("src/lib/pdfAdmin.ts", "pdf-admin.mjs", (s) => s.replace(`from "@/lib/types"`, `from "./types-admin.mjs"`)));
+
+test("nouvelle saison : questions AG, sondages et photo des adhérents (payé, montant) sont ARCHIVÉS, plus supprimés ; sauvegarde complète téléchargée avant", () => {
+  const src = fs.readFileSync(new URL("../src/components/admin/SeasonSettings.tsx", import.meta.url), "utf8");
+  const archive = src.slice(src.indexOf("const archive: SeasonArchive = {"), src.indexOf("const prevArchives"));
+  for (const champ of ["polls: db.polls", "agItems: db.agItems", "adherents: db.membres.map", "prix: getEffectivePrix(db)", "reportPrecedent:", "factures: db.factures", "reunionReports: db.reunionReports"]) assert.ok(archive.includes(champ), champ);
+  assert.ok(!src.includes("SUPPRIMÉS définitivement"), "plus d'annonce de suppression");
+  assert.ok(src.indexOf("adminExportBackup(adminEmail, adminCode)") < src.indexOf("const archive: SeasonArchive"), "la sauvegarde part AVANT le changement");
+});
+
+test("saison archivée : on refait ses questions AG, son bilan et son émargement avec ses propres chiffres", () => {
+  const db = { y1: 2027, y2: 2028, membres: [{ id: "x", nom: "Nouveau", type: "Adulte", ok: false }], agItems: [], factures: [], reportPrecedent: 999, clubConfig: { prixAdulte: 60, prixEtudiant: 35 } };
+  const ar = { y1: 2026, y2: 2027, membresCount: 2, config_tournois: [], inscrits_tournoi: [],
+    agItems: [{ id: "q", type: "question", text: "Créneau samedi ?" }], factures: [{ id: "f", date: "2027-01-01", desc: "Volants", montant: 120 }],
+    adherents: [{ nom: "Marie Secrète", type: "Adulte", ok: true, montant: 45 }, { nom: "Paul Attente", type: "Etudiant", ok: false }],
+    prix: { Adulte: 50, Etudiant: 30 }, reportPrecedent: 200 };
+  const d = P.dbDeSaison(db, ar);
+  assert.equal(d.y1, 2026);
+  assert.deepEqual(d.agItems.map((q) => q.id), ["q"]);
+  assert.equal(d.factures[0].montant, 120);
+  assert.equal(d.reportPrecedent, 200, "le report de CETTE saison, pas celui d'aujourd'hui");
+  assert.deepEqual([d.clubConfig.prixAdulte, d.clubConfig.prixEtudiant], [50, 30], "les tarifs de cette saison");
+  assert.deepEqual(d.membres.map((m) => [m.nom, m.ok, m.montantPaye]), [["Marie Secrète", true, 45], ["Paul Attente", false, undefined]]);
+  assert.equal(db.membres.length, 1, "la vraie base n'est pas touchée");
+});
+
+test("Documents & PDF → Saisons précédentes : boutons selon ce qui a été gardé ; une vieille saison l'explique", () => {
+  const saison = () => {};
+  const groupes = D.listeDocuments(baseDocs({ archives: [
+    { y1: 2025, y2: 2026, membresCount: 40, config_tournois: [], inscrits_tournoi: [], reunionReports: [{ title: "CR AG 2025", pdfUrl: "https://stockage.exemple/cr25.pdf" }] },
+    { y1: 2026, y2: 2027, membresCount: 47, config_tournois: [], inscrits_tournoi: [], agItems: [{ type: "question" }, { type: "amelioration" }], adherents: [{ nom: "A", type: "Adulte", ok: true, montant: 50 }] },
+  ] }), tout, { saison });
+  const g = groupes.find((x) => x.titre === "Saisons précédentes");
+  assert.deepEqual(g.docs.map((d) => d.titre), ["Saison 2026-2027", "Saison 2025-2026"], "la plus récente d'abord");
+  assert.deepEqual(g.docs[0].boutons.map((b) => b.libelle), ["Questions AG (2)", "Bilan", "Émargement"]);
+  assert.deepEqual(g.docs[1].boutons.map((b) => b.url), ["https://stockage.exemple/cr25.pdf"]);
+  assert.match(g.docs[1].avertissement, /avant la conservation complète/);
+  // Un admin sans la compta ne voit pas le bilan
+  const sansCompta = D.listeDocuments(baseDocs({ archives: [{ y1: 2026, y2: 2027, membresCount: 1, config_tournois: [], inscrits_tournoi: [], adherents: [{ nom: "A", type: "Adulte", ok: true }] }] }), (x) => x !== "comptabilite", { saison });
+  assert.deepEqual(sansCompta.find((x) => x.titre === "Saisons précédentes").docs[0].boutons.map((b) => b.libelle), ["Émargement"]);
+});
+
+test("site public : la photo des adhérents et les questions AG d'une saison archivée ne sont jamais envoyées", () => {
+  const src = fs.readFileSync(new URL("../supabase/functions/public-api/index.ts", import.meta.url), "utf8");
+  const bloc = src.slice(src.indexOf("const archives = ((d.archives"), src.indexOf("const reunionReports = rapportsVisibles(d.reunionReports)"));
+  const sansCommentaires = bloc.split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
+  assert.ok(bloc.length > 0 && !/adherents|agItems|polls|factures/.test(sansCommentaires), "liste blanche des champs d'archive publics");
 });

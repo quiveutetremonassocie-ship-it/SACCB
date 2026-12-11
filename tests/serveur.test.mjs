@@ -1365,7 +1365,7 @@ const RESERVE = ["Marie Secrète", "Léa Durand", "06 11 22 33 44", "Le Havre ce
 test("site public : un visiteur ne reçoit ni les noms des binômes, ni les covoiturages, ni sondages / questions AG / comptes-rendus, ni la compta archivée", async () => {
   baseReservee();
   // (une adresse inconnue : même réponse qu'un visiteur, sans passer par la mémoire commune)
-  for (const corps of [{ action: "fetch_public", email: "inconnu@exemple.fr", membreId: "m-marie" }, { action: "fetch_public", email: "marie.secrete@exemple.fr", membreId: "m-paul" }, { action: "fetch_public", email: "marie.secrete@exemple.fr" }, { action: "fetch_public", email: ADMIN.email, code: "MauvaisCode1" }]) {
+  for (const corps of [{ action: "fetch_public", email: "inconnu@exemple.fr", membreId: "m-marie" }, { action: "fetch_public", email: "marie.secrete@exemple.fr", membreId: "m-paul" }, { action: "fetch_public", email: "marie.secrete@exemple.fr" }, { action: "fetch_public", email: ADMIN.email, code: "MauvaisCode1" }, { action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "m-paul" }]) {
     const v = await appeler(corps);
     assert.equal(v.json.__vue, "visiteur", JSON.stringify(corps));
     for (const x of [...RESERVE, "Brouillon caché", "Magasin de volants"]) assert.ok(!v.texte.includes(x), `visiteur (${JSON.stringify(corps)}) : « ${x} » ne doit pas être envoyé`);
@@ -1376,9 +1376,9 @@ test("site public : un visiteur ne reçoit ni les noms des binômes, ni les covo
   }
 });
 
-test("site public : un adhérent connecté (ou un admin avec son code) reçoit binômes, covoiturages et comptes-rendus visibles — jamais la compta ni les comptes-rendus masqués", async () => {
+test("site public : un adhérent connecté À JOUR (ou un admin avec son code) reçoit binômes, covoiturages et comptes-rendus visibles — jamais la compta ni les comptes-rendus masqués", async () => {
   baseReservee();
-  for (const corps of [{ action: "fetch_public", email: "Marie.Secrete@exemple.fr", membreId: "m-marie" }, { action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "m-paul" }, { action: "fetch_public", email: "bureau.secret@exemple.fr", code: "CodeBureau" }]) {
+  for (const corps of [{ action: "fetch_public", email: "Marie.Secrete@exemple.fr", membreId: "m-marie" }, { action: "fetch_public", email: "bureau.secret@exemple.fr", code: "CodeBureau" }]) {
     const a = await appeler(corps);
     assert.equal(a.json.__vue, "adherent", JSON.stringify(corps));
     for (const x of RESERVE) assert.ok(a.texte.includes(x), `adhérent (${JSON.stringify(corps)}) : « ${x} » attendu`);
@@ -1400,4 +1400,46 @@ test("site public : un adhérent connecté (ou un admin avec son code) reçoit b
 test("site public : seule la version visiteur est gardée en mémoire commune (jamais celle d'un adhérent)", () => {
   assert.match(source, /action === "fetch_public" && !avecIdentite && cachePublic/, "une demande d'adhérent ne lit pas la mémoire commune");
   assert.ok(source.includes(`if (rev && j.__vue === "visiteur") cachePublic =`), "seule la version visiteur y est écrite");
+});
+
+test("ancien adhérent qui n'a pas renouvelé : traité comme un visiteur (binômes, résultats, comptes-rendus) et pas d'actus réservées", async () => {
+  baseReservee();
+  etat.base.actualites = [{ id: "a1", title: "Actu publique", content: "Pour tous", date: "2026-11-01" }, { id: "a2", title: "Actu du club", content: "Code du vestiaire 4321", date: "2026-11-02", private: true }];
+  const v = await appeler({ action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "m-paul" });
+  assert.equal(v.json.__vue, "visiteur");
+  assert.ok(!v.texte.includes("Code du vestiaire"));
+  const refus = await appeler({ action: "fetch_private_actualites", email: "paul.attente@exemple.fr", code: "CodePaul", membreId: "m-paul" });
+  assert.equal(refus.status, 403);
+  assert.match(refus.json.reason, /à jour/);
+  assert.ok(!refus.texte.includes("Code du vestiaire"));
+  // Dès que son adhésion est validée, il retrouve tout
+  etat.base.membres.find((m) => m.id === "m-paul").ok = true;
+  const apres = await appeler({ action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "m-paul" });
+  assert.equal(apres.json.__vue, "adherent");
+});
+
+test("site : l'écran suit la même règle (binômes, résultats, covoiturages, palmarès réservés aux adhérents à jour)", () => {
+  const lire = (f) => fs.readFileSync(path.join(RACINE, f), "utf8");
+  assert.match(lire("src/lib/useMemberSession.ts"), /accesReserve = \(s\?: MemberSession \| null\): boolean => !!s && \(s\.paid === true \|\| s\.isAdmin === true\)/);
+  const tournois = lire("src/components/Tournois.tsx");
+  assert.equal((tournois.match(/accesReserve\(memberSession\)/g) ?? []).length, 4, "saisons passées, résultats, covoiturages, binômes inscrits");
+  assert.ok(lire("src/components/Palmares.tsx").includes("!accesReserve(memberSession)"));
+});
+
+test("tests : la page publique gardée 5 s en mémoire ne fait plus échouer un test au hasard quand la base change à la main", async () => {
+  const a = await appeler({ action: "fetch_public" });
+  assert.equal(a.status, 200);
+  etat.base.quota = 4242; // changement fait à la main, sans passer par le serveur
+  const b = await appeler({ action: "fetch_public" });
+  assert.equal(b.json.quota, 4242, "la nouvelle version tout de suite, pas celle d'avant");
+});
+
+test("Paramètres saison : « Réinitialiser les adhérents » demande de taper SUPPRIMER, télécharge une sauvegarde avant, et est rangé dans une zone repliée", () => {
+  const src = fs.readFileSync(path.join(RACINE, "src/components/admin/SeasonSettings.tsx"), "utf8");
+  const reset = src.slice(src.indexOf("async function reset()"), src.indexOf("async function restoreFromArchive"));
+  assert.match(reset, /!== "SUPPRIMER"/);
+  assert.ok(reset.indexOf("sauvegardeAvant(") < reset.indexOf("membres: []"), "la sauvegarde part AVANT de vider la liste");
+  const zone = src.slice(src.indexOf("Zone dangereuse") - 200, src.indexOf("Zone dangereuse") + 600);
+  assert.ok(zone.includes("<details") && zone.includes("onClick={reset}"), "le bouton est dans une zone repliée");
+  assert.ok(!src.slice(src.indexOf("onClick={newSeason}"), src.indexOf("Zone dangereuse")).includes("onClick={reset}"), "plus collé à « Démarrer une nouvelle saison »");
 });

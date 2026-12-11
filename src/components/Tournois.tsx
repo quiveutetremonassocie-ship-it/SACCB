@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, CalendarPlus, Car, MapPin, Phone, BellOff, Bell
 import { useEffect, useState } from "react";
 import { DB, Tournoi, InscritTournoi, joueursCourts } from "@/lib/types";
 import { publicRegisterTournoiWithCovoiturage, memberToggleTournoiIgnored } from "@/lib/db";
-import { MemberSession } from "@/lib/useMemberSession";
+import { MemberSession, accesReserve } from "@/lib/useMemberSession";
 import ChampAdherent from "./ChampAdherent";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -242,10 +242,10 @@ export default function Tournois({
                     </button>
                     {isOpen && (
                       <div className="pb-5">
-                        {!memberSession ? (
+                        {!accesReserve(memberSession) ? (
                           <p className="text-slate-600 flex flex-wrap items-center gap-3">
-                            Les détails des saisons passées sont réservés aux adhérents.
-                            <button onClick={onLoginRequest} className="btn-primary">Se connecter</button>
+                            {memberSession ? "Les détails des saisons passées sont réservés aux adhérents à jour de leur cotisation." : "Les détails des saisons passées sont réservés aux adhérents."}
+                            {!memberSession && <button onClick={onLoginRequest} className="btn-primary">Se connecter</button>}
                           </p>
                         ) : nb ? (
                           <div className="border-t border-[#D3DEE6]">
@@ -309,9 +309,9 @@ function TournoiTermineLigne({ t, inscrits, memberSession, onLoginRequest }: {
         <p className="text-slate-600">
           {t.type ? `Double ${t.type}, ` : ""}{inscrits.length} binôme{inscrits.length > 1 ? "s" : ""}, terminé
         </p>
-        {!memberSession ? (
+        {!accesReserve(memberSession) ? (
           <p className="mt-2 text-slate-600">
-            Résultats réservés aux adhérents. <button onClick={onLoginRequest} className="font-bold text-[#007DB0] underline underline-offset-4">Se connecter</button>
+            {memberSession ? "Résultats réservés aux adhérents à jour de leur cotisation." : <>Résultats réservés aux adhérents. <button onClick={onLoginRequest} className="font-bold text-[#007DB0] underline underline-offset-4">Se connecter</button></>}
           </p>
         ) : classement.length > 0 ? (
           <ol className="mt-2 space-y-1">
@@ -426,7 +426,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
           {t.description && <p className="mt-2 text-slate-700 whitespace-pre-line max-w-[62ch]">{t.description}</p>}
 
           {/* Offres de covoiturage */}
-          {memberSession && covoiturageOffers.length > 0 && (
+          {accesReserve(memberSession) && covoiturageOffers.length > 0 && (
             <div className="mt-3">
               <p className="font-bold mb-2 flex items-center gap-2"><Car className="w-4 h-4 text-[#007DB0]" aria-hidden="true" /> Covoiturage proposé</p>
               <ul className="space-y-1">
@@ -443,13 +443,13 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
           )}
           {/* 👥 Binômes déjà inscrits */}
           {inscrits.length > 0 && (
-            memberSession ? (
+            accesReserve(memberSession) ? (
               <div className="mt-3">
                 <p className="font-bold text-sm text-slate-700">Déjà inscrits</p>
                 <ListeBinomes inscrits={inscrits} />
               </div>
             ) : (
-              <p className="mt-3 text-sm text-slate-600">La liste des binômes inscrits est visible par les adhérents connectés.</p>
+              <p className="mt-3 text-sm text-slate-600">{memberSession ? "La liste des binômes inscrits est visible par les adhérents à jour de leur cotisation." : "La liste des binômes inscrits est visible par les adhérents connectés."}</p>
             )
           )}
         </div>

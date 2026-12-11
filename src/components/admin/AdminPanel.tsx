@@ -30,8 +30,8 @@ import EmailingAdmin from "./EmailingAdmin";
 import MessagesAdmin from "./MessagesAdmin";
 import JournalAdmin from "./JournalAdmin";
 import RapportAG from "./RapportAG";
-import DocumentsPdf, { listeDocuments, type ActionsDocuments } from "./DocumentsPdf";
-import { ouvrirBilanFinancier, ouvrirQuestionsAg, telechargerCommandeTshirts, telechargerTableurAdherents } from "@/lib/pdfAdmin";
+import DocumentsPdf, { DocumentsFinDeSaison, listeDocuments, type ActionsDocuments } from "./DocumentsPdf";
+import { dbDeSaison, ouvrirBilanFinancier, ouvrirQuestionsAg, telechargerCommandeTshirts, telechargerTableurAdherents } from "@/lib/pdfAdmin";
 import Agenda from "../Agenda";
 import { evenementsAgenda } from "@/lib/agenda";
 import RecuModal from "./RecuModal";
@@ -61,6 +61,7 @@ export default function AdminPanel({
 }) {
   const [recuMembre, setRecuMembre] = useState<Membre | null>(null);
   const [emargementOpen, setEmargementOpen] = useState(false);
+  const [emargementDb, setEmargementDb] = useState<DB | null>(null); // émargement d'une saison archivée
   const [editMembre, setEditMembre] = useState<Membre | null>(null);
   const [editBin, setEditBin] = useState<{ id: string; joueurs: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -341,6 +342,12 @@ export default function AdminPanel({
       const { telechargerFicheSite } = await import("@/lib/pdfFicheSite");
       await telechargerFicheSite(db, espace);
     },
+    saison: (a, quoi) => {
+      const d = dbDeSaison(db, a);
+      if (quoi === "questions") ouvrirQuestionsAg(d);
+      else if (quoi === "bilan") ouvrirBilanFinancier(d);
+      else setEmargementDb(d);
+    },
     interclub: async (id, quoi) => {
       const t = (db.interclubs ?? []).find((x) => x.id === id);
       if (!t) return;
@@ -458,7 +465,7 @@ export default function AdminPanel({
     ) },
     { id: "admin-saison", label: "Paramètres saison", icon: CalendarCog, groupe: "Réglages", visible: canSee("saison"), render: () => (
       <>
-        <SeasonSettings db={db} onPersist={safePersist} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("saison")} />
+        <SeasonSettings db={db} onPersist={safePersist} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("saison")} avantNouvelleSaison={<DocumentsFinDeSaison db={db} peutVoir={canSee} actions={actionsDocuments} />} />
       </>
     ) },
     { id: "admin-rules", label: "Règlement intérieur", icon: BookOpen, groupe: "Réglages", visible: canSee("rules"), render: () => (
@@ -728,7 +735,7 @@ export default function AdminPanel({
       </div>
 
       {recuMembre && <RecuModal membre={recuMembre} db={db} onClose={() => setRecuMembre(null)} />}
-      {emargementOpen && <EmargementModal db={db} onClose={() => setEmargementOpen(false)} />}
+      {(emargementOpen || emargementDb) && <EmargementModal db={emargementDb ?? db} onClose={() => { setEmargementOpen(false); setEmargementDb(null); }} />}
       {editMembre && (
         <EditMembreModal
           membre={editMembre}

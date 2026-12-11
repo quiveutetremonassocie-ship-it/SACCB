@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { CalendarCog, RefreshCw, Lock, Unlock, UserPlus, MessageCircle, Archive, Sparkles, Trash2, Pencil, Check, X, RotateCcw, ShieldCheck, Plus, Mail, KeyRound, Settings, Clock, ListChecks, Building2, ChevronDown, Upload, FileText } from "lucide-react";
-import { DB, QUOTA_DEFAULT, SeasonArchive, ADMIN_SECTIONS, ClubConfig, ScheduleSlot, DEFAULT_HORAIRES } from "@/lib/types";
-import { adminNotifyNewSeason, adminClassementBwfMaj } from "@/lib/db";
+import { DB, QUOTA_DEFAULT, SeasonArchive, ADMIN_SECTIONS, ClubConfig, ScheduleSlot, DEFAULT_HORAIRES, getEffectivePrix, getMontantMembre } from "@/lib/types";
+import { adminNotifyNewSeason, adminClassementBwfMaj, adminExportBackup } from "@/lib/db";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import ArchiveEditModal from "./ArchiveEditModal";
 
@@ -44,7 +44,10 @@ export default function SeasonSettings({
   adminEmail,
   adminCode,
   readOnly,
+  avantNouvelleSaison,
 }: {
+  /** 📄 Boutons des documents de la saison qui se termine (affichés au-dessus de « Démarrer une nouvelle saison ») */
+  avantNouvelleSaison?: React.ReactNode;
   db: DB;
   onPersist: (db: DB) => Promise<void>;
   onRefresh: () => Promise<void>;
@@ -99,8 +102,31 @@ export default function SeasonSettings({
     await onPersist({ ...db, insc_open: !db.insc_open });
   }
 
+  /** 💾 Télécharge la sauvegarde complète du site avant une grosse opération. false = l'admin préfère annuler. */
+  async function sauvegardeAvant(nomFichier: string, questionSiEchec: string): Promise<boolean> {
+    if (!adminEmail || !adminCode) return true;
+    const b = await adminExportBackup(adminEmail, adminCode).catch(() => null);
+    if (b?.ok && b.data) {
+      const lien = document.createElement("a");
+      lien.href = URL.createObjectURL(new Blob([JSON.stringify(b.data, null, 2)], { type: "application/json" }));
+      lien.download = nomFichier;
+      lien.click();
+      return true;
+    }
+    return confirm(`La sauvegarde automatique n'a pas pu être téléchargée.\n\n${questionSiEchec}`);
+  }
+
+  // 🧨 Vider la liste des adhérents : il faut taper SUPPRIMER, et une sauvegarde complète part avant
   async function reset() {
-    if (!confirm("Supprimer TOUS les adhérents ? Action irréversible.")) return;
+    const n = db.membres.length;
+    if (n === 0) { alert("La liste des adhérents est déjà vide."); return; }
+    const tape = prompt(
+      `⚠️ Supprimer les ${n} adhérents (fiches, codes, paiements) ?\n\n` +
+      `Ce n'est PAS ce qu'il faut pour changer de saison : utilise plutôt « Démarrer une nouvelle saison », qui garde tout le monde.\n\n` +
+      `Une sauvegarde complète sera téléchargée juste avant.\nPour confirmer, tape SUPPRIMER :`
+    );
+    if ((tape ?? "").trim().toUpperCase() !== "SUPPRIMER") { if (tape !== null) alert("Rien n'a été supprimé (le mot tapé n'est pas SUPPRIMER)."); return; }
+    if (!(await sauvegardeAvant(`saccb_sauvegarde_avant_reinitialisation_${new Date().toISOString().slice(0, 10)}.json`, "Supprimer quand même tous les adhérents ?"))) return;
     await onPersist({ ...db, membres: [] });
   }
 
@@ -214,7 +240,7 @@ export default function SeasonSettings({
     const facturesTotal = (db.factures ?? []).reduce((sum, f) => sum + (f.montant || 0), 0);
     const archiveNote =
       polls + agItems > 0
-        ? `\n• ⚠️ Les ${polls} sondage${polls > 1 ? "s" : ""} et ${agItems} question${agItems > 1 ? "s" : ""} d'AG actuels seront SUPPRIMÉS définitivement\n  (les résultats tournois et compte-rendus sont eux archivés)`
+        ? `\n• 🗂️ Les ${polls} sondage${polls > 1 ? "s" : ""} et ${agItems} question${agItems > 1 ? "s" : ""} d'AG seront ARCHIVÉS avec cette saison\n  (retrouvables dans Documents & PDF → Saisons précédentes)`
         : "";
     const facturesNote = facturesCount > 0
       ? `\n• 💰 Les ${facturesCount} dépense${facturesCount > 1 ? "s" : ""} (${facturesTotal.toFixed(2)} €) seront ARCHIVÉES avec cette saison\n  (consultables dans l'historique, la nouvelle saison repart à 0 €)`
@@ -230,19 +256,28 @@ export default function SeasonSettings({
       `• Ceux qui ne paient pas avant la date limite seront supprimés automatiquement`
     )) return;
 
+    // 💾 Sauvegarde complète téléchargée automatiquement avant de changer de saison
+    if (!(await sauvegardeAvant(`saccb_sauvegarde_fin_saison_${db.y1}-${db.y2}.json`, "Démarrer quand même la nouvelle saison ?"))) return;
+
     // Archive minimaliste : on garde UNIQUEMENT ce qui sert vraiment sur la durée
     // - résultats tournois (historique + classement membres)
     // - comptes-rendus (utiles aux nouveaux adhérents pour les décisions passées)
     // - factures/dépenses de la saison (comptabilité historique consultable)
-    // Les sondages et questions AG sont supprimés définitivement : une fois closes,
-    // ils n'apportent plus de valeur et encombrent l'admin au fil des saisons.
-    const archive = {
+    // - sondages et questions AG (plus jamais supprimés : on garde tout)
+    // - photo des adhérents (nom, catégorie, payé, montant), tarifs et report : pour refaire
+    //   plus tard le bilan et l'émargement de la saison (admin seulement, jamais public)
+    const archive: SeasonArchive = {
       y1: db.y1, y2: db.y2,
       membresCount: db.membres.filter((m) => m.ok).length,
       config_tournois: db.config_tournois,
       inscrits_tournoi: db.inscrits_tournoi,
       reunionReports: db.reunionReports ?? [],
       factures: db.factures ?? [],
+      polls: db.polls ?? [],
+      agItems: db.agItems ?? [],
+      adherents: db.membres.map((m) => ({ nom: m.nom, type: m.type, ok: m.ok === true, ...(m.ok ? { montant: getMontantMembre(db, m) } : {}) })),
+      prix: getEffectivePrix(db),
+      reportPrecedent: db.reportPrecedent ?? 0,
     };
     const prevArchives = db.archives ?? [];
     const filtered = prevArchives.filter((a) => !(a.y1 === db.y1 && a.y2 === db.y2));
@@ -439,13 +474,22 @@ export default function SeasonSettings({
           <button onClick={reopenForDays} className="btn-accent w-full !bg-gradient-to-r !from-amber-500 !to-orange-500">
             <Clock className="w-4 h-4" /> Rouvrir temporairement (N jours)
           </button>
+          {avantNouvelleSaison}
           <button onClick={newSeason} className="btn-accent w-full">
             <Sparkles className="w-4 h-4" /> Démarrer une nouvelle saison
           </button>
-          <button onClick={reset} className="btn-danger w-full">
+        </div>
+      )}
+      {!readOnly && (
+        <details className="mt-6 rounded-xl border border-red-200 bg-red-50/50 p-3">
+          <summary className="cursor-pointer text-sm font-semibold text-red-700">Zone dangereuse</summary>
+          <p className="text-sm text-slate-600 mt-2">
+            Vide complètement la liste des adhérents. Pour changer de saison, utilise plutôt « Démarrer une nouvelle saison ».
+          </p>
+          <button onClick={reset} className="btn-danger w-full mt-3">
             Réinitialiser les adhérents
           </button>
-        </div>
+        </details>
       )}
 
       </>)}

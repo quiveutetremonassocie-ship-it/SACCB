@@ -293,6 +293,10 @@ export type SeasonArchive = {
   // de saison pour ne pas polluer la nouvelle saison avec les dépenses passées.
   // Permet de garder un historique consultable saison par saison.
   factures?: Facture[];
+  // 🗂️ Photo de la saison au moment du changement (pour refaire plus tard bilan et émargement) — admin seulement
+  adherents?: { nom: string; type: "Adulte" | "Etudiant"; ok: boolean; montant?: number }[];
+  prix?: { Adulte: number; Etudiant: number };
+  reportPrecedent?: number;
 };
 
 // 🏆 Tournoi inter-clubs : chaque club invité reçoit un lien unique (token)
