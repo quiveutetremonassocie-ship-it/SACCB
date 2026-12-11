@@ -42,6 +42,7 @@ type SiteMode = "full" | "actualites" | "tournois" | "inscription" | "contact" |
 
 export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   const [db, setDb] = useState<DB>(emptyDB());
+  const [publicCharge, setPublicCharge] = useState(false); // ✅ vraies infos (saison, inscriptions) arrivées du serveur
   const [membresCount, setMembresCount] = useState(0);
   const [nbEngagementReserve, setNbEngagementReserve] = useState(0); // visiteur : sondages / questions / comptes-rendus réservés
   const [adminOpen, setAdminOpen] = useState(false);
@@ -159,6 +160,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       if (n !== demandePublicRef.current) return; // une demande plus récente (connexion / déconnexion) l'emporte
       setMembresCount(d.membresCount);
       setNbEngagementReserve(d.nbEngagementReserve ?? 0);
+      setPublicCharge(true);
       // Admin connecté : on ne mélange pas la version publique (filtrée) dans sa copie complète
       if (adminBaseRef.current) return;
       setDb((prev) => ({ ...prev, ...d, membres: prev.membres, factures: prev.factures }));
@@ -508,6 +510,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
             seasonY1={db.y1}
             seasonY2={db.y2}
             inscOpen={db.insc_open}
+            statutConnu={publicCharge || !!adminBaseRef.current}
             isMember={!!memberSession}
             membresCount={membresCount}
             horaires={getEffectiveHoraires(db)}
@@ -569,7 +572,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
 
         {(mode === "actualites" || (mode === "full" && (db.presentationMode || db.sectionsVisible?.actualites !== false))) && (
           <FadeInSection>
-            <Actualites actualites={[...(db.actualites || []), ...privateActualites].filter((a) => !a.masquee)} onOuvrirEspace={(dest) => { setOuvrirMembre(dest); if (memberSession) setMemberPanelOpen(true); else setMemberLoginOpen(true); }} nbReserveesCachees={privateActualites.length === 0 ? (db.actualitesReservees ?? 0) : 0} onConnexion={() => setMemberLoginOpen(true)} memberSession={displaySession} limite={mode === "full" ? 3 : undefined} />
+            <Actualites actualites={[...(db.actualites || []), ...privateActualites].filter((a) => !a.masquee)} onOuvrirEspace={(dest) => { setOuvrirMembre(dest); if (memberSession) setMemberPanelOpen(true); else setMemberLoginOpen(true); }} nbReserveesCachees={privateActualites.length === 0 ? (db.actualitesReservees ?? 0) : 0} onConnexion={() => setMemberLoginOpen(true)} memberSession={displaySession} limite={mode === "full" ? 3 : undefined} titrePrincipal={mode === "actualites"} />
           </FadeInSection>
         )}
 
@@ -618,6 +621,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
         {(mode === "tournois" || (mode === "full" && (db.presentationMode || db.sectionsVisible?.tournois !== false))) && (
           <FadeInSection>
             <Tournois
+              titrePrincipal={mode === "tournois"}
               db={db}
               memberSession={displaySession}
               onLoginRequest={db.presentationMode ? () => {} : () => setMemberLoginOpen(true)}
@@ -645,6 +649,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
         {(mode === "inscription" || (mode === "full" && (!memberSession || db.presentationMode) && (db.presentationMode || db.sectionsVisible?.inscription !== false))) && (
           <FadeInSection>
             <Inscription
+              titrePrincipal={mode === "inscription"}
               db={db}
               membresCount={membresCount}
               quota={db.quota ?? QUOTA_DEFAULT}

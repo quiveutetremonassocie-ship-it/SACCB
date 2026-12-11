@@ -68,9 +68,12 @@ export default function FAQ({
           )}
           <div className="inline-flex items-center gap-3 mb-4">
             <HelpCircle className="w-8 h-8 text-blue-600" />
-            <h2 className={`font-display ${mode === "full" ? "text-5xl md:text-6xl" : "text-5xl md:text-6xl"} h-display`}>
-              Questions fréquentes
-            </h2>
+            {/* Page FAQ : titre principal de la page (h1) ; aperçu sur la page Contact : sous-titre (h2) */}
+            {mode === "full" ? (
+              <h1 className="font-display text-5xl md:text-6xl h-display">Questions fréquentes</h1>
+            ) : (
+              <h2 className="font-display text-5xl md:text-6xl h-display">Questions fréquentes</h2>
+            )}
           </div>
           <p className="text-slate-500 max-w-2xl mx-auto">
             {mode === "preview"

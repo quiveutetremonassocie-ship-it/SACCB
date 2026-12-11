@@ -24,7 +24,9 @@ export default function Actualites({
   onOuvrirEspace,
   nbReserveesCachees = 0,
   onConnexion,
+  titrePrincipal = false,
 }: {
+  titrePrincipal?: boolean; // page dédiée : ce titre est le titre principal de la page (h1, pour Google et les lecteurs d'écran)
   nbReserveesCachees?: number; // actus réservées aux adhérents qu'on ne peut pas montrer (pas connecté, ou code à retaper)
   onConnexion?: () => void;
   onOuvrirEspace?: (dest: DestinationEspace) => void;
@@ -34,6 +36,7 @@ export default function Actualites({
 }) {
   // La dernière actu ajoutée (en bas de la liste de l'admin) passe en premier.
   const toutes = useMemo(() => [...actualites].reverse(), [actualites]);
+  const Titre = (titrePrincipal ? "h1" : "h2") as "h2";
   const liste = limite ? toutes.slice(0, limite) : toutes;
   const n = liste.length;
 
@@ -112,9 +115,9 @@ export default function Actualites({
     <section id="actualites" className="bg-white scroll-mt-20" aria-labelledby="titre-actualites">
       <div className="max-w-6xl mx-auto px-5 py-16">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 mb-6">
-          <h2 id="titre-actualites" className="font-display text-4xl md:text-5xl text-[#0F1B26] leading-[0.95]">
+          <Titre id="titre-actualites" className="font-display text-4xl md:text-5xl text-[#0F1B26] leading-[0.95]">
             Actualités du club
-          </h2>
+          </Titre>
           {plusQueLimite && (
             <a
               href="/actualites/"

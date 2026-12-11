@@ -157,7 +157,9 @@ export default function Tournois({
   onLoginRequest,
   membreNoms = [],
   readOnly = false,
+  titrePrincipal = false,
 }: {
+  titrePrincipal?: boolean; // page dédiée : ce titre est le titre principal de la page (h1, pour Google et les lecteurs d'écran)
   db: DB;
   memberSession: MemberSession | null;
   onLoginRequest: () => void;
@@ -165,6 +167,7 @@ export default function Tournois({
   readOnly?: boolean;
 }) {
   const tournois = db.config_tournois ?? [];
+  const Titre = (titrePrincipal ? "h1" : "h2") as "h2";
   // 📅 À venir : le plus proche en premier · Passés : le plus récent en premier
   const upcoming = tournois.filter((t) => !isTermine(t)).sort((a, b) => tournoiTime(a) - tournoiTime(b));
   const done = tournois.filter((t) => isTermine(t)).sort((a, b) => tournoiTime(b) - tournoiTime(a));
@@ -178,9 +181,9 @@ export default function Tournois({
     <section id="tournois" className="bg-[#F2F6F9] scroll-mt-20" aria-labelledby="titre-tournois">
       <div className="max-w-6xl mx-auto px-5 py-16">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 mb-6">
-          <h2 id="titre-tournois" className="font-display text-4xl md:text-5xl text-[#0F1B26] leading-[0.95]">
+          <Titre id="titre-tournois" className="font-display text-4xl md:text-5xl text-[#0F1B26] leading-[0.95]">
             {tab === "avenir" ? "Les prochains tournois" : "Les tournois passés"}
-          </h2>
+          </Titre>
           {hasPast && (
             <button
               onClick={() => setTab(tab === "avenir" ? "passes" : "avenir")}

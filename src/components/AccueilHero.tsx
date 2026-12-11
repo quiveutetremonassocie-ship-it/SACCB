@@ -4,6 +4,7 @@ type Props = {
   seasonY1: number;
   seasonY2: number;
   inscOpen: boolean;
+  statutConnu?: boolean; // false tant que la saison et l'état des inscriptions ne sont pas arrivés du serveur
   isMember?: boolean;
   membresCount?: number;
   nextTournoi?: { name: string; date: string } | null;
@@ -39,7 +40,7 @@ function jourMois(dateStr: string): string {
 
 /** 🏸 Accueil : grande photo de jeu, puis le « tableau de marque » des créneaux (horaires réglés dans l'admin) */
 export default function AccueilHero({
-  seasonY1, seasonY2, inscOpen, isMember = false, nextTournoi,
+  seasonY1, seasonY2, inscOpen, statutConnu = true, isMember = false, nextTournoi,
   horaires = [], salleNom, onMember, rubriques = {},
 }: Props) {
   const voir = (r: "actualites" | "horaires" | "tournois") => rubriques[r] !== false;
@@ -60,10 +61,16 @@ export default function AccueilHero({
           <div className="absolute inset-0">
             <div className="max-w-6xl h-full mx-auto px-5 flex flex-col justify-end lg:justify-center gap-5 pb-10 lg:pb-0">
               {/* Statut des inscriptions : bien visible, couleur + texte (pas seulement la couleur) */}
-              <p className={`self-start inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-base sm:text-lg font-bold ${inscOpen ? "bg-[#157A55] text-white" : "bg-[#C62828] text-white"}`}>
-                <span className={`w-3 h-3 rounded-full ${inscOpen ? "bg-[#7FE0B4]" : "bg-[#FFB3B3]"}`} aria-hidden="true" />
-                {inscOpen ? "Inscriptions ouvertes" : "Inscriptions fermées"} pour la saison {seasonY1}-{seasonY2}
-              </p>
+              {/* Avant l'arrivée des vraies infos : une place vide de la même taille (jamais une saison ou un état inventés,
+                  que Google ou un téléphone lent afficheraient) */}
+              {statutConnu ? (
+                <p className={`self-start inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-base sm:text-lg font-bold ${inscOpen ? "bg-[#157A55] text-white" : "bg-[#C62828] text-white"}`}>
+                  <span className={`w-3 h-3 rounded-full ${inscOpen ? "bg-[#7FE0B4]" : "bg-[#FFB3B3]"}`} aria-hidden="true" />
+                  {inscOpen ? "Inscriptions ouvertes" : "Inscriptions fermées"} pour la saison {seasonY1}-{seasonY2}
+                </p>
+              ) : (
+                <span className="self-start block rounded-full bg-white/10 h-10 sm:h-11 w-[19rem] max-w-full sm:w-[23rem]" aria-hidden="true" />
+              )}
               <h1 id="titre-accueil" className="font-display text-[2.6rem] sm:text-6xl lg:text-[5.2rem] leading-[0.92] max-w-[14ch]">
                 Le badminton à Sainte-Adresse, pour tous les niveaux
               </h1>
@@ -71,11 +78,11 @@ export default function AccueilHero({
                 {horaires.length > 0 ? `${horaires.length === 3 ? "Trois" : horaires.length} soirs par semaine` : "Plusieurs soirs par semaine"} à la {salleNom || "salle Paul Vatine"}. On vient pour se dépenser, progresser et partir ensemble en tournoi.
               </p>
               <div className="flex flex-wrap gap-3 mt-1">
-                {inscOpen && !isMember && (
+                {statutConnu && inscOpen && !isMember && (
                   <a href="/inscription" className="btn-primary !text-base !px-6">S&apos;inscrire pour la saison</a>
                 )}
                 {onMember && (
-                  <button onClick={onMember} className={inscOpen && !isMember ? "btn !text-base !px-6 text-white border-2 border-white/80 hover:bg-white/10" : "btn-primary !text-base !px-6"}>
+                  <button onClick={onMember} className={statutConnu && inscOpen && !isMember ? "btn !text-base !px-6 text-white border-2 border-white/80 hover:bg-white/10" : "btn-primary !text-base !px-6"}>
                     {isMember ? "Mon espace adhérent" : "Espace adhérent"}
                   </button>
                 )}

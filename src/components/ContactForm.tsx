@@ -20,8 +20,8 @@ export default function ContactForm({ theme = "dark" }: { theme?: "dark" | "ligh
     ? "text-xs uppercase tracking-widest text-slate-500 mb-1.5 block"
     : "text-xs uppercase tracking-widest text-blue-300 mb-1.5 block";
   const inputCls = isLight
-    ? "w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition text-sm"
-    : "w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white placeholder-white/60 focus:outline-none focus:border-blue-400 transition text-sm";
+    ? "w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition text-base sm:text-sm"
+    : "w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white placeholder-white/60 focus:outline-none focus:border-blue-400 transition text-base sm:text-sm";
   const formCls = isLight
     ? "bg-white border border-slate-200 shadow-lg rounded-2xl p-7 space-y-4"
     : "bg-white/10 border border-white/20 rounded-2xl p-7 space-y-4";

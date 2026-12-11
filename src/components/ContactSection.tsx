@@ -19,7 +19,7 @@ export default function ContactSection({ whatsappLink }: { whatsappLink?: string
         <div className="space-y-4">
           <InfoCard
             icon={<MapPin className="w-5 h-5 text-emerald-600" />}
-            title="Ou nous trouver"
+            title="Où nous trouver"
             lines={["Salle Paul Vatine", "Sainte-Adresse (76310)", "Normandie"]}
           />
           <InfoCard
@@ -29,8 +29,8 @@ export default function ContactSection({ whatsappLink }: { whatsappLink?: string
           />
           <InfoCard
             icon={<Clock className="w-5 h-5 text-amber-600" />}
-            title="Creneaux"
-            lines={["Plusieurs creneaux par semaine", "Voir la page Horaires"]}
+            title="Créneaux"
+            lines={["Plusieurs créneaux par semaine", "Voir la page Horaires"]}
           />
           {whatsappLink && (
             <a
@@ -42,7 +42,7 @@ export default function ContactSection({ whatsappLink }: { whatsappLink?: string
               <MessageCircle className="w-5 h-5 text-green-600 shrink-0" />
               <div>
                 <p className="font-semibold text-slate-800 text-sm">Groupe WhatsApp</p>
-                <p className="text-xs text-slate-500">Rejoignez la communaute SACCB</p>
+                <p className="text-xs text-slate-500">Rejoignez la communauté SACCB</p>
               </div>
             </a>
           )}
@@ -78,7 +78,7 @@ export default function ContactSection({ whatsappLink }: { whatsappLink?: string
           <div className="bg-blue-50 border border-blue-200 rounded-2xl p-5">
             <h3 className="font-semibold text-slate-800 text-sm mb-2">Vous souhaitez nous rejoindre ?</h3>
             <p className="text-xs text-slate-600 leading-relaxed mb-3">
-              L&apos;inscription se fait directement en ligne. Rendez-vous sur la page d&apos;adhesion pour remplir le formulaire et choisir votre mode de paiement.
+              L&apos;inscription se fait directement en ligne. Rendez-vous sur la page d&apos;adhésion pour remplir le formulaire et choisir votre mode de paiement.
             </p>
             <a
               href="/inscription"

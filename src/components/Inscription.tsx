@@ -58,7 +58,9 @@ export default function Inscription({
   prix,
   onMembreAdded,
   replie = false,
+  titrePrincipal = false,
 }: {
+  titrePrincipal?: boolean; // page dédiée : ce titre est le titre principal de la page (h1, pour Google et les lecteurs d'écran)
   db: DB;
   membresCount: number;
   quota: number;
@@ -67,6 +69,7 @@ export default function Inscription({
   replie?: boolean; // accueil : formulaire replié sous le bloc « Rejoindre le club », déroulé au clic
 }) {
   const [deroule, setDeroule] = useState(!replie);
+  const Titre = (titrePrincipal ? "h1" : "h2") as "h2";
   const [done, setDone] = useState<{ personnes: Personne[]; mode: PaymentMode | "remise" } | null>(null);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<PaymentMode>("online");
@@ -339,7 +342,7 @@ export default function Inscription({
           <img src="/photos/volant-terrain.webp" alt="" width={1000} height={750} loading="lazy" className="absolute inset-0 w-full h-full object-cover object-[30%_50%]" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#06181A]/90 via-[#06181A]/65 to-[#06181A]/10" />
           <div className="relative p-6 sm:p-10 flex flex-col justify-center gap-4 max-w-xl">
-            <h2 className="font-display text-5xl sm:text-6xl leading-[0.9]">Rejoindre le club</h2>
+            <Titre className="font-display text-5xl sm:text-6xl leading-[0.9]">Rejoindre le club</Titre>
             {db.insc_open ? (
               <>
                 <p className="text-lg text-[#E6EEF4]">Saison {db.y1}-{db.y2} : inscription en ligne en quelques minutes. Paiement avec HelloAsso ou par virement.</p>
