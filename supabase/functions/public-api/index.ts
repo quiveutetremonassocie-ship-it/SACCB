@@ -1344,7 +1344,14 @@ function json(data: unknown, status = 200) {
 // 💾 Copies de la base gardées sur le serveur juste avant un changement de saison ou une réinitialisation.
 // Dossier PRIVÉ, inclus dans la sauvegarde complète → la sauvegarde de nuit les ramène sur le PC du propriétaire.
 const BUCKET_COPIES = "sauvegardes";
-const BUCKETS_SAUVEGARDE = ["actualities", "factures", "reports", BUCKET_COPIES];
+const BUCKETS_SAUVEGARDE = ["actualities", "factures", "reports", "justificatifs", BUCKET_COPIES];
+
+/** 👋 Fiche gardée d'un adhérent retiré (non payé à la date limite) : tout sauf son code et ses infos techniques */
+function ancienAdherent(m: Record<string, unknown>, removedAt: string, saison: string): Record<string, unknown> {
+  const garde: Record<string, unknown> = { nom: String(m.nom || ""), email: String(m.email || ""), type: String(m.type || "Adulte"), removedAt, saison };
+  for (const k of ["tel", "sexe", "newsOptIn", "photoConsent", "paymentMethod", "justificatif"]) if (m[k] !== undefined && m[k] !== null && m[k] !== "") garde[k] = m[k];
+  return garde;
+}
 const SAUVEGARDE_FICHIERS_MAX = 120_000_000; // au-delà, les fichiers suivants sont listés mais pas copiés
 // deno-lint-ignore no-explicit-any
 async function listerFichiers(supabaseAdmin: any, bucket: string, prefixe = ""): Promise<{ path: string; taille: number; type: string; cree: string }[]> {
@@ -4659,21 +4666,16 @@ async function traiter(req: Request): Promise<Response> {
     //  qui n'avaient rien demandé)
     if (!remindersDisabled && !isNaN(daysLeft) && daysLeft < 0) {
       const before = membres.length;
-      const kept = membres.filter((m) => m.ok === true);
-      const removed = membres.filter((m) => m.ok !== true);
+      // Les personnes mises « en attente » par le bureau ne sont jamais supprimées automatiquement (comme le bouton manuel)
+      const kept = membres.filter((m) => m.ok === true || m.enAttente === true);
+      const removed = membres.filter((m) => m.ok !== true && m.enAttente !== true);
       if (removed.length > 0) {
         // Sauvegarder les anciens membres avant suppression
         const formerMembers = ((d.formerMembers || []) as Record<string, unknown>[]);
         const nowISO = new Date().toISOString();
         const saison = `${d.y1}-${d.y2}`;
         for (const m of removed) {
-          formerMembers.push({
-            nom: String(m.nom || ""),
-            email: String(m.email || ""),
-            type: String(m.type || "Adulte"),
-            removedAt: nowISO,
-            saison,
-          });
+          formerMembers.push(ancienAdherent(m, nowISO, saison));
         }
         d.formerMembers = formerMembers;
         d.membres = kept;
@@ -6074,13 +6076,7 @@ async function traiter(req: Request): Promise<Response> {
     const nowISO = new Date().toISOString();
     const saison = `${d.y1}-${d.y2}`;
     for (const m of removedList) {
-      formerMembers.push({
-        nom: String(m.nom || ""),
-        email: String(m.email || ""),
-        type: String(m.type || "Adulte"),
-        removedAt: nowISO,
-        saison,
-      });
+      formerMembers.push(ancienAdherent(m, nowISO, saison));
     }
     d.formerMembers = formerMembers;
     d.membres = kept;

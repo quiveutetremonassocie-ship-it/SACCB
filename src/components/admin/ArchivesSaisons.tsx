@@ -7,7 +7,8 @@ import { Archive, ChevronDown } from "lucide-react";
 import type { DB, SeasonArchive } from "@/lib/types";
 import { joueursCourts } from "@/lib/types";
 import { archivesTriees, dateISO } from "@/lib/archivesSaison";
-import { dbDeSaison, ouvrirQuestionsAg, ouvrirBilanFinancier, telechargerCommandeTshirts } from "@/lib/pdfAdmin";
+import { dbDeSaison, ouvrirQuestionsAg, ouvrirBilanFinancier, telechargerCommandeTshirts, telechargerTableurAdherents } from "@/lib/pdfAdmin";
+import { adminFactureFile } from "@/lib/db";
 import { BoutonTelecharger, type BoutonDocument } from "./DocumentsPdf";
 
 export type PartieArchive = "adherents" | "depenses" | "tournois" | "interclubs" | "tshirts" | "ag" | "comptesRendus" | "agenda";
@@ -63,7 +64,18 @@ function Boutons({ liste }: { liste: BoutonDocument[] }) {
   return <div className="flex flex-wrap gap-2 mt-3">{liste.map((b, i) => <BoutonTelecharger key={i} b={b} />)}</div>;
 }
 
-function Partie({ db, a, p, onEmargement }: { db: DB; a: SeasonArchive; p: PartieArchive; onEmargement?: (d: DB) => void }) {
+type Acces = { adminEmail?: string; adminCode?: string; peutVoir: (section: string) => boolean };
+
+/** Ouvre un justificatif de dépense (stockage privé, lien valable 10 minutes) */
+async function ouvrirJustificatif(acces: Acces, path: string) {
+  if (!acces.adminEmail || !acces.adminCode) return;
+  const fenetre = window.open("", "_blank"); // ouverte tout de suite (sinon bloquée sur iPhone)
+  const r = await adminFactureFile(acces.adminEmail, acces.adminCode, "url", path);
+  if (r.ok && r.url) { if (fenetre) fenetre.location.href = r.url; else window.open(r.url, "_blank"); }
+  else { fenetre?.close(); alert("Impossible d'ouvrir le fichier : " + (r.reason || "erreur")); }
+}
+
+function Partie({ db, a, p, onEmargement, acces }: { db: DB; a: SeasonArchive; p: PartieArchive; onEmargement?: (d: DB) => void; acces: Acces }) {
   const d = () => dbDeSaison(db, a);
   const ligne = "flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-1.5 border-b border-[#E3EBF1] last:border-0 text-sm";
 
@@ -88,7 +100,14 @@ function Partie({ db, a, p, onEmargement }: { db: DB; a: SeasonArchive; p: Parti
             ))}
           </ul>
         </details>
-        <Boutons liste={onEmargement && l.length ? [{ libelle: "Feuille d'émargement", action: () => onEmargement(d()) }] : []} />
+        <Boutons liste={[
+          ...(onEmargement && l.length ? [{ libelle: "Feuille d'émargement", action: () => onEmargement(d()) }] : []),
+          ...(l.length ? [{ libelle: "Liste (Excel)", action: () => telechargerTableurAdherents(d().membres) }] : []),
+          ...(acces.peutVoir("saison") ? [{ libelle: "Rapport d'AG (PDF)", action: async () => {
+            const { telechargerRapportAg } = await import("@/lib/rapportAg");
+            await telechargerRapportAg(d(), { tournois: true, palmares: true, finances: true, detailDepenses: false });
+          } }] : []),
+        ]} />
       </>
     );
   }
@@ -104,7 +123,18 @@ function Partie({ db, a, p, onEmargement }: { db: DB; a: SeasonArchive; p: Parti
           <ul className="mt-1">
             {f.map((x) => (
               <li key={x.id} className={ligne}>
-                <span>{dateFr(x.date)} · {x.desc}</span>
+                <span>
+                  {dateFr(x.date)} · {x.desc}
+                  {(x.files ?? []).length > 0 && acces.adminEmail && (
+                    <span className="block">
+                      {(x.files ?? []).map((fi) => (
+                        <button key={fi.path} type="button" onClick={() => ouvrirJustificatif(acces, fi.path)} className="mr-3 text-xs font-semibold text-[#007DB0] underline">
+                          {fi.name || "Justificatif"}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </span>
                 <span className="font-semibold tabular-nums">{euros(x.montant || 0)}</span>
               </li>
             ))}
@@ -129,6 +159,19 @@ function Partie({ db, a, p, onEmargement }: { db: DB; a: SeasonArchive; p: Parti
                 {pl(ins.length, "binôme", "binômes")}
                 {podium.length > 0 && <> · 🏅 {podium.map((i) => `${parseInt(i.resultat!)}e ${joueursCourts(i.joueurs)}`).join(", ")}</>}
               </span>
+              {ins.length > 0 && (
+                <details className="w-full">
+                  <summary className="cursor-pointer text-xs font-semibold text-[#007DB0]">Voir les binômes et leur placement</summary>
+                  <ul className="mt-1 pl-3">
+                    {[...ins].sort((u, v) => (parseInt(u.resultat ?? "") || 999) - (parseInt(v.resultat ?? "") || 999)).map((i) => (
+                      <li key={i.id} className="flex justify-between gap-3 py-0.5 text-sm">
+                        <span>{joueursCourts(i.joueurs)}</span>
+                        <span className="text-slate-600 tabular-nums">{i.resultat ? `${parseInt(i.resultat)}e sur ${i.resultat.split("/")[1] ?? "?"}` : "pas de résultat"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </li>
           );
         })}
@@ -238,9 +281,11 @@ function Partie({ db, a, p, onEmargement }: { db: DB; a: SeasonArchive; p: Parti
  * `parties` : ce qu'on montre (une seule dans un onglet, toutes dans l'onglet Archives).
  */
 export default function ArchivesSaisons({
-  db, parties = TOUTES_PARTIES, peutVoir, titre, intro, onEmargement, ouverte,
+  db, parties = TOUTES_PARTIES, peutVoir, titre, intro, onEmargement, ouverte, adminEmail, adminCode,
 }: {
   db: DB;
+  adminEmail?: string;
+  adminCode?: string;
   parties?: PartieArchive[];
   peutVoir: (section: string) => boolean;
   titre?: string;
@@ -286,7 +331,7 @@ export default function ArchivesSaisons({
                 {presentes.map((p) => (
                   <div key={p}>
                     {!seule && <h4 className="font-bold text-[#0F1B26] mb-1">{TITRE[p]}</h4>}
-                    <Partie db={db} a={a} p={p} onEmargement={onEmargement} />
+                    <Partie db={db} a={a} p={p} onEmargement={onEmargement} acces={{ adminEmail, adminCode, peutVoir }} />
                   </div>
                 ))}
                 {!seule && !a.adherents && (
@@ -327,7 +372,7 @@ export function AnciensAdherents({ db }: { db: DB }) {
                 {ms.map((m, i) => (
                   <li key={i} className="flex flex-wrap justify-between gap-x-4 py-1.5 border-b border-[#E3EBF1] last:border-0 text-sm">
                     <span>{m.nom} <span className="text-slate-500">({m.type === "Etudiant" ? "étudiant" : "adulte"})</span></span>
-                    <span className="text-slate-500">{m.email} · retiré le {dateFr(m.removedAt)}</span>
+                    <span className="text-slate-500">{m.email}{m.tel ? ` · ${m.tel}` : ""} · retiré le {dateFr(m.removedAt)}</span>
                   </li>
                 ))}
               </ul>

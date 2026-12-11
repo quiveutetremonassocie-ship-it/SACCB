@@ -1532,3 +1532,26 @@ test("copie serveur : la base est gardée dans un dossier privé, ramenée par l
   assert.notEqual(k.json?.ok, true);
   assert.equal(Object.keys(etat.fichiers.sauvegardes).length, 1);
 });
+
+// ─── 👋 Date limite passée : retrait automatique des non-payés sans rien perdre ───
+
+test("date limite passée (tâche de nuit) : les « en attente » restent, les retirés gardent leur fiche (sauf le code)", async () => {
+  const hier = new Date(Date.now() - 2 * 86400_000).toISOString().slice(0, 10);
+  etat.base.insc_close_date = hier;
+  etat.base.seasonRemindersDisabled = false;
+  etat.base.formerMembers = [];
+  etat.base.membres.push(
+    { id: "m-att", nom: "Paul Attente", email: "paul@exemple.fr", type: "Adulte", ok: false, enAttente: true, code: "h$x" },
+    { id: "m-part", nom: "Zoé Partie", email: "zoe@exemple.fr", tel: "0611223344", sexe: "F", type: "Etudiant", ok: false, code: "h$seltest$abc", justificatif: { path: "j/zoe.pdf", name: "carte.pdf", type: "application/pdf", uploadedAt: "2026-09-01", saison: "2026-2027" } },
+  );
+  const r = await appeler({ action: "check_reminders", secret: "secret-taches-test" });
+  assert.notEqual(r.status, 401, r.texte);
+  assert.ok(etat.base.membres.some((m) => m.id === "m-att"), "la personne en attente n'est pas supprimée");
+  assert.ok(!etat.base.membres.some((m) => m.id === "m-part"), "la non-payée est retirée");
+  const zoe = etat.base.formerMembers.find((m) => m.email === "zoe@exemple.fr");
+  assert.ok(zoe, "gardée dans les anciens adhérents");
+  assert.equal(zoe.tel, "0611223344");
+  assert.equal(zoe.sexe, "F");
+  assert.equal(zoe.justificatif.path, "j/zoe.pdf");
+  assert.equal(zoe.code, undefined, "le code n'est jamais gardé");
+});

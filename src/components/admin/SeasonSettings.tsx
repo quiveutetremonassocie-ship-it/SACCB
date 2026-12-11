@@ -278,7 +278,12 @@ export default function SeasonSettings({
     // Une archive de cette saison qui existe déjà (tournois archivés à la main) est complétée, plus remplacée.
     const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
     const { archive, autresArchives, reste } = archiverSaison(db, aujourdhui, {
-      adherents: db.membres.map((m) => ({ nom: m.nom, type: m.type, ok: m.ok === true, ...(m.ok ? { montant: getMontantMembre(db, m) } : {}) })),
+      adherents: db.membres.map((m) => ({
+        nom: m.nom, type: m.type, ok: m.ok === true, ...(m.ok ? { montant: getMontantMembre(db, m) } : {}),
+        // pour refaire le rapport d'AG (hommes / femmes) et la liste Excel de la saison
+        ...(m.sexe ? { sexe: m.sexe } : {}), ...(m.email ? { email: m.email } : {}), ...(m.tel ? { tel: m.tel } : {}),
+        ...(m.paymentDate ? { paymentDate: m.paymentDate } : {}), ...(m.paymentMethod ? { paymentMethod: m.paymentMethod } : {}),
+      })),
       prix: getEffectivePrix(db),
     });
 

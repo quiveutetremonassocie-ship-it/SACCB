@@ -255,3 +255,18 @@ test("admin : onglet « Archives » et une partie archives dans T-shirts, Inter-
   const comp = fs.readFileSync(new URL("../src/components/admin/ArchivesSaisons.tsx", import.meta.url), "utf8");
   assert.ok(comp.includes("visibles = parties.filter((p) => peutVoir(DROIT[p]))"), "chaque partie suit les droits de l'admin");
 });
+
+test("archives : on retrouve tout comme avant (binômes et placements, justificatifs, rapport d'AG, Excel) et la saison archivée garde de quoi refaire les documents", () => {
+  const comp = fs.readFileSync(new URL("../src/components/admin/ArchivesSaisons.tsx", import.meta.url), "utf8");
+  for (const s of ["Voir les binômes et leur placement", "ouvrirJustificatif(acces, fi.path)", "Rapport d'AG (PDF)", "Liste (Excel)", "Récapitulatif (PDF)", "Questions et idées (PDF)", "Bilan financier", "Feuille d'émargement"]) assert.ok(comp.includes(s), s);
+  const saison = fs.readFileSync(new URL("../src/components/admin/SeasonSettings.tsx", import.meta.url), "utf8");
+  for (const s of ["sexe: m.sexe", "email: m.email", "tel: m.tel", "paymentDate: m.paymentDate"]) assert.ok(saison.includes(s), s);
+  const archive = { y1: 2025, y2: 2026, membresCount: 2, config_tournois: [{ id: "t", name: "Rouen", date: "2026-01-10" }], inscrits_tournoi: [{ id: "i", tournoiId: "t", joueurs: "A / B", resultat: "2/8" }],
+    adherents: [{ nom: "Ana", type: "Adulte", ok: true, montant: 50, sexe: "F", email: "ana@x.fr" }], agendaEvents: [{ id: "e", titre: "AG", date: "2026-06-01" }] };
+  const d = P.dbDeSaison({ y1: 2026, y2: 2027, membres: [], config_tournois: [{ id: "nouveau", name: "Saison suivante", date: "2027-01-01" }], inscrits_tournoi: [], clubConfig: {} }, archive);
+  assert.deepEqual(d.config_tournois.map((t) => t.id), ["t"], "rapport d'AG : seulement les tournois de la saison archivée");
+  assert.equal(d.inscrits_tournoi[0].resultat, "2/8");
+  assert.equal(d.membres[0].sexe, "F");
+  assert.equal(d.membres[0].email, "ana@x.fr");
+  assert.equal(d.agendaEvents.length, 1);
+});

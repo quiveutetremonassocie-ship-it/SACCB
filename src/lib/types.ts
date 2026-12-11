@@ -294,7 +294,7 @@ export type SeasonArchive = {
   // Permet de garder un historique consultable saison par saison.
   factures?: Facture[];
   // 🗂️ Photo de la saison au moment du changement (pour refaire plus tard bilan et émargement) — admin seulement
-  adherents?: { nom: string; type: "Adulte" | "Etudiant"; ok: boolean; montant?: number }[];
+  adherents?: { nom: string; type: "Adulte" | "Etudiant"; ok: boolean; montant?: number; sexe?: "H" | "F"; email?: string; tel?: string; paymentDate?: string; paymentMethod?: "online" | "virement" }[];
   prix?: { Adulte: number; Etudiant: number };
   reportPrecedent?: number;
   // 🗂️ Rangés aussi avec leur saison (2026-12-11) : inter-clubs et événements d'agenda passés, commandes de t-shirts
@@ -592,6 +592,13 @@ export type FormerMember = {
   type: "Adulte" | "Etudiant";
   removedAt: string;   // ISO date de suppression
   saison: string;      // ex: "2025-2026"
+  // Gardés depuis le 11/12/2026 (fiche complète sauf le code)
+  tel?: string;
+  sexe?: "F" | "H";
+  newsOptIn?: boolean;
+  photoConsent?: boolean;
+  paymentMethod?: "online" | "virement";
+  justificatif?: { path: string; name: string; type: string; uploadedAt: string; saison: string };
 };
 
 export type AdminNote = {

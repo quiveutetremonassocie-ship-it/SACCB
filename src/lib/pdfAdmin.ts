@@ -18,10 +18,15 @@ export function dbDeSaison(db: DB, a: SeasonArchive): DB {
     tshirtOrders: a.tshirtOrders ?? [],
     interclubs: a.interclubs ?? [],
     reunionReports: a.reunionReports ?? [],
+    config_tournois: a.config_tournois ?? [],
+    inscrits_tournoi: a.inscrits_tournoi ?? [],
+    agendaEvents: a.agendaEvents ?? [],
     reportPrecedent: a.reportPrecedent ?? 0,
     clubConfig: { ...(db.clubConfig ?? {}), ...(a.prix ? { prixAdulte: a.prix.Adulte, prixEtudiant: a.prix.Etudiant } : {}) },
     membres: (a.adherents ?? []).map((x, i) => ({
-      id: `archive-${a.y1}-${i}`, nom: x.nom, type: x.type, ok: x.ok, email: "",
+      id: `archive-${a.y1}-${i}`, nom: x.nom, type: x.type, ok: x.ok, email: x.email ?? "",
+      ...(x.sexe ? { sexe: x.sexe } : {}), ...(x.tel ? { tel: x.tel } : {}),
+      ...(x.paymentDate ? { paymentDate: x.paymentDate } : {}), ...(x.paymentMethod ? { paymentMethod: x.paymentMethod } : {}),
       ...(typeof x.montant === "number" ? { montantPaye: x.montant } : {}),
     }) as Membre),
   };

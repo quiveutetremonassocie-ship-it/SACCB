@@ -379,7 +379,7 @@ export default function AdminPanel({
             sondages et questions de l&apos;AG, comptes-rendus, agenda. Chaque onglet de l&apos;admin montre aussi sa propre partie.
           </p>
         </div>
-        <ArchivesSaisons db={db} peutVoir={canSee} onEmargement={setEmargementDb} ouverte />
+        <ArchivesSaisons db={db} peutVoir={canSee} onEmargement={setEmargementDb} adminEmail={adminEmail} adminCode={adminCode} ouverte />
         {canSee("membres") && <AnciensAdherents db={db} />}
       </div>
     ) },
@@ -394,7 +394,7 @@ export default function AdminPanel({
                 adminCode={adminCode}
                 readOnly={!canEdit("membres")}
               />
-        <div className="mt-6"><ArchivesSaisons db={db} parties={["adherents"]} peutVoir={canSee} onEmargement={setEmargementDb} titre="Adhérents des saisons précédentes" /></div>
+        <div className="mt-6"><ArchivesSaisons db={db} parties={["adherents"]} peutVoir={canSee} onEmargement={setEmargementDb} adminEmail={adminEmail} adminCode={adminCode} titre="Adhérents des saisons précédentes" /></div>
       </>
     ) },
     { id: "admin-bureau", label: "Bureau", icon: Users, groupe: "Adhérents", visible: canSee("bureau"), render: () => (
@@ -422,7 +422,7 @@ export default function AdminPanel({
           {actif === "tournois" && <TournoisAdmin db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("tournois")} />}
           {actif === "inscriptions" && <InscriptionsAdmin db={db} onPersist={safePersist} onEditBin={setEditBin} readOnly={!canEdit("inscriptions")} />}
           {actif === "interclubs" && <InterclubsAdmin db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("tournois")} onRefresh={onRefresh} />}
-          {actif === "interclubs" && <ArchivesSaisons db={db} parties={["interclubs"]} peutVoir={canSee} onEmargement={setEmargementDb} titre="Inter-clubs des saisons précédentes" />}
+          {actif === "interclubs" && <ArchivesSaisons db={db} parties={["interclubs"]} peutVoir={canSee} onEmargement={setEmargementDb} adminEmail={adminEmail} adminCode={adminCode} titre="Inter-clubs des saisons précédentes" />}
         </>
       );
     } },
@@ -450,7 +450,7 @@ export default function AdminPanel({
             return safePersist({ ...db, agendaMasques: [...set] });
           } : undefined}
         />
-        <ArchivesSaisons db={db} parties={["agenda"]} peutVoir={canSee} onEmargement={setEmargementDb} titre="Événements des saisons précédentes" />
+        <ArchivesSaisons db={db} parties={["agenda"]} peutVoir={canSee} onEmargement={setEmargementDb} adminEmail={adminEmail} adminCode={adminCode} titre="Événements des saisons précédentes" />
       </div>
     ) },
     { id: "admin-actualites", label: "Actualités", icon: Newspaper, groupe: "Communication", visible: canSee("actualites"), render: () => (
@@ -461,7 +461,7 @@ export default function AdminPanel({
     { id: "admin-engagement", label: "Sondages & AG", icon: MessageSquare, groupe: "Communication", visible: canSee("engagement"), badge: questionsAGATraiter(db).length + questionsBureauATraiter(db).length, render: () => (
       <>
         <EngagementAdmin key={ongletEngagement ?? "auto"} ongletInitial={ongletEngagement} db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("engagement")} />
-        <div className="mt-6"><ArchivesSaisons db={db} parties={["ag"]} peutVoir={canSee} onEmargement={setEmargementDb} titre="Sondages et questions AG des saisons précédentes" /></div>
+        <div className="mt-6"><ArchivesSaisons db={db} parties={["ag"]} peutVoir={canSee} onEmargement={setEmargementDb} adminEmail={adminEmail} adminCode={adminCode} titre="Sondages et questions AG des saisons précédentes" /></div>
       </>
     ) },
     { id: "admin-faq", label: "FAQ adhérents", icon: HelpCircle, groupe: "Communication", visible: canSee("engagement"), render: () => (
@@ -472,13 +472,13 @@ export default function AdminPanel({
     { id: "admin-comptabilite", label: "Comptabilité", icon: Receipt, groupe: "Trésorerie", visible: canSee("comptabilite"), render: () => (
       <>
         <Accounting db={db} totals={totals} onPersist={safePersist} readOnly={!canEdit("comptabilite")} adminEmail={adminEmail} adminCode={adminCode} />
-        <div className="mt-6"><ArchivesSaisons db={db} parties={["depenses"]} peutVoir={canSee} onEmargement={setEmargementDb} titre="Dépenses des saisons précédentes" /></div>
+        <div className="mt-6"><ArchivesSaisons db={db} parties={["depenses"]} peutVoir={canSee} onEmargement={setEmargementDb} adminEmail={adminEmail} adminCode={adminCode} titre="Dépenses des saisons précédentes" /></div>
       </>
     ) },
     { id: "admin-tshirts", label: "T-shirts", icon: Shirt, groupe: "Trésorerie", visible: canSee("engagement"), badge: (db.tshirtOrders ?? []).filter((o) => o.demande?.statut === "en_attente").length, render: () => (
       <>
         <TshirtAdmin db={db} adminEmail={adminEmail} adminCode={adminCode} onPersist={safePersist} onRefresh={onRefresh} readOnly={!canEdit("engagement")} />
-        <div className="mt-6"><ArchivesSaisons db={db} parties={["tshirts"]} peutVoir={canSee} onEmargement={setEmargementDb} titre="Commandes archivées" /></div>
+        <div className="mt-6"><ArchivesSaisons db={db} parties={["tshirts"]} peutVoir={canSee} onEmargement={setEmargementDb} adminEmail={adminEmail} adminCode={adminCode} titre="Commandes archivées" /></div>
       </>
     ) },
     { id: "admin-helloasso", label: "HelloAsso · QR code", icon: QrCode, groupe: "Trésorerie", visible: true, render: () => (
