@@ -7,9 +7,10 @@ import { LiveMatch, joueursCourts, nomsCourtsUniques } from "@/lib/types";
 import { LiveBoard } from "./live/LiveBoard";
 import ReglementTournoi from "./live/ReglementTournoi";
 import { MesMatchs } from "./InterclubPage";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const TYPE_LABEL: Record<string, string> = { Mixte: "Double mixte", Hommes: "Double hommes", Femmes: "Double dames", Libre: "Double libre" };
-const dateFr = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : iso);
+const dateFr = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) : iso);
 
 /** 🏠 Tournois internes (entre adhérents) dans l'espace adhérent : inscription, direct, scores */
 export default function TournoisInternes({

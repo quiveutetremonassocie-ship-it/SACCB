@@ -134,7 +134,7 @@ const faqJsonLd = {
       name: "Comment s'inscrire au SACCB ?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "L'inscription se fait directement en ligne sur saccb.fr via le formulaire d'inscription. Le paiement peut être effectué en ligne (HelloAsso) ou par virement. Une fois validée, vous recevez votre code d'accès à l'espace membre.",
+        text: "L'inscription se fait directement en ligne sur saccb.fr via le formulaire d'inscription. Le paiement peut être effectué en ligne (HelloAsso) ou par virement. Une fois validée, vous recevez votre code d'accès à l'espace adhérent.",
       },
     },
     {
@@ -158,7 +158,7 @@ const faqJsonLd = {
       name: "Le club organise-t-il des tournois ?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Oui, le SACCB organise et participe à plusieurs tournois de double (mixte, homme, dame) durant la saison. Les inscriptions se font via l'espace membre du site.",
+        text: "Oui, le SACCB organise et participe à plusieurs tournois de double (mixte, homme, dame) durant la saison. Les inscriptions se font via l'espace adhérent du site.",
       },
     },
   ],

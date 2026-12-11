@@ -44,7 +44,7 @@ export default function Rules({
             <Lock className="w-10 h-10 text-slate-400 mx-auto mb-4" />
             <p className="text-slate-700 font-semibold text-lg mb-2">Espace réservé aux adhérents</p>
             <p className="text-slate-500 text-sm mb-5 max-w-md mx-auto">
-              Connectez-vous à votre espace membre pour consulter les règles de l'association.
+              Connectez-vous à votre espace adhérent pour consulter les règles de l'association.
             </p>
             <button onClick={onLoginRequest} className="btn-primary">
               <Lock className="w-4 h-4" /> Se connecter

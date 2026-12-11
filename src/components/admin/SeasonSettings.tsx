@@ -7,6 +7,7 @@ import { adminNotifyNewSeason, adminClassementBwfMaj, adminCopieServeur, adminEx
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import ArchiveEditModal from "./ArchiveEditModal";
 import { archiverSaison } from "@/lib/archivesSaison";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const SUPER_ADMINS = ["gabin.binay@gmail.com", "hernancm68@hotmail.com"];
 
@@ -193,7 +194,7 @@ export default function SeasonSettings({
     const newCloseDate = new Date();
     newCloseDate.setDate(newCloseDate.getDate() + days);
     const isoDate = newCloseDate.toISOString().slice(0, 10);
-    const formatted = newCloseDate.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    const formatted = premierDuMois(newCloseDate.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }));
 
     if (!confirm(
       `Rouvrir les inscriptions jusqu'au ${formatted} (dans ${days} jour${days > 1 ? "s" : ""}) ?\n\n` +
@@ -240,7 +241,7 @@ export default function SeasonSettings({
     }
 
     const dateInfo = inscCloseDate
-      ? `• Date limite : ${new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`
+      ? `• Date limite : ${premierDuMois(new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}`
       : `• Aucune date limite configurée (à régler plus tard)`;
 
     const polls = (db.polls ?? []).length;
@@ -300,7 +301,7 @@ export default function SeasonSettings({
       // Réactive les rappels automatiques (au cas où ils étaient désactivés par une réouverture temporaire précédente)
       seasonRemindersDisabled: false,
     });
-    alert(`✅ Nouvelle saison ${newY1}–${newY2} démarrée !${inscCloseDate ? `\nDate limite : ${new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : ""}`);
+    alert(`✅ Nouvelle saison ${newY1}–${newY2} démarrée !${inscCloseDate ? `\nDate limite : ${premierDuMois(new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}` : ""}`);
 
     if (confirm(`Envoyer un email à tous les ${db.membres.length} adhérents pour les prévenir que la nouvelle saison est ouverte ?`)) {
       if (!adminEmail || !adminCode) {
@@ -370,7 +371,7 @@ export default function SeasonSettings({
           <MessageCircle className="w-3 h-3" /> Lien groupe WhatsApp
         </label>
         <input type="url" className="input w-full" placeholder="https://chat.whatsapp.com/..." value={whatsappLink} onChange={(e) => setWhatsappLink(e.target.value)} disabled={readOnly} />
-        <p className="text-xs text-slate-400 mt-1">Affiché après paiement et dans l&apos;espace membre.</p>
+        <p className="text-xs text-slate-400 mt-1">Affiché après paiement et dans l&apos;espace adhérent.</p>
       </div>
 
       <div className="mb-3">
@@ -566,7 +567,7 @@ export default function SeasonSettings({
       {/* Accès admin via espace membre — visible uniquement par le super-admin */}
       {isSuperAdmin && <div className="mt-6 pt-5 border-t border-slate-200">
         <p className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex items-center gap-1">
-          <ShieldCheck className="w-3 h-3" /> Accès admin via espace membre
+          <ShieldCheck className="w-3 h-3" /> Accès admin via espace adhérent
         </p>
         <p className="text-xs text-slate-400 mb-3">
           Ces emails peuvent accéder au panneau admin en se connectant avec leur code membre.
@@ -763,7 +764,7 @@ export default function SeasonSettings({
           <KeyRound className="w-3 h-3" /> Codes admin (accès sans être adhérent)
         </p>
         <p className="text-xs text-slate-400 mb-3">
-          Ces emails+codes donnent accès à l'admin via l'espace membre, même sans être inscrit.
+          Ces emails+codes donnent accès à l'admin via l'espace adhérent, même sans être inscrit.
         </p>
         <div className="space-y-1.5 mb-3">
           {(db.adminCredentials ?? []).length === 0 && (

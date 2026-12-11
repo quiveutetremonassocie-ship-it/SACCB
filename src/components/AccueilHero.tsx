@@ -1,4 +1,5 @@
 "use client";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 type Props = {
   seasonY1: number;
@@ -35,7 +36,7 @@ function jourMois(dateStr: string): string {
     return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
   })();
   if (!iso) return dateStr;
-  return new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+  return premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }));
 }
 
 /** 🏸 Accueil : grande photo de jeu, puis le « tableau de marque » des créneaux (horaires réglés dans l'admin) */

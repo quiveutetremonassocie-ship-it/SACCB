@@ -8,6 +8,7 @@ import { matchJoue, classementGeneral, classementFinal, formatTexte } from "@/li
 import { LiveBoard, ScoreForm, NomEquipe, texteScore, EtatMatch } from "./live/LiveBoard";
 import EcranGeant from "./live/EcranGeant";
 import ReglementTournoi from "./live/ReglementTournoi";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 type Ligne = { id?: string; joueur1: string; joueur2: string; niveau: string };
 // 📴 Scores saisis sans réseau : gardés sur le téléphone puis envoyés au retour de la connexion
@@ -60,7 +61,7 @@ const TYPE_LABEL: Record<string, string> = {
 function dateLongue(iso: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   const d = new Date(iso + "T12:00:00");
-  const s = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const s = premierDuMois(d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 

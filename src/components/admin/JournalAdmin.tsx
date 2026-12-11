@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { DB } from "@/lib/types";
 import { adminEspace, adminEspaceAnalyse, adminEspaceCompresser, adminEspaceSupprimer, adminJournalAnnuler, adminVerrouAdmin, AnalyseEspace, EspaceServeur } from "@/lib/db";
 import { SUPA_URL } from "@/lib/supabase";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 /** Recompresse une photo (1600 px max) ; null si le gain est trop faible */
 async function recompresser(url: string, type: string): Promise<{ base64: string; type: string } | null> {
@@ -379,7 +380,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
         <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
           {filtres.slice(0, voir).map((l, i) => {
             const d = new Date(l.at);
-            const jour = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+            const jour = premierDuMois(d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
             const titre = jour !== jourPrec ? jour : null;
             jourPrec = jour;
             return (

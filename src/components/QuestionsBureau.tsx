@@ -4,8 +4,9 @@ import { useState } from "react";
 import { Lock, Users, Send, ChevronDown, ChevronUp, Clock } from "lucide-react";
 import { membreQuestionPoser, type QuestionAdherent } from "@/lib/db";
 import type { MemberSession } from "@/lib/useMemberSession";
+import { premierDuMois } from "@/lib/premierDuMois";
 
-const jour = (d?: string) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "");
+const jour = (d?: string) => (d ? premierDuMois(new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })) : "");
 
 /** Une question et, si le bureau a répondu, sa réponse juste en dessous */
 function CarteQuestion({ q }: { q: QuestionAdherent }) {

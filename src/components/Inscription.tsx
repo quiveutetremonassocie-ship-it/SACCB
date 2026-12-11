@@ -299,7 +299,7 @@ export default function Inscription({
       if (p.type === "Etudiant" && p.justificatif && r.membreId) {
         const up = await publicUploadJustificatif({ email: personEmail, code: personCode, membreId: r.membreId, file: p.justificatif });
         if (!up.ok) {
-          alert(`L'inscription de ${p.prenom} est bien enregistrée, mais le justificatif n'a pas pu être envoyé (${up.reason || "erreur"}).\n\nVous pourrez le déposer depuis votre espace membre.`);
+          alert(`L'inscription de ${p.prenom} est bien enregistrée, mais le justificatif n'a pas pu être envoyé (${up.reason || "erreur"}).\n\nVous pourrez le déposer depuis votre espace adhérent.`);
         }
       }
     }
@@ -445,7 +445,7 @@ export default function Inscription({
                 {whatsappEnabled && (
                   <div className="inline-flex items-center gap-2 bg-[#25D366]/10 border border-[#25D366]/40 text-slate-700 text-sm px-4 py-3 rounded-xl">
                     <MessageCircle className="w-5 h-5 text-[#25D366]" />
-                    Le lien du groupe WhatsApp est dans votre espace membre.
+                    Le lien du groupe WhatsApp est dans votre espace adhérent.
                   </div>
                 )}
               </div>
@@ -660,7 +660,7 @@ export default function Inscription({
                     <span className="font-medium text-slate-800">Mêmes identifiants pour tous</span>
                     <br />
                     <span className="text-xs text-slate-500">
-                      Toutes les personnes utilisent le même email et le même mot de passe pour se connecter à leur espace membre. Décochez pour que chaque personne ait son propre compte.
+                      Toutes les personnes utilisent le même email et le même mot de passe pour se connecter à leur espace adhérent. Décochez pour que chaque personne ait son propre compte.
                     </span>
                   </span>
                 </label>
@@ -709,7 +709,7 @@ export default function Inscription({
                       </button>
                     </div>
                     <p className="text-xs text-slate-400 mt-1">
-                      Ce mot de passe vous permettra de vous connecter à votre espace membre.
+                      Ce mot de passe vous permettra de vous connecter à votre espace adhérent.
                       {personnes.length > 1 && " Partagé entre toutes les personnes inscrites."}
                     </p>
                   </div>
@@ -803,7 +803,7 @@ export default function Inscription({
                   <span className="font-medium text-slate-800">Droit à l&apos;image</span>
                   <br />
                   <span className="text-xs text-slate-400">
-                    J&apos;autorise le SACCB à utiliser les photos et vidéos prises lors des événements de l'association (tournois, entraînements) à des fins de communication. Les photos publiées seront accessibles <strong>uniquement aux adhérents connectés</strong> à leur espace membre.
+                    J&apos;autorise le SACCB à utiliser les photos et vidéos prises lors des événements de l'association (tournois, entraînements) à des fins de communication. Les photos publiées seront accessibles <strong>uniquement aux adhérents connectés</strong> à leur espace adhérent.
                   </span>
                 </span>
               </label>

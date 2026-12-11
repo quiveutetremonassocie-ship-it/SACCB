@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, X, Images, Lock, Download } from "lucide-rea
 import { Actualite, actualiteImages } from "@/lib/types";
 import { MemberSession, accesReserve } from "@/lib/useMemberSession";
 import { lienActu, type DestinationEspace } from "@/lib/liensActu";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 // 📰 Actualités en colonnes (style « journal ») : photo principale en haut si l'actu en a une,
 // petite catégorie, puis le titre. Un clic ouvre le détail avec toute la galerie.
@@ -14,7 +15,7 @@ function dateCourte(iso?: string): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  return premierDuMois(d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }));
 }
 
 export default function Actualites({

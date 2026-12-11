@@ -23,6 +23,7 @@ export async function lireSauvegardePdf(fichier: Blob): Promise<SauvegardeTourno
   } catch { return null; }
 }
 import { classementFinal, equipesDuTournoi, formatTexte } from "./interclubLive";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const BLEU: [number, number, number] = [30, 58, 95];
 // La police standard du PDF ne connaît pas les lettres en exposant (2ᵉ, 1ʳᵉ) ni les emojis
@@ -45,7 +46,7 @@ export async function exporterResultatsPdf(t: InterClub) {
   doc.text(t.name, 14, 18);
   doc.setFontSize(10);
   doc.setTextColor(90);
-  const date = t.date ? new Date(t.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
+  const date = t.date ? premierDuMois(new Date(t.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })) : "";
   doc.text([date, t.salleNom].filter(Boolean).join(" · "), 14, 25);
   doc.text(`${Object.keys(eq).length} équipes · ${t.clubs.length} clubs · ${live.termine ? "résultats définitifs" : "résultats provisoires"}`, 14, 30);
   let y = 36;

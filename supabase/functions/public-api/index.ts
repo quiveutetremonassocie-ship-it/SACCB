@@ -1702,7 +1702,7 @@ async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string
     from: "SACCB <contact@saccb.fr>",
     to: [to],
     subject: `${prenom ? prenom + ", " : ""}paiement de ton t-shirt confirmé`,
-    text: `${hello}\n\nLe bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton bon de retrait, à présenter chez ${lieu} (sur ton téléphone ou imprimé) :\n\n— BON DE RETRAIT T-SHIRT SACCB —\n${lignes.map(([k, v]) => `${k} : ${v}`).join("\n")}\n\nOn te préviendra par mail dès que ton t-shirt sera arrivé chez ${lieu}. Tu retrouves aussi ce bon dans ton espace membre sur saccb.fr.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
+    text: `${hello}\n\nLe bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton bon de retrait, à présenter chez ${lieu} (sur ton téléphone ou imprimé) :\n\n— BON DE RETRAIT T-SHIRT SACCB —\n${lignes.map(([k, v]) => `${k} : ${v}`).join("\n")}\n\nOn te préviendra par mail dès que ton t-shirt sera arrivé chez ${lieu}. Tu retrouves aussi ce bon dans ton espace adhérent sur saccb.fr.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
     html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
       <p>${escapeHtml(hello)}</p>
       <p>Le bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton <strong>bon de retrait</strong>, à présenter chez <strong>${escapeHtml(lieu)}</strong> (sur ton téléphone ou imprimé) :</p>
@@ -1715,7 +1715,7 @@ async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string
         </td></tr>
         <tr><td style="padding: 8px 16px; background: #E8F6EF; color: #157A55; font-weight: bold; border-radius: 0 0 8px 8px;">✓ Payé</td></tr>
       </table>
-      <p>On te préviendra par mail dès que ton t-shirt sera arrivé chez ${escapeHtml(lieu)}. Tu retrouves aussi ce bon dans ton <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">espace membre</a>.</p>
+      <p>On te préviendra par mail dès que ton t-shirt sera arrivé chez ${escapeHtml(lieu)}. Tu retrouves aussi ce bon dans ton <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">espace adhérent</a>.</p>
       <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
     </div>`,
   }).catch(() => {});
@@ -1806,8 +1806,8 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
     const hasPayUrl = typeof newData.tshirtPaymentUrl === "string" && newData.tshirtPaymentUrl !== "";
     const priceText = hasPayUrl
       ? (tshirtPrice !== null
-          ? `Le prix du t-shirt est de ${tshirtPrice}€. Tu peux le régler en ligne depuis ton espace membre, puis tu n'auras plus qu'à venir le chercher.`
-          : "Tu pourras le régler en ligne depuis ton espace membre, puis tu n'auras plus qu'à venir le chercher.")
+          ? `Le prix du t-shirt est de ${tshirtPrice}€. Tu peux le régler en ligne depuis ton espace adhérent, puis tu n'auras plus qu'à venir le chercher.`
+          : "Tu pourras le régler en ligne depuis ton espace adhérent, puis tu n'auras plus qu'à venir le chercher.")
       : (tshirtPrice !== null
           ? `Le prix du t-shirt est de ${tshirtPrice}€, à régler directement au magasin quand tu iras chercher ton t-shirt.`
           : "Le prix te sera précisé par le bureau, et il sera à régler directement au magasin quand tu iras chercher ton t-shirt.");
@@ -1837,10 +1837,10 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
           from: "SACCB <contact@saccb.fr>",
           to: [r.email],
           subject: `${subjectPrefix}les t-shirts du club sont disponibles`,
-          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${limiteText ? limiteText + "\n\n" : ""}${priceText}\n\n${reserveText ? reserveText + "\n\n" : ""}${arriveeText}\n\nTu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club : {{lien_desabonnement}}`,
+          text: `${greetingText}\n\nLe bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace adhérent sur saccb.fr (tu peux aussi ajouter un nom ou surnom à floquer).\n\n${limiteText ? limiteText + "\n\n" : ""}${priceText}\n\n${reserveText ? reserveText + "\n\n" : ""}${arriveeText}\n\nTu peux modifier ton choix depuis ton espace tant que tu n'as pas payé.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB\n\n—\nTu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club : {{lien_desabonnement}}`,
           html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
             <p>${greeting}</p>
-            <p>Le bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace membre sur <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">saccb.fr</a> (tu peux aussi ajouter un nom ou surnom à floquer).</p>
+            <p>Le bureau prépare une série de t-shirts aux couleurs du SACCB. Si tu en veux un, indique simplement ta taille dans ton espace adhérent sur <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">saccb.fr</a> (tu peux aussi ajouter un nom ou surnom à floquer).</p>
             ${limiteText ? `<p><strong>${escapeHtml(limiteText)}</strong></p>` : ""}
             <p>${priceLine}</p>
             ${reserveText ? `<p style="background: #FFF4E5; border-left: 4px solid #E8890C; padding: 8px 12px;"><strong>${escapeHtml(reserveText)}</strong></p>` : ""}
@@ -2609,7 +2609,7 @@ async function traiter(req: Request): Promise<Response> {
                     <p style="margin: 4px 0; color: #1e293b;"><strong>Montant réglé :</strong> ${prix}€</p>
                   </div>
                   <div style="background: #fef3c7; border: 1px solid #fde68a; border-radius: 8px; padding: 16px; margin: 16px 0;">
-                    <p style="margin: 0 0 6px; color: #92400e; font-size: 13px; font-weight: bold;">🔑 Connexion à votre espace membre</p>
+                    <p style="margin: 0 0 6px; color: #92400e; font-size: 13px; font-weight: bold;">🔑 Connexion à votre espace adhérent</p>
                     <p style="margin: 0; color: #92400e; font-size: 13px;">Utilisez le code personnel que vous avez choisi à l'inscription pour vous connecter sur saccb.fr. Si vous l'avez oublié, cliquez sur « Code oublié ? » sur la page de connexion.</p>
                   </div>
 
@@ -2669,7 +2669,7 @@ async function traiter(req: Request): Promise<Response> {
 
                   <div style="text-align: center; margin: 24px 0 16px;">
                     <a href="https://saccb.fr/?member=1" style="display: inline-block; background: #1e3a5f; color: white; padding: 14px 32px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 15px;">
-                      🚀 Accéder à mon espace membre →
+                      🚀 Accéder à mon espace adhérent →
                     </a>
                   </div>
                   <table cellpadding="0" cellspacing="0" border="0" style="margin-top: 28px; border-top: 1px solid #e2e8f0; padding-top: 18px; width: 100%;">
@@ -2954,21 +2954,21 @@ async function traiter(req: Request): Promise<Response> {
               category: "Mon compte",
               order: 0,
               question: "J'ai oublié mon code de connexion, que faire ?",
-              answer: "Pas de panique ! Sur la page de connexion (« Espace membre » en haut à droite), clique sur le lien « Code oublié ? » juste sous le formulaire. Tu recevras un email contenant un nouveau code temporaire. Connecte-toi avec, puis change-le si tu veux dans l'onglet « Changer mon code personnel » de ton espace membre.",
+              answer: "Pas de panique ! Sur la page de connexion (« Espace adhérent » en haut à droite), clique sur le lien « Code oublié ? » juste sous le formulaire. Tu recevras un email contenant un nouveau code temporaire. Connecte-toi avec, puis change-le si tu veux dans l'onglet « Changer mon code personnel » de ton espace adhérent.",
             },
             {
               id: "faq-seed-2",
               category: "Mon compte",
               order: 1,
               question: "Comment changer mon code personnel ?",
-              answer: "Connecte-toi à ton espace membre puis clique sur « Changer mon code personnel ». Tu devras saisir ton ancien code et choisir le nouveau (4 caractères minimum).",
+              answer: "Connecte-toi à ton espace adhérent puis clique sur « Changer mon code personnel ». Tu devras saisir ton ancien code et choisir le nouveau (4 caractères minimum).",
             },
             {
               id: "faq-seed-3",
               category: "Mon compte",
               order: 2,
               question: "Comment télécharger mon justificatif d'adhésion ?",
-              answer: "Si tu as déjà payé ta cotisation, tu peux télécharger ton justificatif depuis ton espace membre. Clique sur le bouton « Mon justificatif d'adhésion », puis sur « Imprimer » → choisis « Enregistrer au format PDF » dans la boîte de dialogue d'impression de ton navigateur.\n\nC'est pratique pour les impôts ou pour te faire rembourser par ton employeur.",
+              answer: "Si tu as déjà payé ta cotisation, tu peux télécharger ton justificatif depuis ton espace adhérent. Clique sur le bouton « Mon justificatif d'adhésion », puis sur « Imprimer » → choisis « Enregistrer au format PDF » dans la boîte de dialogue d'impression de ton navigateur.\n\nC'est pratique pour les impôts ou pour te faire rembourser par ton employeur.",
             },
             {
               id: "faq-seed-4",
@@ -2996,21 +2996,21 @@ async function traiter(req: Request): Promise<Response> {
               category: "Tournois",
               order: 6,
               question: "Comment m'inscrire à un tournoi ?",
-              answer: "Très simple, en 3 étapes :\n\n1. Connecte-toi à ton espace membre (bouton « Espace membre » en haut à droite)\n2. Va sur la page Tournois\n3. Sur le tournoi qui t'intéresse, clique sur « S'inscrire » et choisis ton/ta partenaire dans la liste\n\nTu peux aussi cliquer sur « Ajouter à mon agenda » pour avoir un rappel sur ton téléphone le jour J.\n\n💡 Tu peux te désinscrire à tout moment tant que le tournoi n'a pas commencé.",
+              answer: "Très simple, en 3 étapes :\n\n1. Connecte-toi à ton espace adhérent (bouton « Espace adhérent » en haut à droite)\n2. Va sur la page Tournois\n3. Sur le tournoi qui t'intéresse, clique sur « S'inscrire » et choisis ton/ta partenaire dans la liste\n\nTu peux aussi cliquer sur « Ajouter à mon agenda » pour avoir un rappel sur ton téléphone le jour J.\n\n💡 Tu peux te désinscrire à tout moment tant que le tournoi n'a pas commencé.",
             },
             {
               id: "faq-seed-8",
               category: "Tournois",
               order: 7,
               question: "Je peux changer de binôme après m'être inscrit ?",
-              answer: "Oui ! Tant que le tournoi n'a pas commencé, tu peux te désinscrire puis te réinscrire avec un autre partenaire depuis ton espace membre.\n\nSi le tournoi est complet, contacte directement un membre du bureau pour qu'il puisse t'aider à faire le changement.",
+              answer: "Oui ! Tant que le tournoi n'a pas commencé, tu peux te désinscrire puis te réinscrire avec un autre partenaire depuis ton espace adhérent.\n\nSi le tournoi est complet, contacte directement un membre du bureau pour qu'il puisse t'aider à faire le changement.",
             },
             {
               id: "faq-seed-9",
               category: "Tournois",
               order: 8,
               question: "Où voir mes résultats et statistiques personnelles ?",
-              answer: "Tout est dans ton espace membre ! Tu y verras :\n• Tes statistiques perso (nombre de tournois joués, podiums, équipiers différents)\n• L'historique de tes tournois passés avec tes résultats\n• Le classement des binômes de la saison\n\nClique sur « Tournois passés » pour voir le détail de chaque saison.",
+              answer: "Tout est dans ton espace adhérent ! Tu y verras :\n• Tes statistiques perso (nombre de tournois joués, podiums, équipiers différents)\n• L'historique de tes tournois passés avec tes résultats\n• Le classement des binômes de la saison\n\nClique sur « Tournois passés » pour voir le détail de chaque saison.",
             },
             {
               id: "faq-seed-10",
@@ -3024,7 +3024,7 @@ async function traiter(req: Request): Promise<Response> {
               category: "Communication",
               order: 10,
               question: "Comment voter aux sondages et poser une question pour l'AG ?",
-              answer: "Connecte-toi à ton espace membre, puis va dans la section « Sondages & AG » sur la page d'accueil ou via ton espace.\n\nTu peux :\n• Voter aux sondages en cours en un clic\n• Poser tes propres questions/idées pour la prochaine assemblée générale\n• Lire les comptes-rendus des réunions précédentes\n• Générer ta procuration si tu ne peux pas être présent(e) à l'AG",
+              answer: "Connecte-toi à ton espace adhérent, puis va dans la section « Sondages & AG » sur la page d'accueil ou via ton espace.\n\nTu peux :\n• Voter aux sondages en cours en un clic\n• Poser tes propres questions/idées pour la prochaine assemblée générale\n• Lire les comptes-rendus des réunions précédentes\n• Générer ta procuration si tu ne peux pas être présent(e) à l'AG",
             },
             {
               id: "faq-seed-12",
@@ -3038,7 +3038,7 @@ async function traiter(req: Request): Promise<Response> {
               category: "Communication",
               order: 12,
               question: "Comment me désinscrire de la newsletter ?",
-              answer: "Connecte-toi à ton espace membre, puis décoche l'option « Recevoir les emails de l'association » dans tes préférences.\n\nTu continueras à recevoir les emails essentiels (confirmation de paiement, rappels de cotisation, etc.) mais plus les communications optionnelles.",
+              answer: "Connecte-toi à ton espace adhérent, puis décoche l'option « Recevoir les emails de l'association » dans tes préférences.\n\nTu continueras à recevoir les emails essentiels (confirmation de paiement, rappels de cotisation, etc.) mais plus les communications optionnelles.",
             },
             {
               id: "faq-seed-14",
@@ -3939,7 +3939,7 @@ async function traiter(req: Request): Promise<Response> {
       if (existingIdx !== -1) {
         if (membres[existingIdx].ok === true) {
           // 🔒 Message volontairement neutre (anti-énumération d'emails) tout en restant compréhensible pour un vrai adhérent
-          return json({ ok: false, reason: "Une adhésion active existe déjà pour ces informations. Connectez-vous à votre espace membre ou contactez l'association." });
+          return json({ ok: false, reason: "Une adhésion active existe déjà pour ces informations. Connectez-vous à votre espace adhérent ou contactez l'association." });
         }
         // Renouvellement : on met à jour l'entrée existante
         const existing = membres[existingIdx];
@@ -4065,15 +4065,15 @@ async function traiter(req: Request): Promise<Response> {
             <p style="margin: 0 0 6px; color: #92400e; font-size: 13px;"><strong>⚠️ Attention au don pré-coché par HelloAsso</strong></p>
             <p style="margin: 0; color: #92400e; font-size: 13px; line-height: 1.5;">À la fin du paiement, HelloAsso propose une « contribution au fonctionnement » qui leur revient (et pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à <strong>0&nbsp;€</strong> si vous voulez juste régler votre cotisation.</p>
           </div>
-          <p style="color: #475569;">Une fois votre paiement validé, vous recevrez automatiquement un email de bienvenue et vous pourrez accéder à votre espace membre sur saccb.fr avec le mot de passe que vous avez choisi à l'inscription.</p>
+          <p style="color: #475569;">Une fois votre paiement validé, vous recevrez automatiquement un email de bienvenue et vous pourrez accéder à votre espace adhérent sur saccb.fr avec le mot de passe que vous avez choisi à l'inscription.</p>
         `
         : `
           <p style="color: #475569; margin: 16px 0 8px;">Vous avez choisi le <strong>paiement par virement</strong>.</p>
-          <p style="color: #475569;">Vous recevrez prochainement un email avec le <strong>RIB de l'association</strong> pour effectuer votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace membre avec le mot de passe que vous avez choisi à l'inscription.</p>
+          <p style="color: #475569;">Vous recevrez prochainement un email avec le <strong>RIB de l'association</strong> pour effectuer votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace adhérent avec le mot de passe que vous avez choisi à l'inscription.</p>
         `;
       const paymentBlockText = isOnline
-        ? `Vous avez choisi le paiement en ligne (HelloAsso).\n\nATTENTION : à la fin du paiement, HelloAsso propose une contribution au fonctionnement qui leur est versée (pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à 0 € si vous voulez juste régler votre cotisation.\n\nUne fois votre paiement validé, vous pourrez accéder à votre espace membre sur saccb.fr avec le mot de passe que vous avez choisi à l'inscription.`
-        : `Vous avez choisi le paiement par virement.\n\nVous recevrez prochainement un email avec le RIB de l'association pour effectuer votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace membre avec le mot de passe que vous avez choisi à l'inscription.`;
+        ? `Vous avez choisi le paiement en ligne (HelloAsso).\n\nATTENTION : à la fin du paiement, HelloAsso propose une contribution au fonctionnement qui leur est versée (pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à 0 € si vous voulez juste régler votre cotisation.\n\nUne fois votre paiement validé, vous pourrez accéder à votre espace adhérent sur saccb.fr avec le mot de passe que vous avez choisi à l'inscription.`
+        : `Vous avez choisi le paiement par virement.\n\nVous recevrez prochainement un email avec le RIB de l'association pour effectuer votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace adhérent avec le mot de passe que vous avez choisi à l'inscription.`;
 
       sendBrevo(brevoKeyConfirm, {
         from: "SACCB <contact@saccb.fr>",
@@ -4341,7 +4341,7 @@ async function traiter(req: Request): Promise<Response> {
     for (const recipient of recipientsNotify) {
       const greetingN = recipient.prenom ? `Bonjour ${escapeHtml(recipient.prenom)},` : "Bonjour,";
       const greetingTextN = recipient.prenom ? `Bonjour ${recipient.prenom},` : "Bonjour,";
-      const plainTextN = `${greetingTextN}\n\nUn nouveau tournoi vient d'être ajouté sur le site de l'association : ${tournoi.name}\n${dateStr}\n\nConnectez-vous à votre espace membre pour inscrire votre binôme : https://saccb.fr/#tournois\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+      const plainTextN = `${greetingTextN}\n\nUn nouveau tournoi vient d'être ajouté sur le site de l'association : ${tournoi.name}\n${dateStr}\n\nConnectez-vous à votre espace adhérent pour inscrire votre binôme : https://saccb.fr/#tournois\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
       const sendRes = await sendBrevo(brevoKey, {
           from: "SACCB <contact@saccb.fr>",
           headers: {
@@ -4371,7 +4371,7 @@ async function traiter(req: Request): Promise<Response> {
                 <p style="margin: 8px 0 0; color: #64748b;">${dateStr}</p>
                 ${tournoi.type ? `<p style="margin: 4px 0 0; color: #64748b;">Type : Double ${tournoi.type}</p>` : ""}
               </div>
-              <p style="color: #475569;">Connectez-vous à votre espace membre pour inscrire votre binôme.</p>
+              <p style="color: #475569;">Connectez-vous à votre espace adhérent pour inscrire votre binôme.</p>
               <a href="https://saccb.fr/#tournois" style="display: inline-block; background: #1e3a5f; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; margin-top: 8px;">
                 Voir les tournois →
               </a>
@@ -4999,7 +4999,7 @@ async function traiter(req: Request): Promise<Response> {
       subject: prenom
         ? `💳 ${prenom}, le RIB pour votre adhésion SACCB`
         : `💳 Le RIB pour votre adhésion SACCB`,
-      text: `${greetingText}\n\nVous avez choisi de régler votre adhésion au SACCB par virement bancaire. Voici les informations nécessaires :\n\nMontant à régler : ${prix} €\nSaison : ${yearLabel}\n${hasRib ? "\nVous trouverez notre RIB en pièce jointe à ce mail.\n" : ""}${inscCloseDate ? `\nMerci d'effectuer votre virement avant le ${closeFormatted}.\n` : ""}\nDès réception du virement, votre adhésion sera marquée comme payée et vous pourrez accéder à votre espace membre sur saccb.fr avec le mot de passe que vous avez choisi lors de l'inscription.\n\nSi vous avez la moindre question, n'hésitez pas à nous écrire en répondant à ce mail.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB\n\n--\nSACCB · Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`,
+      text: `${greetingText}\n\nVous avez choisi de régler votre adhésion au SACCB par virement bancaire. Voici les informations nécessaires :\n\nMontant à régler : ${prix} €\nSaison : ${yearLabel}\n${hasRib ? "\nVous trouverez notre RIB en pièce jointe à ce mail.\n" : ""}${inscCloseDate ? `\nMerci d'effectuer votre virement avant le ${closeFormatted}.\n` : ""}\nDès réception du virement, votre adhésion sera marquée comme payée et vous pourrez accéder à votre espace adhérent sur saccb.fr avec le mot de passe que vous avez choisi lors de l'inscription.\n\nSi vous avez la moindre question, n'hésitez pas à nous écrire en répondant à ce mail.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB\n\n--\nSACCB · Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`,
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
           <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
@@ -5027,7 +5027,7 @@ async function traiter(req: Request): Promise<Response> {
             </div>
             `}
             ${inscCloseDate ? `<p style="color: #475569;">Merci d'effectuer votre virement avant le <strong>${closeFormatted}</strong>.</p>` : ""}
-            <p style="color: #475569;">Dès réception du virement, votre adhésion sera marquée comme payée et vous pourrez accéder à votre espace membre sur <a href="https://saccb.fr" style="color: #1e3a5f;">saccb.fr</a> avec le mot de passe que vous avez choisi lors de l'inscription.</p>
+            <p style="color: #475569;">Dès réception du virement, votre adhésion sera marquée comme payée et vous pourrez accéder à votre espace adhérent sur <a href="https://saccb.fr" style="color: #1e3a5f;">saccb.fr</a> avec le mot de passe que vous avez choisi lors de l'inscription.</p>
             <p style="color: #64748b; font-size: 13px; margin-top: 18px;">Si vous avez la moindre question, n'hésitez pas à nous écrire en répondant à ce mail.</p>
             <p style="color: #1e3a5f; font-size: 14px; font-weight: 600; margin: 18px 0 4px;">À très vite sur les terrains 🏸</p>
             <p style="color: #64748b; font-size: 13px; margin: 0;">Le bureau du SACCB</p>
@@ -5226,7 +5226,7 @@ async function traiter(req: Request): Promise<Response> {
       },
       to: [email],
       subject: "🔑 Votre code SACCB a été réinitialisé",
-      text: `Bonjour ${membre.nom},\n\nVotre code personnel SACCB vient d'être réinitialisé par un membre du bureau.\n\nNouveau code : ${newPlainCode}\n\nUtilisez ce code avec votre email pour vous connecter à votre espace membre sur saccb.fr. Une fois connecté, il vous sera proposé de personnaliser ce code.\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton`,
+      text: `Bonjour ${membre.nom},\n\nVotre code personnel SACCB vient d'être réinitialisé par un membre du bureau.\n\nNouveau code : ${newPlainCode}\n\nUtilisez ce code avec votre email pour vous connecter à votre espace adhérent sur saccb.fr. Une fois connecté, il vous sera proposé de personnaliser ce code.\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton`,
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
           <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0;">
@@ -5241,7 +5241,7 @@ async function traiter(req: Request): Promise<Response> {
               <p style="margin: 0 0 8px; color: #92400e; font-size: 13px; font-weight: bold;">🔑 Nouveau code personnel</p>
               <p style="margin: 0; font-size: 36px; font-weight: bold; letter-spacing: 8px; color: #1e3a5f;">${newPlainCode}</p>
             </div>
-            <p style="color: #64748b; font-size: 13px;">Utilisez ce code avec votre email pour vous connecter à votre espace membre. Vous pourrez le personnaliser dès la prochaine connexion.</p>
+            <p style="color: #64748b; font-size: 13px;">Utilisez ce code avec votre email pour vous connecter à votre espace adhérent. Vous pourrez le personnaliser dès la prochaine connexion.</p>
             <a href="https://saccb.fr" style="display: inline-block; background: #1e3a5f; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; margin-top: 8px;">Se connecter →</a>
           </div>
         </div>
@@ -5579,7 +5579,7 @@ async function traiter(req: Request): Promise<Response> {
                 <p style="margin: 4px 0; color: #1e293b;"><strong>Montant réglé :</strong> ${prix}€</p>
               </div>
               <div style="background: #fef3c7; border: 1px solid #fde68a; border-radius: 8px; padding: 16px; margin: 16px 0;">
-                <p style="margin: 0 0 6px; color: #92400e; font-size: 13px; font-weight: bold;">🔑 Connexion à votre espace membre</p>
+                <p style="margin: 0 0 6px; color: #92400e; font-size: 13px; font-weight: bold;">🔑 Connexion à votre espace adhérent</p>
                 <p style="margin: 0; color: #92400e; font-size: 13px;">Utilisez le code personnel que vous avez choisi à l'inscription pour vous connecter sur saccb.fr. Si vous l'avez oublié, cliquez sur « Code oublié ? » sur la page de connexion.</p>
               </div>
 
@@ -5639,7 +5639,7 @@ async function traiter(req: Request): Promise<Response> {
 
               <div style="text-align: center; margin: 24px 0 16px;">
                 <a href="https://saccb.fr/?member=1" style="display: inline-block; background: #1e3a5f; color: white; padding: 14px 32px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 15px;">
-                  🚀 Accéder à mon espace membre →
+                  🚀 Accéder à mon espace adhérent →
                 </a>
               </div>
 
@@ -5895,7 +5895,7 @@ async function traiter(req: Request): Promise<Response> {
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
         to: [String(membre.email)],
-        subject: "🎉 Bienvenue au SACCB — Votre accès espace membre",
+        subject: "🎉 Bienvenue au SACCB — Votre accès espace adhérent",
         ...(atts.length > 0 ? { attachments: atts } : {}),
         html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
@@ -5911,7 +5911,7 @@ async function traiter(req: Request): Promise<Response> {
               <h2 style="color: #047857; margin-top: 0;">🎉 Bienvenue dans l’association, ${membre.nom} !</h2>
               <p style="color: #475569;">
                 Vous avez été inscrit(e) au SACCB pour la saison <strong>${currentData.y1}–${currentData.y2}</strong>.
-                Vous avez accès à votre espace membre sur le site de l'association.
+                Vous avez accès à votre espace adhérent sur le site de l'association.
               </p>
 
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 16px 0;">
@@ -5927,10 +5927,10 @@ async function traiter(req: Request): Promise<Response> {
               </div>
 
               <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 16px; margin: 16px 0;">
-                <p style="margin: 0 0 10px; color: #0c4a6e; font-size: 14px; font-weight: bold;">Comment accéder à votre espace membre :</p>
+                <p style="margin: 0 0 10px; color: #0c4a6e; font-size: 14px; font-weight: bold;">Comment accéder à votre espace adhérent :</p>
                 <ol style="margin: 0; padding-left: 20px; color: #0369a1; font-size: 13px; line-height: 1.8;">
                   <li>Rendez-vous sur <a href="https://saccb.fr" style="color: #1e3a5f; font-weight: bold;">saccb.fr</a></li>
-                  <li>Cliquez sur <strong>«&nbsp;Espace membre&nbsp;»</strong> en haut de la page</li>
+                  <li>Cliquez sur <strong>«&nbsp;Espace adhérent&nbsp;»</strong> en haut de la page</li>
                   <li>Entrez votre email et votre code provisoire ci-dessus</li>
                 </ol>
               </div>
@@ -5992,7 +5992,7 @@ async function traiter(req: Request): Promise<Response> {
 
     await logEmailToHistory(supabaseAdmin, {
       type: "welcome",
-      subject: "🏸 Bienvenue au SACCB — Votre accès espace membre",
+      subject: "🏸 Bienvenue au SACCB — Votre accès espace adhérent",
       body: `Bienvenue + code provisoire envoyé à ${membre.nom}`,
       recipients: [String(membre.email)],
       sentBy: String(body.adminEmail || "").toLowerCase().trim() || "admin",
@@ -7642,10 +7642,10 @@ async function traiter(req: Request): Promise<Response> {
     // Vérifier auth membre + paiement (messages d'erreur précis pour debug)
     const membre = await findMembreOuAdmin(membres, email, code);
     if (!membre) {
-      return json({ ok: false, reason: "Email ou code incorrect. Reconnectez-vous à votre espace membre." }, 403);
+      return json({ ok: false, reason: "Email ou code incorrect. Reconnectez-vous à votre espace adhérent." }, 403);
     }
     if (String(membre.id) !== membreId) {
-      return json({ ok: false, reason: "Session périmée. Reconnectez-vous à votre espace membre." }, 403);
+      return json({ ok: false, reason: "Session périmée. Reconnectez-vous à votre espace adhérent." }, 403);
     }
     if (membre.ok !== true) {
       return json({ ok: false, reason: "Votre adhésion doit être validée pour voter." }, 403);
@@ -7702,10 +7702,10 @@ async function traiter(req: Request): Promise<Response> {
 
     const membre = await findMembreOuAdmin(membres, email, code);
     if (!membre) {
-      return json({ ok: false, reason: "Email ou code incorrect. Reconnectez-vous à votre espace membre." }, 403);
+      return json({ ok: false, reason: "Email ou code incorrect. Reconnectez-vous à votre espace adhérent." }, 403);
     }
     if (String(membre.id) !== membreId) {
-      return json({ ok: false, reason: "Session périmée. Reconnectez-vous à votre espace membre." }, 403);
+      return json({ ok: false, reason: "Session périmée. Reconnectez-vous à votre espace adhérent." }, 403);
     }
     if (membre.ok !== true) {
       return json({ ok: false, reason: "Votre adhésion doit être validée pour soumettre une question." }, 403);
@@ -8370,7 +8370,7 @@ async function traiter(req: Request): Promise<Response> {
             <p style="margin: 0 0 14px;">Le bureau aimerait avoir ton avis sur cette question :</p>
             <p style="margin: 0 0 6px; font-weight: 600;">« ${escapeHtml(pollQuestion)} »</p>
             ${optionsHtml}
-            <p style="margin: 14px 0;">Tu peux y répondre en te connectant à ton espace membre sur <a href="https://saccb.fr/?member=1" style="color: #1f2937;">saccb.fr</a>.</p>
+            <p style="margin: 14px 0;">Tu peux y répondre en te connectant à ton espace adhérent sur <a href="https://saccb.fr/?member=1" style="color: #1f2937;">saccb.fr</a>.</p>
             <p style="margin: 14px 0 0;">Merci pour ton retour,<br/>Le bureau du SACCB</p>
             <table cellpadding="0" cellspacing="0" border="0" style="margin-top: 22px; padding-top: 14px; border-top: 1px solid #e2e8f0; width: 100%;">
               <tr>
@@ -8466,13 +8466,13 @@ async function traiter(req: Request): Promise<Response> {
     const procurationBlockHtml = includeAG ? `
                 <div style="margin-top: 22px; padding: 16px; background: #fef3c7; border: 1px solid #fde68a; border-radius: 8px;">
                   <p style="margin: 0 0 10px; color: #92400e; font-weight: 600; font-size: 14px;">📝 Pas disponible le jour de l'AG&nbsp;?</p>
-                  <p style="margin: 0 0 12px; color: #92400e; font-size: 13px;">Vous pouvez générer votre <strong>procuration</strong> directement depuis votre espace membre pour vous faire représenter par un autre adhérent.</p>
+                  <p style="margin: 0 0 12px; color: #92400e; font-size: 13px;">Vous pouvez générer votre <strong>procuration</strong> directement depuis votre espace adhérent pour vous faire représenter par un autre adhérent.</p>
                   <a href="https://saccb.fr/?member=1&procuration=1" style="display: inline-block; background: #b45309; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 13px;">
                     📝 Générer ma procuration →
                   </a>
                 </div>` : "";
     const procurationBlockText = includeAG
-      ? `\n\nPas disponible le jour de l'AG ?\nGénérez votre procuration en 1 clic depuis votre espace membre : https://saccb.fr/?member=1&procuration=1`
+      ? `\n\nPas disponible le jour de l'AG ?\nGénérez votre procuration en 1 clic depuis votre espace adhérent : https://saccb.fr/?member=1&procuration=1`
       : "";
 
     let sentCount = 0;
@@ -8504,7 +8504,7 @@ async function traiter(req: Request): Promise<Response> {
           html: `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0; padding: 16px; color: #1f2937; line-height: 1.6; font-size: 15px;">
             <p style="margin: 0 0 14px;">${greeting}</p>
             <p style="margin: 0 0 14px;">Petit message pour t'informer qu'une nouvelle section est ouverte sur le site : tu peux maintenant ${topicEmail}.</p>
-            <p style="margin: 0 0 14px;">${callToAction} Tu peux y accéder en te connectant à ton espace membre sur <a href="https://saccb.fr/?member=1" style="color: #1f2937;">saccb.fr</a>.</p>
+            <p style="margin: 0 0 14px;">${callToAction} Tu peux y accéder en te connectant à ton espace adhérent sur <a href="https://saccb.fr/?member=1" style="color: #1f2937;">saccb.fr</a>.</p>
             ${procurationBlockHtml}
             <p style="margin: 14px 0 0;">À bientôt,<br/>Le bureau du SACCB</p>
             <table cellpadding="0" cellspacing="0" border="0" style="margin-top: 22px; padding-top: 14px; border-top: 1px solid #e2e8f0; width: 100%;">

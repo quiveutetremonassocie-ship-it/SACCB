@@ -10,6 +10,7 @@ import { archivesTriees, dateISO } from "@/lib/archivesSaison";
 import { dbDeSaison, ouvrirQuestionsAg, ouvrirBilanFinancier, telechargerCommandeTshirts, telechargerTableurAdherents } from "@/lib/pdfAdmin";
 import { adminFactureFile } from "@/lib/db";
 import { BoutonTelecharger, type BoutonDocument } from "./DocumentsPdf";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 export type PartieArchive = "adherents" | "depenses" | "tournois" | "interclubs" | "tshirts" | "ag" | "comptesRendus" | "agenda";
 export const TOUTES_PARTIES: PartieArchive[] = ["adherents", "depenses", "tournois", "interclubs", "tshirts", "ag", "comptesRendus", "agenda"];
@@ -42,7 +43,7 @@ const euros = (n: number) => `${n.toLocaleString("fr-FR", { minimumFractionDigit
 const dateFr = (iso?: string) => {
   if (!iso) return "";
   const d = new Date(iso.length === 10 ? iso + "T12:00:00" : iso);
-  return isNaN(d.getTime()) ? iso : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  return isNaN(d.getTime()) ? iso : premierDuMois(d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }));
 };
 
 /** Nombre d'éléments gardés pour une partie (0 = rien à montrer) */

@@ -17,6 +17,7 @@ import ProcurationModal from "./modals/ProcurationModal";
 import TournoisInternes from "./TournoisInternes";
 import MonParcours from "./MonParcours";
 import { membreInterne } from "@/lib/db";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 export default function MemberPanel({
   session,
@@ -142,7 +143,7 @@ export default function MemberPanel({
   async function toggleRenewalSkip() {
     const code = session.memberCode || session.adminCode || sessionStorage.getItem("saccb_member_code") || "";
     if (!code) {
-      alert("Reconnectez-vous à votre espace membre pour modifier cette préférence.");
+      alert("Reconnectez-vous à votre espace adhérent pour modifier cette préférence.");
       return;
     }
     setTogglingSkip(true);
@@ -157,7 +158,7 @@ export default function MemberPanel({
       // 🔍 Affiche le vrai message d'erreur du serveur (au lieu d'un générique)
       const reason = r.reason || "Erreur inconnue";
       if (reason.toLowerCase().includes("session")) {
-        alert("Votre session a expiré. Reconnectez-vous à votre espace membre pour modifier cette préférence.");
+        alert("Votre session a expiré. Reconnectez-vous à votre espace adhérent pour modifier cette préférence.");
       } else {
         alert("Erreur : " + reason);
       }
@@ -467,7 +468,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
     const todayTs = new Date(new Date().toISOString().slice(0, 10)).getTime();
     const daysLeft = Math.round((closeTs - todayTs) / (1000 * 60 * 60 * 24));
     if (daysLeft < 0 || daysLeft > 30) return null;
-    const dateFormatted = new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    const dateFormatted = premierDuMois(new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }));
     return { daysLeft, dateFormatted, urgent: daysLeft <= 5 };
   }, [session.paid, inscCloseDate]);
 

@@ -6,6 +6,7 @@ import { type DB, type TshirtOrder, type TshirtPhoto, TSHIRT_SIZES_ALL, getTshir
 import { adminDeleteTshirtOrder, adminSetTshirt, adminTshirtArrivee, adminTshirtModifier, adminTshirtPaid, adminTshirtRelance, adminUploadFile } from "@/lib/db";
 import { REPORTS_BUCKET, supabaseClient } from "@/lib/supabase";
 import { telechargerCommandeTshirts } from "@/lib/pdfAdmin";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const TAILLES = TSHIRT_SIZES_ALL;
 
@@ -181,7 +182,7 @@ export default function TshirtAdmin({
   const [savingLimite, setSavingLimite] = useState(false);
   const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
   const limiteDepassee = !!dateLimite && aujourdhui > dateLimite;
-  const limiteLongue = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const limiteLongue = (iso: string) => premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
   async function saveLimite(valeur: string) {
     if (readOnly || !adminEmail || !adminCode) return;
     setSavingLimite(true);

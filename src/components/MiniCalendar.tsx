@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const JOURS = ["Lu", "Ma", "Me", "Je", "Ve", "Sa", "Di"];
 const MOIS = [
@@ -166,7 +167,7 @@ function CalendarModal({ date, onClose }: { date: Date; onClose: () => void }) {
         <CalendarGrid targetDate={date} displayMonth={displayMonth} displayYear={displayYear} />
         <div className="mt-4 flex items-center justify-between">
           <p className="text-xs text-slate-500">
-            Tournoi le <strong>{date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</strong>
+            Tournoi le <strong>{premierDuMois(date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}</strong>
           </p>
           <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 transition">
             <X className="w-4 h-4 text-slate-400" />

@@ -5,6 +5,7 @@ import { Mail, Send, Paperclip, X, Users, CheckCircle2, Clock, Bell, UserCheck, 
 import { DB } from "@/lib/types";
 import type { EmailDraft } from "@/lib/types";
 import { adminSendEmail, adminDeleteEmailLog, adminClearEmailHistory, adminDraftsList, adminDraftSave, adminDraftDelete } from "@/lib/db";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 type TargetMode = "" | "all" | "paid" | "unpaid" | "news" | "custom";
 
@@ -423,7 +424,7 @@ export default function EmailingAdmin({
               label="Info generale"
               onClick={() => {
                 setSubject("Information SACCB");
-                setBody("Bonjour a tous,\n\n[VOTRE MESSAGE ICI]\n\nN'hesitez pas a nous contacter pour toute question.\n\nSportivement,\nLe bureau du SACCB");
+                setBody("Bonjour à tous,\n\n[VOTRE MESSAGE ICI]\n\nN'hésitez pas à nous contacter pour toute question.\n\nSportivement,\nLe bureau du SACCB");
                 setVariant("info");
                 setTargetMode("news");
               }}
@@ -433,7 +434,7 @@ export default function EmailingAdmin({
               label="Bonne nouvelle"
               onClick={() => {
                 setSubject("Bonne nouvelle au SACCB !");
-                setBody("Bonjour a tous,\n\nNous avons le plaisir de vous annoncer :\n\n[VOTRE BONNE NOUVELLE ICI]\n\nMerci a tous pour votre engagement et votre bonne humeur !\n\nSportivement,\nLe bureau du SACCB");
+                setBody("Bonjour à tous,\n\nNous avons le plaisir de vous annoncer :\n\n[VOTRE BONNE NOUVELLE ICI]\n\nMerci à tous pour votre engagement et votre bonne humeur !\n\nSportivement,\nLe bureau du SACCB");
                 setVariant("bonne_nouvelle");
                 setTargetMode("paid");
               }}
@@ -792,7 +793,7 @@ export default function EmailingAdmin({
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-slate-800 truncate">{log.subject}</p>
               <p className="text-xs text-slate-400">
-                {date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} à {date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                {premierDuMois(date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))} à {date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
                 {" · "}
                 <strong>{log.sentCount ?? log.recipientCount}</strong> destinataire{(log.sentCount ?? log.recipientCount) > 1 ? "s" : ""}
                 {log.status === "partial" && <span className="text-amber-600"> (partiel)</span>}

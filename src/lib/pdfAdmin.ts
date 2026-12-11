@@ -1,6 +1,7 @@
 // 📄 Documents de l'admin (PDF, impression, tableur) : appelables depuis leur page ET depuis « Documents & PDF ».
 // Le code vient tel quel des pages de l'admin (Sondages & AG, Comptabilité, T-shirts, Adhérents).
 import { type DB, type Membre, type SeasonArchive, TSHIRT_SIZES_ALL, getEffectivePrix, getMontantMembre, getTshirtSizesFor } from "@/lib/types";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 // Échappe le HTML pour insertion sûre dans des templates générés
 function escapeHtmlClient(s: string): string {
@@ -38,13 +39,13 @@ export function ouvrirQuestionsAg(db: DB) {
 
   const questions = items.filter((i) => i.type === "question");
   const ameliorations = items.filter((i) => i.type === "amelioration");
-  const today = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  const today = premierDuMois(new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }));
 
   const renderItem = (item: typeof items[number]) => `
     <div class="item ${item.resolved ? "resolved" : ""}">
       <div class="item-header">
         <span class="item-author">${item.anonymous ? "Anonyme" : escapeHtmlClient(item.authorNom || "?")}</span>
-        <span class="item-date">${new Date(item.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</span>
+        <span class="item-date">${premierDuMois(new Date(item.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}</span>
         ${item.resolved ? '<span class="badge-traite">Traité</span>' : ""}
       </div>
       <p class="item-text">${escapeHtmlClient(item.text)}</p>

@@ -44,3 +44,28 @@ test("chaque page a un titre principal (h1) : Tournois, Actualités, Adhésion, 
   // Sur l'accueil (mode « full »), ces blocs restent des sous-titres : le seul h1 est celui de la grande photo
   for (const m of ["actualites", "tournois", "inscription"]) assert.ok(!site.includes(`titrePrincipal={mode === "full"}`), m);
 });
+
+// ─── 🔎 Google : plan du site à jour, bonnes adresses, admin caché ───
+test("Google : le plan du site liste les vraies pages, les pages légales ont leur propre adresse, l'admin n'est pas indexé", () => {
+  const plan = fs.readFileSync(path.join(RACINE, "public/sitemap.xml"), "utf8");
+  for (const p of ["", "inscription/", "tournois/", "actualites/", "contact/", "faq/", "mentions-legales/"]) assert.ok(plan.includes(`<loc>https://saccb.fr/${p}</loc>`), p || "accueil");
+  assert.ok(!plan.includes("#"), "plus d'ancres (#inscription…) dans le plan du site");
+  for (const p of fs.readdirSync(path.join(RACINE, "src/app"))) {
+    const f = path.join(RACINE, "src/app", p, "page.tsx");
+    if (["admin", "apercu-temp"].includes(p) || !fs.existsSync(f) || !plan.includes(`saccb.fr/${p}/`)) continue;
+    assert.ok(fs.readFileSync(f, "utf8").includes(`canonical: "https://saccb.fr/${p}"`), `adresse propre pour /${p}/ (sinon Google la confond avec l'accueil)`);
+  }
+  assert.match(fs.readFileSync(path.join(RACINE, "src/app/admin/layout.tsx"), "utf8"), /robots: \{ index: false/);
+});
+
+test("page introuvable en français (jamais indexée) et un seul nom pour l'espace : « Espace adhérent »", () => {
+  const p = lire("src/app/not-found.tsx");
+  assert.ok(p.includes("Page introuvable") && p.includes("Retour à l&apos;accueil"));
+  assert.match(p, /robots: \{ index: false/);
+  // Plus de « espace membre » dans les textes vus par les adhérents (site + mails du serveur)
+  const textes = ["src/components/Navbar.tsx", "src/components/modals/MemberLoginModal.tsx", "src/components/Site.tsx", "src/components/FAQ.tsx", "src/components/Inscription.tsx", "src/components/Tournois.tsx", "src/components/Rules.tsx", "src/components/Engagement.tsx", "supabase/functions/public-api/index.ts"];
+  for (const f of textes) {
+    const lignes = lire(f).split(/\r?\n/).filter((l) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l)).map((l) => l.replace(/\/\/.*$/, ""));
+    assert.ok(!lignes.some((l) => /espace membre/i.test(l)), f);
+  }
+});

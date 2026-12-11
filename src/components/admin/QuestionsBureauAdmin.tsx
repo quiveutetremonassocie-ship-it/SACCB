@@ -4,8 +4,9 @@ import { useState } from "react";
 import { Lock, Users, Send, Trash2, CheckCircle2 } from "lucide-react";
 import type { DB, QuestionBureau } from "@/lib/types";
 import { adminQuestionRepondre } from "@/lib/db";
+import { premierDuMois } from "@/lib/premierDuMois";
 
-const jour = (d?: string) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "");
+const jour = (d?: string) => (d ? premierDuMois(new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })) : "");
 const aTraiter = (q: QuestionBureau) => !(q.reponse || "").trim() && q.traitee !== true;
 
 /**

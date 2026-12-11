@@ -6,6 +6,7 @@ import { DB, Tournoi, InscritTournoi, joueursCourts } from "@/lib/types";
 import { publicRegisterTournoiWithCovoiturage, memberToggleTournoiIgnored } from "@/lib/db";
 import { MemberSession, accesReserve } from "@/lib/useMemberSession";
 import ChampAdherent from "./ChampAdherent";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -148,7 +149,7 @@ function limiteLisible(dateLimit?: string | null): string {
   if (!d) return dateLimit;
   return d.getDate() === 1
     ? `1er ${d.toLocaleDateString("fr-FR", { month: "long" })}`
-    : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+    : premierDuMois(d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" }));
 }
 
 export default function Tournois({
@@ -364,7 +365,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
     if (!memberSession) return;
     const code = memberSession.memberCode || memberSession.adminCode || sessionStorage.getItem("saccb_member_code") || "";
     if (!code) {
-      alert("Reconnectez-vous à votre espace membre pour modifier vos préférences.");
+      alert("Reconnectez-vous à votre espace adhérent pour modifier vos préférences.");
       return;
     }
     setTogglingIgnored(true);
@@ -386,7 +387,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
     if (!p1 || !p2) { alert("Choisis les deux joueurs."); setSubmitting(false); return; }
     const code = memberSession.memberCode || memberSession.adminCode || sessionStorage.getItem("saccb_member_code") || "";
     if (!code) {
-      alert("Vous devez être connecté à votre espace membre pour vous inscrire à un tournoi.");
+      alert("Vous devez être connecté à votre espace adhérent pour vous inscrire à un tournoi.");
       setSubmitting(false);
       return;
     }
@@ -479,7 +480,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
             </p>
           ) : memberSession && memberSession.paid !== true ? (
             <p className="text-slate-700">
-              <strong>Adhésion à finaliser pour s&apos;inscrire.</strong> Renouvelez votre adhésion de la saison depuis votre espace membre pour pouvoir vous inscrire aux tournois.
+              <strong>Adhésion à finaliser pour s&apos;inscrire.</strong> Renouvelez votre adhésion de la saison depuis votre espace adhérent pour pouvoir vous inscrire aux tournois.
             </p>
           ) : memberSession ? (
             <form onSubmit={readOnly ? (e: React.FormEvent) => { e.preventDefault(); alert("Mode présentation : les inscriptions sont désactivées."); } : regT} className="space-y-4">

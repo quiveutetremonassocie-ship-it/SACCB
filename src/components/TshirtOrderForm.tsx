@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Shirt, CheckCircle2, RefreshCw } from "lucide-react";
 import { fetchPublicDB, memberDemandeChangementTshirt, memberGetMyTshirtOrder, memberSubmitTshirtOrder } from "@/lib/db";
 import { TSHIRT_SIZES_DEFAULT, type TshirtOrder, type TshirtPhoto } from "@/lib/types";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 type Taille = string;
 type Sexe = "H" | "F";
@@ -35,7 +36,7 @@ export default function TshirtOrderForm({
   const [dateLimite, setDateLimite] = useState<string | null>(null); // 📅 AAAA-MM-JJ
   const [lieuRetrait, setLieuRetrait] = useState("Intersport"); // 🏬 magasin de retrait
   const limiteTexte = dateLimite
-    ? new Date(dateLimite + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })
+    ? premierDuMois(new Date(dateLimite + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }))
     : null;
   const bandeauLimite = limiteTexte ? (
     <p className="mb-2 text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-3 py-1.5">

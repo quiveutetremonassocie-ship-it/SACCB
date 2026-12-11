@@ -1,6 +1,7 @@
 import LegalLayout from "@/components/LegalLayout";
 
 export const metadata = {
+  alternates: { canonical: "https://saccb.fr/cgv" },
   title: "CGV — SACCB",
 };
 

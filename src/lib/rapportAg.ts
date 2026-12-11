@@ -1,6 +1,7 @@
 // 📄 Rapport d'activité de la saison pour l'assemblée générale (PDF prêt à présenter)
 import { DB, getMontantMembre } from "./types";
 import { dateISO } from "./agenda";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const BLEU: [number, number, number] = [30, 58, 95];
 const VERT: [number, number, number] = [16, 185, 129];
@@ -13,7 +14,7 @@ const euros = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) + " %" : "-");
 // jsPDF (police standard) n'affiche pas les emojis : on les retire des textes saisis
 const propre = (s: string) => s.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
-const joliDate = (iso: string) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "");
+const joliDate = (iso: string) => (iso ? premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : "");
 
 function rang(r: string | null | undefined): { rank: number; total: number } | null {
   const m = (r || "").trim().match(/^(\d+)\s*\/\s*(\d+)$/);
@@ -128,7 +129,7 @@ export async function telechargerRapportAg(db: DB, opt: OptionsRapport, apercu =
   doc.setFont("helvetica", "normal"); doc.setFontSize(13);
   doc.text(`Saison ${db.y1}-${db.y2} · Badminton Sainte-Adresse (SACCB)`, img ? 52 : 14, 33);
   doc.setFontSize(10);
-  doc.text(`Assemblée générale · document généré le ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`, img ? 52 : 14, 41);
+  doc.text(`Assemblée générale · document généré le ${premierDuMois(new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}`, img ? 52 : 14, 41);
   y = 64;
 
   // ── Chiffres clés (4 tuiles) ──

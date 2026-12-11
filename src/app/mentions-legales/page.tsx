@@ -2,6 +2,7 @@ import LegalLayout from "@/components/LegalLayout";
 import PresidentName from "@/components/PresidentName";
 
 export const metadata = {
+  alternates: { canonical: "https://saccb.fr/mentions-legales" },
   title: "Mentions légales — SACCB",
 };
 

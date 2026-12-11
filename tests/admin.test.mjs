@@ -123,7 +123,15 @@ test("Documents & PDF : les pages de l'admin et Documents & PDF utilisent le MÊ
 });
 
 // ─── 🗂️ Changement de saison : plus rien n'est supprimé, documents des saisons précédentes ───
-const P = await import(compiler("src/lib/pdfAdmin.ts", "pdf-admin.mjs", (s) => s.replace(`from "@/lib/types"`, `from "./types-admin.mjs"`)));
+const PM = await import(compiler("src/lib/premierDuMois.ts", "premier-du-mois.mjs"));
+const P = await import(compiler("src/lib/pdfAdmin.ts", "pdf-admin.mjs", (s) => s.replace(`from "@/lib/types"`, `from "./types-admin.mjs"`).replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`)));
+
+test("dates en français : « 1er » pour le premier du mois, rien d'autre ne change", () => {
+  assert.equal(PM.premierDuMois("1 décembre 2026"), "1er décembre 2026");
+  assert.equal(PM.premierDuMois("lundi 1 juin"), "lundi 1er juin");
+  assert.equal(PM.premierDuMois("1 juil. 2027"), "1er juil. 2027");
+  for (const x of ["11 décembre 2026", "21 mars", "31 mai 2027", "10 janvier"]) assert.equal(PM.premierDuMois(x), x);
+});
 
 test("nouvelle saison : questions AG, sondages et photo des adhérents (payé, montant) sont ARCHIVÉS, plus supprimés ; sauvegarde complète téléchargée avant", () => {
   const src = fs.readFileSync(new URL("../src/components/admin/SeasonSettings.tsx", import.meta.url), "utf8");

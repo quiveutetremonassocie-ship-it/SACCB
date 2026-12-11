@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Medal } from "lucide-react";
 import { InscritTournoi, Tournoi, nomCourt } from "@/lib/types";
 import { dateISO } from "@/lib/agenda";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 type Saison = { y1: number; y2: number; config_tournois?: Tournoi[]; inscrits_tournoi?: InscritTournoi[] };
 type Ligne = { id: string; tournoi: string; date: string; dateTexte: string; partenaires: string[]; rank?: number; total?: number };
@@ -94,7 +95,7 @@ export default function MonParcours({ nom, saisons }: { nom: string; saisons: Sa
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-slate-800 truncate">{l.tournoi}</p>
                       <p className="text-xs text-slate-500 truncate">
-                        {l.date ? new Date(l.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : l.dateTexte}
+                        {l.date ? premierDuMois(new Date(l.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })) : l.dateTexte}
                         {l.partenaires.length > 0 && <> · avec {l.partenaires.map(nomCourt).join(", ")}</>}
                       </p>
                     </div>

@@ -1,5 +1,6 @@
 // 🖨 QR codes à imprimer : une fiche par club (lien + code d'accès) et une pour l'écran géant
 import { InterClub } from "./types";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const SITE = "https://saccb.fr";
 
@@ -13,7 +14,7 @@ export async function imprimerQrCodes(t: InterClub) {
 
   const QRCode = (await import("qrcode")).default;
   const qr = (url: string) => QRCode.toDataURL(url, { width: 520, margin: 1, errorCorrectionLevel: "M", color: { dark: "#0F1B26", light: "#ffffff" } });
-  const date = t.date ? new Date(t.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "";
+  const date = t.date ? premierDuMois(new Date(t.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) : "";
 
   const fiches: string[] = [];
   for (const c of t.clubs) {

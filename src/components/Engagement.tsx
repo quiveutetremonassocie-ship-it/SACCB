@@ -7,6 +7,7 @@ import { Poll, AGItem, ReunionReport, SeasonArchive } from "@/lib/types";
 import { MemberSession } from "@/lib/useMemberSession";
 import { memberVotePoll, memberSubmitAGItem, fetchMyVotes } from "@/lib/db";
 import { clearMemberSession } from "@/lib/useMemberSession";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 type PollPublic = Poll & {
   voteCounts?: Record<number, number>;
@@ -200,7 +201,7 @@ export default function Engagement({
             <Lock className="w-10 h-10 text-slate-400 mx-auto mb-4" />
             <p className="text-slate-700 font-semibold text-lg mb-2">Espace réservé aux adhérents</p>
             <p className="text-slate-500 text-sm mb-5 max-w-md mx-auto">
-              Connectez-vous à votre espace membre pour accéder aux sondages, aux questions de l'AG et aux comptes-rendus de réunions.
+              Connectez-vous à votre espace adhérent pour accéder aux sondages, aux questions de l'AG et aux comptes-rendus de réunions.
             </p>
             <button
               onClick={onLoginRequest}
@@ -354,7 +355,7 @@ export default function Engagement({
 
         {/* COMPTES-RENDUS DE RÉUNION : retirés de la section publique Engagement.
             Ils sont désormais accessibles UNIQUEMENT via la modale dédiée dans
-            l'espace membre (bouton « Comptes-rendus de réunions » dans Mon espace). */}
+            l'espace adhérent (bouton « Comptes-rendus de réunions » dans Mon espace). */}
         {false && reportsOpen && (reunionReports.length > 0 || archivedSeasonsWithReports.length > 0) && (
           <div className="max-w-3xl mx-auto">
             <h3 className="flex items-center gap-2 font-display text-2xl tracking-wider text-slate-800 mb-4">
@@ -432,7 +433,7 @@ function ReportRow({ report: r, isOpen, onToggle }: { report: ReunionReport; isO
           <div className="min-w-0">
             <p className="font-medium text-slate-800 truncate">{r.title}</p>
             <p className="text-xs text-slate-400">
-              {labelType(r.type)} · {new Date(r.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}
+              {labelType(r.type)} · {premierDuMois(new Date(r.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}
             </p>
           </div>
         </div>
@@ -577,7 +578,7 @@ function AGItemCard({ item }: { item: AGItem }) {
           )}
         </div>
         <span className="text-xs text-slate-400 shrink-0">
-          {new Date(item.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
+          {premierDuMois(new Date(item.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }))}
         </span>
       </div>
       <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{item.text}</p>

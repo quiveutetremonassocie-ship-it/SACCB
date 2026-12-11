@@ -69,7 +69,7 @@ export default function Navbar({
           )}
           <button onClick={onMember} className="btn-primary !px-5">
             <UserCircle2 className="w-5 h-5" />
-            {isMember ? "Mon espace" : "Espace membre"}
+            {isMember ? "Mon espace" : "Espace adhérent"}
           </button>
         </div>
 
@@ -100,7 +100,7 @@ export default function Navbar({
           <div className="grid gap-2 pt-3">
             <button onClick={() => { setOpen(false); onMember(); }} className="btn-primary w-full !text-base">
               <UserCircle2 className="w-5 h-5" />
-              {isMember ? "Mon espace" : "Espace membre"}
+              {isMember ? "Mon espace" : "Espace adhérent"}
             </button>
             {(isAdmin || isMember) && (
               <Link href="/admin" onClick={() => setOpen(false)} className="btn-ghost w-full">

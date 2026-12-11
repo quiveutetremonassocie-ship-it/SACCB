@@ -208,7 +208,7 @@ export default function MemberLoginModal({
                 ? "Personnaliser le code"
                 : view === "changeCode"
                 ? "Nouveau code"
-                : "Espace membre"}
+                : "Espace adhérent"}
             </h3>
           </div>
           {view !== "resetPrompt" && view !== "changeCode" && (

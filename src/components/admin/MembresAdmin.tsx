@@ -5,6 +5,7 @@ import { Pencil, Trash2, Receipt, Mail, Search, Users, CheckCircle2, Clock, Send
 import { DB, Membre, FormerMember, remiseSaison } from "@/lib/types";
 import { adminRemiseDecision, adminSendConfirmation, adminSendWelcome, adminResetMemberCode, adminSendPaymentReminder, adminSendVirementReminder, adminFactureFile } from "@/lib/db";
 import { telechargerTableurAdherents } from "@/lib/pdfAdmin";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 export default function MembresAdmin({
   db,
@@ -136,7 +137,7 @@ Le fichier est effacé et l'adhérent devra en renvoyer un depuis son espace.`))
   function VisiteBadge({ m }: { m: Membre }) {
     if (!avecVisites) return null;
     const n = joursDepuis(m.vuLe);
-    const texte = !m.vuLe ? "pas venu depuis le 2 nov. 2026 (début du suivi)" : n === 0 ? "vu aujourd'hui" : n === 1 ? "vu hier" : "vu le " + new Date(m.vuLe + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    const texte = !m.vuLe ? "pas venu depuis le 2 nov. 2026 (début du suivi)" : n === 0 ? "vu aujourd'hui" : n === 1 ? "vu hier" : "vu le " + premierDuMois(new Date(m.vuLe + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" }));
     return <span className={`block text-[10px] ${!m.vuLe ? "text-orange-500" : "text-slate-400"}`} title="Dernière visite sur l'espace adhérent (visible par toi seul)">👀 {texte}</span>;
   }
 
@@ -145,7 +146,7 @@ Le fichier est effacé et l'adhérent devra en renvoyer un depuis son espace.`))
   const changementsRecents = db.membres
     .filter((m) => m.coordonneesModifiees?.length)
     .sort((a, b) => b.coordonneesModifiees![0].at.localeCompare(a.coordonneesModifiees![0].at));
-  const jourFr = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  const jourFr = (iso: string) => premierDuMois(new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }));
   const nomChamp = { email: "mail", tel: "téléphone", type: "catégorie", nom: "nom" } as const;
   function ModifBadge({ m, champ }: { m: Membre; champ: "email" | "tel" | "type" | "nom" }) {
     const h = (m.coordonneesModifiees || []).filter((c) => c.champ === champ);
@@ -1157,7 +1158,7 @@ function FicheAdherent({ m, db, readOnly, onClose, onEdit, onRecu, onPaiement, o
     ...(db.archives || []).flatMap((a) => (a.inscrits_tournoi || []).map((i) => ({ i, t: (a.config_tournois || []).find((t) => t.id === i.tournoiId), saison: `${a.y1}-${a.y2}` }))),
   ].filter((x) => x.t && (x.i.joueurs || "").toLowerCase().includes(nom));
   const tshirts = (db.tshirtOrders || []).filter((o) => o.membreId === m.id);
-  const jour = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "");
+  const jour = (iso?: string) => (iso ? premierDuMois(new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : "");
   const ligne = (titre: string, valeur: React.ReactNode) => (
     <div className="grid grid-cols-[9rem_1fr] gap-3 py-2 border-b border-[#E3EBF1]"><dt className="text-slate-600 font-bold">{titre}</dt><dd className="min-w-0 break-words">{valeur}</dd></div>
   );

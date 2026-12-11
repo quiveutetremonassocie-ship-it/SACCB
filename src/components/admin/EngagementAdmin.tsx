@@ -7,6 +7,7 @@ import QuestionsBureauAdmin from "./QuestionsBureauAdmin";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import { adminNotifyEngagementOpen, adminNotifyNewPoll, adminSendReport } from "@/lib/db";
 import { ouvrirQuestionsAg } from "@/lib/pdfAdmin";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 
 export default function EngagementAdmin({
@@ -474,7 +475,7 @@ function AGTab({ db, onPersist, readOnly }: { db: DB; onPersist: (db: DB) => Pro
                 </span>
                 <span className="text-xs text-slate-400">·</span>
                 <span className="text-xs text-slate-400">
-                  {new Date(item.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}
+                  {premierDuMois(new Date(item.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }))}
                 </span>
                 {item.resolved ? (
                   <span className="text-[10px] uppercase tracking-widest bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">

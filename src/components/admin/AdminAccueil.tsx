@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, CheckCircle2, Circle, Radio } from "lucide-react";
 import { DB, remiseSaison, questionsAGATraiter, questionsBureauATraiter } from "@/lib/types";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 /** 🕒 Date et heure actuelles, rafraîchies à chaque minute (pour éviter de consommer pour rien). */
 function MaintenantFR() {
@@ -25,7 +26,7 @@ function MaintenantFR() {
     };
   }, []);
   if (!maintenant) return null;
-  const date = maintenant.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const date = premierDuMois(maintenant.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
   const heure = maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   return (
     <div className="sm:text-right flex sm:block items-baseline gap-2" aria-live="off">

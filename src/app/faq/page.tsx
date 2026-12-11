@@ -4,7 +4,7 @@ import Site from "@/components/Site";
 export const metadata: Metadata = {
   title: "FAQ — SACCB Badminton Sainte-Adresse | Questions fréquentes",
   description:
-    "Toutes les réponses aux questions fréquentes sur le SACCB : inscription, paiement HelloAsso, tournois, espace membre, installation de l'app, code oublié.",
+    "Toutes les réponses aux questions fréquentes sur le SACCB : inscription, paiement HelloAsso, tournois, espace adhérent, installation de l'app, code oublié.",
   keywords: [
     "FAQ SACCB",
     "questions badminton Sainte-Adresse",

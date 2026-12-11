@@ -4,6 +4,7 @@ import { useState } from "react";
 import { X, Trash2, Pencil, Check, ChevronDown, ChevronUp, Trophy, Users, FileText, Calendar, FileDown, ArrowUpFromLine, Receipt } from "lucide-react";
 import { DB, SeasonArchive, Tournoi, InscritTournoi, ReunionReport, Facture, binomeCourt, nomsCourtsUniques } from "@/lib/types";
 import { ChampsBinome, binomePropre } from "../ChampAdherent";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 export default function ArchiveEditModal({
   db,
@@ -413,7 +414,7 @@ export default function ArchiveEditModal({
                           <div className="min-w-0">
                             <p className="font-medium text-slate-800 text-sm">{f.desc}</p>
                             <p className="text-xs text-slate-400">
-                              {new Date(f.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}
+                              {premierDuMois(new Date(f.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}
                             </p>
                             {f.files && f.files.length > 0 && (
                               <p className="text-[11px] text-slate-500 mt-1">

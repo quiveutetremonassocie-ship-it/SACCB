@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, CalendarPlus, MapPin, Clock, Plus, Pencil, Trash2, X, EyeOff, Eye, Smartphone, Copy, Check } from "lucide-react";
 import type { AgendaEvent } from "@/lib/types";
 import { EvenementAgenda, lienGoogle, telechargerIcs } from "@/lib/agenda";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const COULEUR: Record<EvenementAgenda["genre"], { point: string; badge: string; nom: string }> = {
@@ -54,7 +55,7 @@ function AbonnementAgenda({ lien }: { lien: string }) {
 }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const joliJour = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+const joliJour = (d: string) => premierDuMois(new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }));
 
 /**
  * 📅 Agenda du club.

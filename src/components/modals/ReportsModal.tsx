@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X, FileText, Download, ChevronDown, ChevronUp, Calendar } from "lucide-react";
 import type { ReunionReport } from "@/lib/types";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 const TYPE_LABELS: Record<string, string> = {
   debut_saison: "📋 Début de saison",
@@ -45,10 +46,10 @@ export default function ReportsModal({
     // ISO YYYY-MM-DD
     if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
       const [y, m, d] = dateStr.split("-");
-      return new Date(`${y}-${m}-${d}`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+      return premierDuMois(new Date(`${y}-${m}-${d}`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }));
     }
     try {
-      return new Date(dateStr).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+      return premierDuMois(new Date(dateStr).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }));
     } catch {
       return dateStr;
     }

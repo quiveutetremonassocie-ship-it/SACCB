@@ -9,6 +9,7 @@ import {
 } from "@/lib/classementBwf";
 import type { PhotoJoueur } from "@/lib/photosBwf";
 import { derniersResultats, prochainsTournois, urlCalendrierWikipedia, type TournoiBwf } from "@/lib/calendrierBwf";
+import { premierDuMois } from "@/lib/premierDuMois";
 
 // 🏸 Classement mondial BWF : le top 3 de chaque discipline, sous forme de podium.
 // Composant d'affichage uniquement : les données (et les photos) lui sont données.
@@ -29,7 +30,7 @@ const MARCHES: Record<number, { anneau: string; fond: string; marche: string; ha
   3: { anneau: "ring-orange-300", fond: "from-orange-50 to-white", marche: "from-orange-300 to-orange-400", hauteur: "min-[480px]:h-10 md:h-14", delai: 0 },
 };
 
-const dateLongue = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+const dateLongue = (d: string) => premierDuMois(new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }));
 const initiales = (nom: string) => nom.split(/\s+/).filter(Boolean).slice(0, 2).map((m) => m[0]).join("").toUpperCase();
 
 function Portrait({ nom, photo, taille, anneau, chevauche }: { nom: string; photo?: PhotoJoueur; taille: string; anneau: string; chevauche?: boolean }) {
@@ -201,7 +202,7 @@ function ProchainsTournois({ calendrier, discipline, titre, ouvert, onBasculer }
 }
 
 /** « 17–22 novembre » → « 22 novembre » : on n'indique que la fin du tournoi */
-const jourFin = (fin: string) => new Date(fin + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+const jourFin = (fin: string) => premierDuMois(new Date(fin + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }));
 
 /** « 13–21, 21–18, 21–14 » (du point de vue du vainqueur) → [[13,21],[21,18],[21,14]] ; null si ce n'est pas une suite de manches */
 function lireManches(score: string): [number, number][] | null {
