@@ -185,6 +185,18 @@ test("adresse du visiteur : celle de Cloudflare compte, un X-Forwarded-For inven
   assert.ok(!/true-client-ip|headers\.get\("forwarded"\)/i.test(src), "jamais d'en-tête que le visiteur peut inventer");
 });
 
+test("CORS : seul saccb.fr (et l'ordinateur de développement) peut lire les réponses depuis un navigateur", async () => {
+  const origine = async (o) => (await appeler({ action: "fetch_public" }, undefined, o ? { origin: o } : {})).entetes.get("access-control-allow-origin");
+  assert.equal(await origine("https://saccb.fr"), "https://saccb.fr");
+  assert.equal(await origine("https://www.saccb.fr"), "https://www.saccb.fr");
+  assert.equal(await origine("http://localhost:3000"), "http://localhost:3000");
+  assert.equal(await origine("https://site-pirate.example"), "https://saccb.fr", "un autre site ne peut pas lire la réponse");
+  assert.equal(await origine("https://saccb.fr.pirate.example"), "https://saccb.fr");
+  assert.equal(await origine(null), "https://saccb.fr", "appel sans navigateur : réponse normale");
+  const r = await appeler({ action: "fetch_public" }, undefined, { origin: "https://site-pirate.example" });
+  assert.equal(r.status, 200, "les appels sans navigateur (tâches, sauvegarde) marchent toujours");
+});
+
 // ─── ✏️ Coordonnées changées par l'adhérent ───
 
 test("un adhérent change son mail et son téléphone : c'est noté sur sa fiche, rien d'autre ne bouge, aucun mail", async () => {

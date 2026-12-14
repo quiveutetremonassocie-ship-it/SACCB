@@ -7,6 +7,23 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+// 🌍 Sites autorisés à lire les réponses du serveur depuis un NAVIGATEUR (CORS) : saccb.fr seulement
+// (+ l'ordinateur de développement). Un autre site ne peut plus lire les réponses.
+// Rappel : ça ne bloque pas les appels sans navigateur (tâches GitHub, sauvegarde de nuit, HelloAsso, Brevo,
+// agendas des téléphones) : la vraie protection reste côté serveur (codes, jetons, secrets, limites).
+const ORIGINES_AUTORISEES = new Set(["https://saccb.fr", "https://www.saccb.fr"]);
+export function origineAutorisee(origine: string | null): string {
+  if (origine && (ORIGINES_AUTORISEES.has(origine) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origine))) return origine;
+  return "https://saccb.fr";
+}
+function avecOrigine(req: Request, res: Response): Response {
+  try {
+    res.headers.set("Access-Control-Allow-Origin", origineAutorisee(req.headers.get("origin")));
+    res.headers.append("Vary", "Origin");
+  } catch { /* en-têtes figés (redirection) : rien à faire */ }
+  return res;
+}
+
 // Rate limiting général (par IP, reset au redéploiement)
 const rateLimitMap = new Map<string, { count: number; reset: number }>();
 const RATE_LIMIT = 120; // max 120 requêtes (jour de tournoi : tous les téléphones du gymnase partagent la même IP)
@@ -2371,7 +2388,7 @@ Deno.serve(async (req) => {
         if (data && String((data as { rev?: unknown }).rev ?? "") === cachePublic.rev) { cachePublic.at = Date.now(); frais = true; }
       } catch { /* on recalcule */ }
     }
-    if (frais) return new Response(cachePublic.corps, { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (frais) return avecOrigine(req, new Response(cachePublic.corps, { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }));
   }
   const res = await traiter(req);
   if (res.status === 429) {
@@ -2391,7 +2408,7 @@ Deno.serve(async (req) => {
   // en tâche de fond, ne ralentit pas la réponse
   const tache = ecrireBlocages();
   (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(tache);
-  return res;
+  return avecOrigine(req, res);
 });
 
 async function traiter(req: Request): Promise<Response> {

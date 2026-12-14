@@ -169,7 +169,7 @@ export async function appeler(corps, ip, entetes = {}) {
   if (corps?.action === "fetch_public" && !corps.email && etat.base) derniereEmpreinte = JSON.stringify(etat.base);
   let json = null;
   try { json = JSON.parse(texte); } catch { /* pas du JSON */ }
-  return { status: res.status, texte, json };
+  return { status: res.status, texte, json, entetes: res.headers };
 }
 
 /** Requête brute sur une adresse précise (ex. lien de désinscription appelé par Gmail : POST …?desabonner=JETON) */
