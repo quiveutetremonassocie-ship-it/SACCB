@@ -2416,6 +2416,8 @@ async function traiter(req: Request): Promise<Response> {
     return json({ error: "Method not allowed" }, 405);
   }
 
+  // 🧪 TEMPORAIRE (vérification des en-têtes d'adresse, retiré juste après) : renvoie à l'appelant SES propres en-têtes
+  if (new URL(req.url).searchParams.get("diag") === "ip-2026-12-14") return json({ xff: req.headers.get("x-forwarded-for"), cf: req.headers.get("cf-connecting-ip"), xri: req.headers.get("x-real-ip"), tci: req.headers.get("true-client-ip"), fwd: req.headers.get("forwarded") });
   // Rate limiting
   const ip = req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || "unknown";
   if (isRateLimited(ip)) {
