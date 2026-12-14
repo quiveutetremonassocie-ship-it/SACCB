@@ -1937,7 +1937,17 @@ function createDbAccess(supabaseAdmin: any) {
 const BLOCAGES_MAX = 300;
 const blocagesEnAttente = new Map<string, { ip: string; action: string; motif: string; n: number; debut: string; fin: string }>();
 let blocagesEcritsA = 0;
-const ipClient = (req: Request) => (req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim();
+// 🌐 Adresse du visiteur : UNE seule fonction, utilisée partout (limites par adresse, journal, blocages).
+// Vérifié en ligne le 14/12/2026 :
+// - cf-connecting-ip est posé par Cloudflare devant Supabase (un visiteur qui l'envoie lui-même est refusé) → source sûre ;
+// - x-forwarded-for est réécrit par la plateforme (« visiteur, visiteur, passerelle ») : un X-Forwarded-For inventé n'arrive pas.
+//   Ne JAMAIS prendre son DERNIER élément : c'est la passerelle Supabase, la même pour tout le monde (tous bloqués ensemble).
+// - True-Client-IP et Forwarded passent tels que le visiteur les envoie : ne jamais s'en servir.
+export function ipClient(req: Request): string {
+  const cf = (req.headers.get("cf-connecting-ip") || "").trim();
+  if (cf) return cf;
+  return (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+}
 // IP partiellement masquée (RGPD) : assez pour reconnaître une même source
 const ipMasquee = (ip: string) => ip.includes(":") ? ip.split(":").slice(0, 3).join(":") + ":…" : ip.split(".").slice(0, 3).join(".") + ".x";
 function noterBlocage(ip: string, action: string, motif: string) {
@@ -2416,10 +2426,8 @@ async function traiter(req: Request): Promise<Response> {
     return json({ error: "Method not allowed" }, 405);
   }
 
-  // 🧪 TEMPORAIRE (vérification des en-têtes d'adresse, retiré juste après) : renvoie à l'appelant SES propres en-têtes
-  if (new URL(req.url).searchParams.get("diag") === "ip-2026-12-14") return json({ xff: req.headers.get("x-forwarded-for"), cf: req.headers.get("cf-connecting-ip"), xri: req.headers.get("x-real-ip"), tci: req.headers.get("true-client-ip"), fwd: req.headers.get("forwarded") });
   // Rate limiting
-  const ip = req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || "unknown";
+  const ip = ipClient(req);
   if (isRateLimited(ip)) {
     return json({ error: "Trop de requêtes, réessayez dans une minute." }, 429);
   }

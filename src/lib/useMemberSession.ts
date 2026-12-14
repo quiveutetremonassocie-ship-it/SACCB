@@ -80,6 +80,12 @@ export function enregistrerJetonSession(email: string, jeton: unknown): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, jeton }));
 }
 
+/** 📴 Modifications de l'admin faites hors connexion, pas encore envoyées (copie de la base : effacée à la déconnexion) */
+export const CLE_ADMIN_EN_ATTENTE = "saccb_admin_en_attente";
+/** Au-delà, une copie restée sur l'appareil est effacée (ordinateur partagé : club, mairie…) */
+export const ADMIN_EN_ATTENTE_MAX_MS = 72 * 3600_000;
+
 export function clearMemberSession(): void {
   localStorage.removeItem(STORAGE_KEY);
+  try { localStorage.removeItem(CLE_ADMIN_EN_ATTENTE); } catch { /* ignore */ } // jamais de copie de la base après une déconnexion
 }

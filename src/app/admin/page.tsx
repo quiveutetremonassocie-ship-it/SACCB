@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ShieldCheck, Eye, EyeOff, ArrowLeft, RefreshCw, LogOut, Users } from "lucide-react";
 import { DB } from "@/lib/types";
 import { emptyDB, fetchAdminDBByMember, saveDBByMember, clearTrustToken, fetchPublicDB } from "@/lib/db";
-import { getMemberSession, MemberSession, setMemberSession, clearMemberSession, sessionDurationMs } from "@/lib/useMemberSession";
+import { getMemberSession, MemberSession, setMemberSession, clearMemberSession, sessionDurationMs, CLE_ADMIN_EN_ATTENTE, ADMIN_EN_ATTENTE_MAX_MS } from "@/lib/useMemberSession";
 import { verifyMembre } from "@/lib/db";
 import AdminPanel from "@/components/admin/AdminPanel";
 import Link from "next/link";
@@ -72,7 +72,7 @@ export default function AdminPage() {
   const enAttenteRef = useRef<DB | null>(null);
   const [horsLigne, setHorsLigne] = useState<string | null>(null); // heure de la 1ʳᵉ modification en attente
   const envoiEnCours = useRef(false);
-  const CLE_ATTENTE = "saccb_admin_en_attente";
+  const CLE_ATTENTE = CLE_ADMIN_EN_ATTENTE;
   const garderSurAppareil = (next: DB) => {
     enAttenteRef.current = next;
     setHorsLigne((h) => h || new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
@@ -118,6 +118,13 @@ export default function AdminPage() {
       const brut = localStorage.getItem(CLE_ATTENTE);
       if (!brut) return;
       const s = JSON.parse(brut) as { email?: string; db: DB; base: DB | null; at: string };
+      // 🔒 Copie trop ancienne (ou illisible) : effacée, pour ne pas laisser les données des adhérents sur un appareil
+      const age = Date.now() - new Date(s.at).getTime();
+      if (!(age >= 0 && age <= ADMIN_EN_ATTENTE_MAX_MS)) {
+        localStorage.removeItem(CLE_ATTENTE);
+        alert(`Des modifications faites hors connexion le ${new Date(s.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} n'avaient jamais pu être envoyées. Elles avaient plus de 3 jours et ont été effacées de cet appareil.`);
+        return;
+      }
       if (s.email !== memberSession.email) return;
       if (!confirm(`Des modifications faites hors connexion le ${new Date(s.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} n'ont pas été envoyées.\n\nLes envoyer maintenant ? (ce qui a été fait depuis par d'autres est conservé)`)) {
         localStorage.removeItem(CLE_ATTENTE);
@@ -262,6 +269,12 @@ export default function AdminPage() {
   }
 
   function handleFullLogout() {
+    // 📴 Modifications pas encore envoyées (coupure réseau) : elles seraient effacées avec la déconnexion
+    let enAttente = !!enAttenteRef.current;
+    try { enAttente = enAttente || !!localStorage.getItem(CLE_ATTENTE); } catch { /* ignore */ }
+    if (enAttente && !confirm("⚠️ Des modifications faites sans connexion n'ont pas encore été envoyées.\n\nSi tu te déconnectes maintenant, elles seront perdues.\nSe déconnecter quand même ?")) return;
+    enAttenteRef.current = null;
+    setHorsLigne(null);
     // Déconnexion totale : session + code admin + trust token 2FA
     cleanupOldAdminCodeCache();
     clearTrustToken(); // tous les comptes

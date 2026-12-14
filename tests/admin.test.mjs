@@ -278,3 +278,17 @@ test("archives : on retrouve tout comme avant (binômes et placements, justifica
   assert.equal(d.membres[0].email, "ana@x.fr");
   assert.equal(d.agendaEvents.length, 1);
 });
+
+test("admin hors connexion : la copie de la base gardée sur l'appareil est effacée à la déconnexion et expire après 3 jours", async () => {
+  const stock = new Map();
+  globalThis.localStorage = { getItem: (k) => (stock.has(k) ? stock.get(k) : null), setItem: (k, v) => stock.set(k, String(v)), removeItem: (k) => stock.delete(k) };
+  const S = await import(compiler("src/lib/useMemberSession.ts", "session-admin.mjs"));
+  stock.set(S.CLE_ADMIN_EN_ATTENTE, JSON.stringify({ email: "a@x.fr", db: { membres: [{ nom: "Ana" }] }, at: new Date().toISOString() }));
+  S.clearMemberSession();
+  assert.equal(stock.has(S.CLE_ADMIN_EN_ATTENTE), false, "plus de copie de la base après la déconnexion");
+  assert.equal(S.ADMIN_EN_ATTENTE_MAX_MS, 72 * 3600_000);
+  delete globalThis.localStorage;
+  const page = fs.readFileSync(new URL("../src/app/admin/page.tsx", import.meta.url), "utf8");
+  assert.ok(page.includes("age <= ADMIN_EN_ATTENTE_MAX_MS"), "copie trop ancienne effacée au chargement");
+  assert.ok(page.indexOf("Si tu te déconnectes maintenant, elles seront perdues") < page.indexOf("clearMemberSession();", page.indexOf("function handleFullLogout")), "prévenu avant de perdre des modifications pas envoyées");
+});
