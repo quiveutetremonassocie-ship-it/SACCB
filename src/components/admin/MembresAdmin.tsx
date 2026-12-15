@@ -208,9 +208,9 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
   const basculerTout = () => setSelection(toutCoche ? new Set() : new Set(filtered.map((m) => m.id)));
   const [envoiLot, setEnvoiLot] = useState(false);
 
-  /** 📊 Export de la sélection (ou de la liste affichée) en fichier tableur, ouvrable dans Excel */
+  /** 📋 Export de la sélection (ou de la liste affichée) en PDF (s'ouvre aussi sur iPhone) */
   function exporterTableur(liste: Membre[]) {
-    telechargerTableurAdherents(liste);
+    telechargerTableurAdherents(liste, `${db.y1}-${db.y2}`);
   }
 
   /** 💸 Rappel de paiement à tous les non-payés sélectionnés (une seule confirmation, liste des destinataires affichée) */
@@ -707,13 +707,13 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
         </label>
         {selection.size > 0 ? (
           <>
-            <button onClick={() => exporterTableur(choisis)} className="btn-ghost !min-h-[40px] !py-1.5 !text-sm">Exporter (Excel)</button>
+            <button onClick={() => exporterTableur(choisis)} className="btn-ghost !min-h-[40px] !py-1.5 !text-sm">Exporter (PDF)</button>
             <button onClick={() => { navigator.clipboard?.writeText(choisis.map((m) => m.email).join(", ")).then(() => alert(`${choisis.length} adresse${choisis.length > 1 ? "s" : ""} copiée${choisis.length > 1 ? "s" : ""}.`)).catch(() => alert(choisis.map((m) => m.email).join(", "))); }} className="btn-ghost !min-h-[40px] !py-1.5 !text-sm">Copier les mails</button>
             {!readOnly && <button onClick={relancerSelection} disabled={envoiLot} className="btn-primary !min-h-[40px] !py-1.5 !text-sm">{envoiLot ? "Envoi…" : "Relancer pour le paiement"}</button>}
             <button onClick={() => setSelection(new Set())} className="text-sm font-bold text-slate-600 underline underline-offset-4 min-h-[40px] px-2">Tout désélectionner</button>
           </>
         ) : (
-          <button onClick={() => exporterTableur(filtered)} className="btn-ghost !min-h-[40px] !py-1.5 !text-sm">Exporter la liste affichée (Excel)</button>
+          <button onClick={() => exporterTableur(filtered)} className="btn-ghost !min-h-[40px] !py-1.5 !text-sm">Exporter la liste affichée (PDF)</button>
         )}
       </div>
 

@@ -1,10 +1,13 @@
 "use client";
 
-import { Printer, X } from "lucide-react";
+import { useState } from "react";
+import { Download, X } from "lucide-react";
+import { pdfEmargement } from "@/lib/pdfDocuments";
 import { DB } from "@/lib/types";
 
 export default function EmargementModal({ db, onClose }: { db: DB; onClose: () => void }) {
   const sorted = [...db.membres].sort((a, b) => a.nom.localeCompare(b.nom));
+  const [enCours, setEnCours] = useState(false);
 
   return (
     <div className="fixed inset-0 z-[5000] flex items-center justify-center bg-black/95 p-4 overflow-y-auto">
@@ -35,8 +38,12 @@ export default function EmargementModal({ db, onClose }: { db: DB; onClose: () =
         </table>
 
         <div className="no-print mt-10 flex gap-3">
-          <button onClick={() => window.print()} className="btn-primary flex-1">
-            <Printer className="w-4 h-4" /> Imprimer la liste
+          <button
+            onClick={async () => { setEnCours(true); try { await pdfEmargement({ y1: db.y1, y2: db.y2, membres: sorted }); } finally { setEnCours(false); } }}
+            disabled={enCours}
+            className="btn-primary flex-1"
+          >
+            <Download className="w-4 h-4" /> {enCours ? "Préparation…" : "Télécharger le PDF"}
           </button>
           <button onClick={onClose} className="btn-ghost flex-1">
             <X className="w-4 h-4" /> Fermer

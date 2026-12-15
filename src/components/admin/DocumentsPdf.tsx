@@ -7,7 +7,7 @@ import type { DB, SeasonArchive } from "@/lib/types";
 /** Un bouton qui sort le document tout de suite : action (PDF fabriqué sur place) ou lien vers un PDF déposé */
 export type BoutonDocument = { libelle: string; action?: () => void | Promise<void>; url?: string; groupe?: string /* ex. nom du tournoi, affiché au-dessus de ses boutons */ };
 
-/** 📄 Un document qu'on peut sortir de l'admin (PDF, impression, tableur) et où le trouver */
+/** 📄 Un document qu'on peut sortir de l'admin (PDF, ou tableur pour l'export) et où le trouver */
 export type DocumentAdmin = {
   id: string;
   titre: string;
@@ -95,15 +95,15 @@ export function listeDocuments(db: DB, peutVoir: (section: string) => boolean, a
       docs: [
         {
           id: "adh-emargement", titre: "Feuille d'émargement",
-          contenu: "La liste des adhérents à jour avec une case pour signer, à imprimer (AG, séance, assurance…).",
+          contenu: "La liste des adhérents avec une case pour signer, en PDF à imprimer (AG, séance, assurance…).",
           ou: "Sauvegarde & export → « Émargement »", etat: pl(aJour, "adhérent à jour", "adhérents à jour"),
-          cible: "admin-sauvegarde", boutons: bouton("Imprimer", a.emargement),
+          cible: "admin-sauvegarde", boutons: bouton("Ouvrir", a.emargement),
         },
         peutVoir("membres") && {
-          id: "adh-excel", titre: "Liste des adhérents (Excel)",
-          contenu: "Un tableur avec toutes les fiches. Pour n'en garder qu'une partie (à jour, en attente, étudiants…), filtre d'abord dans « Y aller ».",
-          ou: "Adhérents → « Exporter la liste affichée (Excel) »", etat: pl(db.membres.length, "fiche"), cible: "admin-membres",
-          boutons: bouton("Excel", a.tableurAdherents),
+          id: "adh-excel", titre: "Liste des adhérents (PDF)",
+          contenu: "Toutes les fiches en PDF (nom, email, téléphone, paiement). Pour n'en garder qu'une partie (à jour, en attente, étudiants…), filtre d'abord dans « Y aller ».",
+          ou: "Adhérents → « Exporter la liste affichée (PDF) »", etat: pl(db.membres.length, "fiche"), cible: "admin-membres",
+          boutons: bouton("PDF", a.tableurAdherents),
         },
         peutVoir("membres") && {
           id: "adh-recu", titre: "Reçu d'adhésion d'un adhérent",

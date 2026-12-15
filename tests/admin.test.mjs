@@ -115,7 +115,7 @@ test("Documents & PDF : les pages de l'admin et Documents & PDF utilisent le MÊ
   assert.match(lire("src/components/admin/EngagementAdmin.tsx"), /ouvrirQuestionsAg\(db\)/);
   assert.match(lire("src/components/admin/Accounting.tsx"), /ouvrirBilanFinancier\(db\)/);
   assert.match(lire("src/components/admin/TshirtAdmin.tsx"), /telechargerCommandeTshirts\(db\)/);
-  assert.match(lire("src/components/admin/MembresAdmin.tsx"), /telechargerTableurAdherents\(liste\)/);
+  assert.match(lire("src/components/admin/MembresAdmin.tsx"), /telechargerTableurAdherents\(liste[,)]/);
   const panneau = lire("src/components/admin/AdminPanel.tsx");
   for (const f of ["ouvrirQuestionsAg(db)", "ouvrirBilanFinancier(db)", "telechargerCommandeTshirts(db)", "telechargerTableurAdherents(db.membres)", "telechargerRapportAg(db", "telechargerFicheSite(db", "exporterResultatsPdf(t)", "exporterScoresPdf(t)", "imprimerQrCodes(t)"]) {
     assert.ok(panneau.includes(f), f);
@@ -124,7 +124,8 @@ test("Documents & PDF : les pages de l'admin et Documents & PDF utilisent le MÊ
 
 // ─── 🗂️ Changement de saison : plus rien n'est supprimé, documents des saisons précédentes ───
 const PM = await import(compiler("src/lib/premierDuMois.ts", "premier-du-mois.mjs"));
-const P = await import(compiler("src/lib/pdfAdmin.ts", "pdf-admin.mjs", (s) => s.replace(`from "@/lib/types"`, `from "./types-admin.mjs"`).replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`)));
+compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`));
+const P = await import(compiler("src/lib/pdfAdmin.ts", "pdf-admin.mjs", (s) => s.replace(`from "@/lib/types"`, `from "./types-admin.mjs"`).replace(`from "@/lib/pdfDocuments"`, `from "./pdf-documents.mjs"`)));
 
 test("dates en français : « 1er » pour le premier du mois, rien d'autre ne change", () => {
   assert.equal(PM.premierDuMois("1 décembre 2026"), "1er décembre 2026");
@@ -266,7 +267,7 @@ test("admin : onglet « Archives » et une partie archives dans T-shirts, Inter-
 
 test("archives : on retrouve tout comme avant (binômes et placements, justificatifs, rapport d'AG, Excel) et la saison archivée garde de quoi refaire les documents", () => {
   const comp = fs.readFileSync(new URL("../src/components/admin/ArchivesSaisons.tsx", import.meta.url), "utf8");
-  for (const s of ["Voir les binômes et leur placement", "ouvrirJustificatif(acces, fi.path)", "Rapport d'AG (PDF)", "Liste (Excel)", "Récapitulatif (PDF)", "Questions et idées (PDF)", "Bilan financier", "Feuille d'émargement"]) assert.ok(comp.includes(s), s);
+  for (const s of ["Voir les binômes et leur placement", "ouvrirJustificatif(acces, fi.path)", "Rapport d'AG (PDF)", "Liste (PDF)", "Récapitulatif (PDF)", "Questions et idées (PDF)", "Bilan financier", "Feuille d'émargement"]) assert.ok(comp.includes(s), s);
   const saison = fs.readFileSync(new URL("../src/components/admin/SeasonSettings.tsx", import.meta.url), "utf8");
   for (const s of ["sexe: m.sexe", "email: m.email", "tel: m.tel", "paymentDate: m.paymentDate"]) assert.ok(saison.includes(s), s);
   const archive = { y1: 2025, y2: 2026, membresCount: 2, config_tournois: [{ id: "t", name: "Rouen", date: "2026-01-10" }], inscrits_tournoi: [{ id: "i", tournoiId: "t", joueurs: "A / B", resultat: "2/8" }],
@@ -291,4 +292,36 @@ test("admin hors connexion : la copie de la base gardée sur l'appareil est effa
   const page = fs.readFileSync(new URL("../src/app/admin/page.tsx", import.meta.url), "utf8");
   assert.ok(page.includes("age <= ADMIN_EN_ATTENTE_MAX_MS"), "copie trop ancienne effacée au chargement");
   assert.ok(page.indexOf("Si tu te déconnectes maintenant, elles seront perdues") < page.indexOf("clearMemberSession();", page.indexOf("function handleFullLogout")), "prévenu avant de perdre des modifications pas envoyées");
+});
+
+// ─── 📄 Tous les documents en vrai PDF (l'iPhone n'ouvrait pas les pages à imprimer ni les fichiers Excel) ───
+test("documents : reçu, procuration, émargement, questions AG, bilan, liste des adhérents et QR codes sont de vrais fichiers PDF", async () => {
+  const Doc = await import(compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`)));
+  const o = { retour: true };
+  const estPdf = (b, quoi) => { const x = Buffer.from(b); assert.equal(x.subarray(0, 5).toString(), "%PDF-", quoi); assert.ok(x.length > 1500, quoi); };
+  const membres = [{ nom: "Zoé Łukasz", type: "Etudiant", ok: true, email: "z@x.fr", paymentDate: "2026-09-10" }, { nom: "Paul Durand 🏸", type: "Adulte", ok: false }];
+  estPdf(await Doc.pdfRecu({ nom: "Camille Exemple", y1: 2026, y2: 2027 }, o), "reçu");
+  estPdf(await Doc.pdfRecu({ nom: "admin@saccb.fr", y1: 2026, y2: 2027 }, o), "reçu d'un compte sans fiche");
+  estPdf(await Doc.pdfProcuration({ nomComplet: "Camille Exemple", mandataire: "Dominique Exemple", y1: 2026, y2: 2027 }, o), "procuration");
+  estPdf(await Doc.pdfEmargement({ y1: 2026, y2: 2027, membres }, o), "émargement");
+  estPdf(await Doc.pdfQuestionsAg({ y1: 2026, y2: 2027, items: [] }, o), "questions AG vides");
+  estPdf(await Doc.pdfQuestionsAg({ y1: 2026, y2: 2027, items: [{ type: "question", text: "Créneau ?", authorNom: null, createdAt: "2027-03-01T10:00:00Z", reponse: "Oui" }] }, o), "questions AG");
+  const d = P.donneesBilan({ y1: 2026, y2: 2027, membres: [{ id: "a", nom: "A", type: "Adulte", ok: true, montantPaye: 40 }, { id: "b", nom: "B", type: "Etudiant", ok: false }], factures: [{ date: "2026-10-01", desc: "Volants", montant: 100 }], reportPrecedent: 50, clubConfig: { prixAdulte: 50, prixEtudiant: 30 } });
+  assert.deepEqual([d.adultes.payes, d.adultes.recette, d.adultes.reduits, d.etudiants.total, d.reduits[0].ecart], [1, 40, 1, 1, 10]);
+  estPdf(await Doc.pdfBilan(d, o), "bilan");
+  estPdf(await Doc.pdfListeAdherents(membres, { ...o, saison: "2026-2027" }), "liste des adhérents");
+  estPdf(await Doc.pdfFichesQr("Inter-clubs", [1, 2, 3, 4, 5].map((i) => ({ surTitre: "Tournoi", titre: "Inter-clubs", club: "Club " + i, qr: "", aide: "Scannez", code: "AB12", lien: "https://saccb.fr/interclub/#x" + i })), o), "QR codes (2 pages)");
+  assert.equal(Doc.t("Zoé Łukasz 🏸 − 1ʳᵉ"), "Zoé Lukasz - 1re", "lettres que le PDF sait afficher");
+  assert.equal(Doc.nomFichier("Inter-clubs de mars !"), "Inter-clubs-de-mars");
+});
+
+test("documents : plus aucune page « à imprimer » ni fichier Excel, sauf l'export de « Sauvegarde & export » ; sauvegardes et agendas gardent leur format", () => {
+  const lire = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  for (const f of ["src/components/admin/RecuModal.tsx", "src/components/admin/EmargementModal.tsx", "src/components/modals/ProcurationModal.tsx", "src/lib/pdfAdmin.ts", "src/lib/interclubQr.ts", "src/components/admin/TshirtAdmin.tsx", "src/components/admin/MembresAdmin.tsx", "src/components/admin/ArchivesSaisons.tsx"]) {
+    const s = lire(f);
+    assert.ok(!s.includes("window.print()") && !s.includes("text/csv") && !/\(Excel\)/.test(s), f);
+  }
+  const panneau = lire("src/components/admin/AdminPanel.tsx");
+  assert.ok(panneau.includes("text/csv") && panneau.includes(".json`"), "export CSV et sauvegarde JSON gardés");
+  assert.ok(lire("src/lib/agenda.ts").includes(".ics"), "dates d'agenda en .ics");
 });

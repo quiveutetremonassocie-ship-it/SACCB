@@ -103,7 +103,7 @@ function Partie({ db, a, p, onEmargement, acces }: { db: DB; a: SeasonArchive; p
         </details>
         <Boutons liste={[
           ...(onEmargement && l.length ? [{ libelle: "Feuille d'émargement", action: () => onEmargement(d()) }] : []),
-          ...(l.length ? [{ libelle: "Liste (Excel)", action: () => telechargerTableurAdherents(d().membres) }] : []),
+          ...(l.length ? [{ libelle: "Liste (PDF)", action: () => telechargerTableurAdherents(d().membres, `${a.y1}-${a.y2}`) }] : []),
           ...(acces.peutVoir("saison") ? [{ libelle: "Rapport d'AG (PDF)", action: async () => {
             const { telechargerRapportAg } = await import("@/lib/rapportAg");
             await telechargerRapportAg(d(), { tournois: true, palmares: true, finances: true, detailDepenses: false });

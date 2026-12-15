@@ -1,6 +1,8 @@
 "use client";
 
-import { Printer, X } from "lucide-react";
+import { useState } from "react";
+import { Download, X } from "lucide-react";
+import { pdfRecu } from "@/lib/pdfDocuments";
 import { DB, Membre, getMontantMembre } from "@/lib/types";
 
 export default function RecuModal({
@@ -22,6 +24,7 @@ export default function RecuModal({
     montantEtudiant: number;
   };
 }) {
+  const [enCours, setEnCours] = useState(false);
   let y1: number, y2: number, presidentName: string | undefined, montant: number;
   if (overrides) {
     y1 = overrides.y1;
@@ -93,8 +96,12 @@ export default function RecuModal({
         </div>
 
         <div className="no-print mt-10 flex gap-3">
-          <button onClick={() => window.print()} className="btn-primary flex-1">
-            <Printer className="w-4 h-4" /> Imprimer
+          <button
+            onClick={async () => { setEnCours(true); try { await pdfRecu({ nom: membre.nom, y1, y2, presidentName }); } finally { setEnCours(false); } }}
+            disabled={enCours}
+            className="btn-primary flex-1"
+          >
+            <Download className="w-4 h-4" /> {enCours ? "Préparation…" : "Télécharger le PDF"}
           </button>
           <button onClick={onClose} className="btn-ghost flex-1">
             <X className="w-4 h-4" /> Fermer

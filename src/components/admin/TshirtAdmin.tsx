@@ -337,20 +337,6 @@ export default function TshirtAdmin({
     return "";
   }
 
-  function exportCSV() {
-    const rows: string[][] = [["Prenom", "Nom", "Sexe", "Taille", "Couleur", "Floque", "Date"]];
-    orders.forEach((o) => {
-      rows.push([o.prenom, o.nom, sexeLabel(o.sexe), o.taille, o.couleur || "", o.nomFloque || "", new Date(o.createdAt).toLocaleString("fr-FR")]);
-    });
-    const csv = rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(";")).join("\n");
-    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `tshirts_saccb_${db.y1}_${db.y2}.csv`;
-    link.click();
-  }
-
-
   // 📄 PDF pour le fabricant : Sexe, Taille, Couleur, Floquage, Nom, trié par sexe puis taille
   async function exportFabricantPdf() {
     await telechargerCommandeTshirts(db);
@@ -370,8 +356,8 @@ export default function TshirtAdmin({
         </div>
         <div className="flex items-center gap-2">
           {orders.length > 0 && (
-            <button onClick={exportCSV} className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg flex items-center gap-1">
-              <Download className="w-3.5 h-3.5" /> CSV
+            <button onClick={exportFabricantPdf} className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg flex items-center gap-1">
+              <Download className="w-3.5 h-3.5" /> PDF
             </button>
           )}
           {!readOnly && (

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Printer, X, FileSignature } from "lucide-react";
+import { Download, X, FileSignature } from "lucide-react";
+import { pdfProcuration } from "@/lib/pdfDocuments";
 import { MemberSession } from "@/lib/useMemberSession";
 
 export default function ProcurationModal({
@@ -24,6 +25,7 @@ export default function ProcurationModal({
   const [mandataire, setMandataire] = useState("");
   const [agDate, setAgDate] = useState(""); // YYYY-MM-DD
   const [showPreview, setShowPreview] = useState(false);
+  const [enCours, setEnCours] = useState(false);
 
   const todayFormatted = new Date().toLocaleDateString("fr-FR");
   const agDateFormatted = agDate
@@ -108,7 +110,7 @@ export default function ProcurationModal({
 
             <div className="flex flex-col sm:flex-row gap-2 pt-2">
               <button type="submit" className="btn-primary w-full sm:flex-1">
-                Aperçu &amp; imprimer
+                Aperçu &amp; PDF
               </button>
               <button type="button" onClick={onClose} className="btn-ghost w-full sm:w-auto">
                 Annuler
@@ -191,8 +193,12 @@ export default function ProcurationModal({
 
         {/* Boutons (cachés à l'impression) */}
         <div className="no-print mt-8 sm:mt-10 flex flex-col sm:flex-row gap-2 sm:gap-3">
-          <button onClick={() => window.print()} className="btn-primary w-full sm:flex-1">
-            <Printer className="w-4 h-4" /> Imprimer / PDF
+          <button
+            onClick={async () => { setEnCours(true); try { await pdfProcuration({ nomComplet, mandataire, agDate: agDate || undefined, y1, y2 }); } finally { setEnCours(false); } }}
+            disabled={enCours}
+            className="btn-primary w-full sm:flex-1"
+          >
+            <Download className="w-4 h-4" /> {enCours ? "Préparation…" : "Télécharger le PDF"}
           </button>
           <button onClick={() => setShowPreview(false)} className="btn-ghost w-full sm:w-auto">
             ← Modifier
