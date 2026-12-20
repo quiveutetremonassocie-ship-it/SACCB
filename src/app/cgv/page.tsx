@@ -10,6 +10,7 @@ export default function Page() {
     <LegalLayout
       title="Conditions Générales de Vente"
       subtitle="Adhésion à l'association SACCB"
+      majLe="2026-12-20"
     >
       <section>
         <h2>Article 1 — Objet</h2>
@@ -67,7 +68,7 @@ export default function Page() {
           </li>
           <li>
             <strong>par virement bancaire</strong> sur le compte de l'association. Le RIB est
-            envoyé par email après le choix de ce mode de paiement.
+            envoyé par email une fois l'inscription acceptée par le bureau.
           </li>
         </ul>
         <p>

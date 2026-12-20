@@ -3000,35 +3000,35 @@ async function traiter(req: Request): Promise<Response> {
               category: "Mon compte",
               order: 0,
               question: "J'ai oublié mon code de connexion, que faire ?",
-              answer: "Pas de panique ! Sur la page de connexion (« Espace adhérent » en haut à droite), clique sur le lien « Code oublié ? » juste sous le formulaire. Tu recevras un email contenant un nouveau code temporaire. Connecte-toi avec, puis change-le si tu veux dans l'onglet « Changer mon code personnel » de ton espace adhérent.",
+              answer: "Pas de panique ! Sur la page de connexion (« Espace adhérent » en haut à droite), clique sur le lien « Code oublié ? » juste sous le formulaire. Tu recevras un email avec un lien valable 1 heure : clique dessus et choisis ton nouveau code. Si tu ne vois rien, regarde dans les spams.",
             },
             {
               id: "faq-seed-2",
               category: "Mon compte",
               order: 1,
               question: "Comment changer mon code personnel ?",
-              answer: "Connecte-toi à ton espace adhérent puis clique sur « Changer mon code personnel ». Tu devras saisir ton ancien code et choisir le nouveau (4 caractères minimum).",
+              answer: "Connecte-toi à ton espace adhérent, ouvre « Mon compte », puis clique sur « Changer mon code personnel ». Tu devras saisir ton ancien code et choisir le nouveau (4 caractères minimum).",
             },
             {
               id: "faq-seed-3",
               category: "Mon compte",
               order: 2,
               question: "Comment télécharger mon justificatif d'adhésion ?",
-              answer: "Si tu as déjà payé ta cotisation, tu peux télécharger ton justificatif depuis ton espace adhérent. Clique sur le bouton « Mon justificatif d'adhésion », puis sur « Imprimer » → choisis « Enregistrer au format PDF » dans la boîte de dialogue d'impression de ton navigateur.\n\nC'est pratique pour les impôts ou pour te faire rembourser par ton employeur.",
+              answer: "Si tu as déjà payé ta cotisation, tu peux télécharger ton justificatif depuis ton espace adhérent. Clique sur le bouton « Mon justificatif d'adhésion », puis sur « Télécharger le PDF ».\n\nC'est pratique pour les impôts ou pour te faire rembourser par ton employeur.",
             },
             {
               id: "faq-seed-4",
               category: "Inscription",
               order: 3,
               question: "Comment payer mon adhésion en ligne ?",
-              answer: "Sur la page Inscription, choisis « Paiement en ligne » : tu seras redirigé vers HelloAsso, notre partenaire qui encaisse les cotisations.\n\n⚠️ Attention : à la fin du paiement, HelloAsso propose une « contribution au fonctionnement » cochée par défaut. Cette contribution leur revient (pas au SACCB). Si tu veux juste payer ton adhésion, pense à mettre cette contribution à 0 €.\n\nLe tarif SACCB est fixe : 50 € pour un adulte, 30 € pour un étudiant.",
+              answer: "Sur la page Inscription, choisis « Payer en ligne » : tu seras redirigé vers HelloAsso, notre partenaire qui encaisse les cotisations.\n\n⚠️ Attention : à la fin du paiement, HelloAsso propose une « contribution au fonctionnement » cochée par défaut. Cette contribution leur revient (pas au SACCB). Si tu veux juste payer ton adhésion, pense à mettre cette contribution à 0 €.\n\nLe tarif SACCB est fixe : 50 € pour un adulte, 30 € pour un étudiant.",
             },
             {
               id: "faq-seed-5",
               category: "Inscription",
               order: 4,
               question: "Je préfère payer par virement, comment faire ?",
-              answer: "Lors de ton inscription, choisis « Paiement par virement ». Tu recevras un email confirmant ton inscription en attente, puis tu pourras donner ton règlement à un membre du bureau lors du prochain entraînement.\n\nDès que ton paiement sera validé, tu recevras un email de confirmation avec ton code d'accès.",
+              answer: "Lors de ton inscription, choisis « Virement bancaire ». Le bureau regarde d'abord ton inscription. Une fois acceptée, tu reçois un email avec le RIB de l'association pour faire ton virement.\n\nDès que le virement est reçu, tu reçois un email de confirmation et tu as accès à ton espace adhérent avec le mot de passe choisi à l'inscription.",
             },
             {
               id: "faq-seed-6",
@@ -3049,14 +3049,14 @@ async function traiter(req: Request): Promise<Response> {
               category: "Tournois",
               order: 6,
               question: "Comment m'inscrire à un tournoi ?",
-              answer: "Très simple, en 3 étapes :\n\n1. Connecte-toi à ton espace adhérent (bouton « Espace adhérent » en haut à droite)\n2. Va sur la page Tournois\n3. Sur le tournoi qui t'intéresse, clique sur « S'inscrire » et choisis ton/ta partenaire dans la liste\n\nTu peux aussi cliquer sur « Ajouter à mon agenda » pour avoir un rappel sur ton téléphone le jour J.\n\n💡 Tu peux te désinscrire à tout moment tant que le tournoi n'a pas commencé.",
+              answer: "Très simple, en 3 étapes :\n\n1. Connecte-toi à ton espace adhérent (bouton « Espace adhérent » en haut à droite)\n2. Va sur la page Tournois\n3. Sur le tournoi qui t'intéresse, clique sur « S'inscrire » et choisis ton/ta partenaire dans la liste\n\nTu peux aussi cliquer sur « Ajouter à mon agenda » pour avoir un rappel sur ton téléphone le jour J.\n\n💡 Un empêchement ? Préviens vite un membre du bureau pour qu'il te retire du tournoi. Pour les tournois du club (entre nous), tu peux te désinscrire toi-même dans « Mes tournois ».",
             },
             {
               id: "faq-seed-8",
               category: "Tournois",
               order: 7,
               question: "Je peux changer de binôme après m'être inscrit ?",
-              answer: "Oui ! Tant que le tournoi n'a pas commencé, tu peux te désinscrire puis te réinscrire avec un autre partenaire depuis ton espace adhérent.\n\nSi le tournoi est complet, contacte directement un membre du bureau pour qu'il puisse t'aider à faire le changement.",
+              answer: "Oui, avant le tournoi : contacte un membre du bureau, il fait le changement pour toi.\n\nPour les tournois du club (entre nous), tant que les inscriptions sont ouvertes, tu peux te désinscrire puis te réinscrire avec un autre partenaire dans « Mes tournois ».",
             },
             {
               id: "faq-seed-9",
@@ -3091,7 +3091,7 @@ async function traiter(req: Request): Promise<Response> {
               category: "Communication",
               order: 12,
               question: "Comment me désinscrire de la newsletter ?",
-              answer: "Connecte-toi à ton espace adhérent, puis décoche l'option « Recevoir les emails de l'association » dans tes préférences.\n\nTu continueras à recevoir les emails essentiels (confirmation de paiement, rappels de cotisation, etc.) mais plus les communications optionnelles.",
+              answer: "Connecte-toi à ton espace adhérent, ouvre « Mon compte », puis désactive « News de l'association ». Tu peux aussi cliquer sur le lien de désabonnement en bas de nos mails d'information.\n\nTu continueras à recevoir les emails essentiels (confirmation de paiement, rappels de cotisation, etc.) mais plus les communications optionnelles.",
             },
             {
               id: "faq-seed-14",
@@ -4033,10 +4033,10 @@ async function traiter(req: Request): Promise<Response> {
                <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px; margin: 12px 0;"><p style="margin: 0 0 6px; color: #92400e; font-size: 13px;"><strong>⚠️ Attention au don pré-coché par HelloAsso</strong></p><p style="margin: 0; color: #92400e; font-size: 13px; line-height: 1.5;">À la fin du paiement, HelloAsso propose une « contribution au fonctionnement » qui leur revient (et pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à <strong>0&nbsp;€</strong> si vous voulez juste régler votre cotisation.</p></div>
                <p style="color: #475569;">Une fois votre paiement validé, vous recevrez automatiquement votre confirmation par email.</p>`
             : `<p style="color: #475569; margin: 16px 0 8px;">Vous avez choisi le <strong>paiement par virement</strong>.</p>
-               <p style="color: #475569;">Rapprochez-vous d'un membre du bureau au prochain entraînement pour finaliser votre règlement. Vous recevrez votre confirmation dès que le virement sera validé.</p>`;
+               <p style="color: #475569;">Le bureau regarde d'abord votre demande. Une fois acceptée, vous recevrez un email avec le <strong>RIB de l'association</strong>, puis votre confirmation dès que le virement sera reçu.</p>`;
           const paymentBlockText = isOnline
             ? `Vous avez choisi le paiement en ligne (HelloAsso).\n\nATTENTION : à la fin du paiement, HelloAsso propose une contribution au fonctionnement qui leur est versée (pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à 0 € si vous voulez juste régler votre cotisation.`
-            : `Vous avez choisi le paiement par virement. Rapprochez-vous d'un membre du bureau au prochain entraînement pour finaliser votre règlement.`;
+            : `Vous avez choisi le paiement par virement. Le bureau regarde d'abord votre demande. Une fois acceptée, vous recevrez un email avec le RIB de l'association pour faire votre virement.`;
           sendBrevo(brevoKeyRenew, {
             from: "SACCB <contact@saccb.fr>",
             headers: {
@@ -4129,11 +4129,11 @@ async function traiter(req: Request): Promise<Response> {
         `
         : `
           <p style="color: #475569; margin: 16px 0 8px;">Vous avez choisi le <strong>paiement par virement</strong>.</p>
-          <p style="color: #475569;">Vous recevrez prochainement un email avec le <strong>RIB de l'association</strong> pour effectuer votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace adhérent avec le mot de passe que vous avez choisi à l'inscription.</p>
+          <p style="color: #475569;">Le bureau regarde d'abord votre inscription. Une fois acceptée, vous recevrez un email avec le <strong>RIB de l'association</strong> pour faire votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace adhérent avec le mot de passe que vous avez choisi à l'inscription.</p>
         `;
       const paymentBlockText = isOnline
         ? `Vous avez choisi le paiement en ligne (HelloAsso).\n\nATTENTION : à la fin du paiement, HelloAsso propose une contribution au fonctionnement qui leur est versée (pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à 0 € si vous voulez juste régler votre cotisation.\n\nUne fois votre paiement validé, vous pourrez accéder à votre espace adhérent sur saccb.fr avec le mot de passe que vous avez choisi à l'inscription.`
-        : `Vous avez choisi le paiement par virement.\n\nVous recevrez prochainement un email avec le RIB de l'association pour effectuer votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace adhérent avec le mot de passe que vous avez choisi à l'inscription.`;
+        : `Vous avez choisi le paiement par virement.\n\nLe bureau regarde d'abord votre inscription. Une fois acceptée, vous recevrez un email avec le RIB de l'association pour faire votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace adhérent avec le mot de passe que vous avez choisi à l'inscription.`;
 
       sendBrevo(brevoKeyConfirm, {
         from: "SACCB <contact@saccb.fr>",

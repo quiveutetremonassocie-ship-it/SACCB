@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Badminton Sainte-Adresse — SACCB | Association tous niveaux",
   description:
-    "Badminton à Sainte-Adresse : rejoignez le SACCB, l'association officielle de badminton de la commune. Tournois doubles, créneaux adultes & étudiants, salle Paul Vatine. Inscription en ligne.",
+    "Badminton à Sainte-Adresse : rejoignez le SACCB, association de badminton ouverte à tous les niveaux. Tournois doubles, créneaux adultes & étudiants, salle Paul Vatine. Inscription en ligne.",
   keywords: [
     "badminton Sainte-Adresse",
     "SACCB",
@@ -106,11 +106,6 @@ const jsonLd = {
     { "@type": "AdministrativeArea", name: "Seine-Maritime" },
     { "@type": "AdministrativeArea", name: "Normandie" },
   ],
-  memberOf: [
-    { "@type": "Organization", name: "Fédération Française de Badminton", url: "https://www.ffbad.org" },
-    { "@type": "Organization", name: "Ligue Normandie de Badminton" },
-    { "@type": "Organization", name: "Comité Départemental 76 de Badminton" },
-  ],
   knowsAbout: ["Badminton", "Tournois doubles", "Loisir badminton"],
   audience: { "@type": "Audience", audienceType: "Adultes et étudiants tous niveaux" },
   sameAs: ["https://saccb.fr"],
@@ -134,7 +129,7 @@ const faqJsonLd = {
       name: "Comment s'inscrire au SACCB ?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "L'inscription se fait directement en ligne sur saccb.fr via le formulaire d'inscription. Le paiement peut être effectué en ligne (HelloAsso) ou par virement. Une fois validée, vous recevez votre code d'accès à l'espace adhérent.",
+        text: "L'inscription se fait directement en ligne sur saccb.fr via le formulaire d'inscription. Le paiement peut être effectué en ligne (HelloAsso) ou par virement. Une fois le paiement reçu, vous accédez à l'espace adhérent avec le mot de passe choisi à l'inscription.",
       },
     },
     {

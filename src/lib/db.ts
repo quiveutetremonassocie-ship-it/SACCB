@@ -1204,7 +1204,7 @@ export async function publicRegisterTournoiWithCovoiturage(
 }
 
 // ─── Marquer payé (via Edge Function sécurisée) ───
-export async function publicMarkPaid(membreId: string): Promise<{ ok: boolean }> {
+export async function publicMarkPaid(membreId: string): Promise<{ ok: boolean; paid?: boolean }> {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },

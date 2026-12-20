@@ -466,7 +466,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       {/* Bandeau mode présentation */}
       {db.presentationMode && (
         <div className="fixed top-0 inset-x-0 z-[60] bg-gradient-to-r from-amber-500 to-orange-500 text-white text-center py-1.5 text-xs font-bold tracking-widest uppercase shadow-md">
-          Mode Presentation — Consultation uniquement
+          Mode Présentation — Consultation uniquement
         </div>
       )}
       <Navbar
@@ -765,7 +765,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
                 </div>
                 <div>
                   <h3 className="font-display text-xl tracking-wider text-slate-800">Espace adhérent</h3>
-                  <p className="text-xs text-slate-400">Mode presentation</p>
+                  <p className="text-xs text-slate-400">Mode présentation</p>
                 </div>
               </div>
               <button onClick={() => setDemoPanelOpen(false)} className="text-slate-400 hover:text-slate-600 transition">
@@ -778,7 +778,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
               <div className="relative max-w-sm mx-auto bg-gradient-to-br from-[#0F1B26] to-[#0f2440] border-2 border-blue-400/60 rounded-2xl p-6 shadow-2xl shadow-blue-500/20 overflow-hidden">
                 <div className="absolute -top-10 -right-10 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl" />
                 <div className="font-display text-xl text-blue-400 tracking-widest border-b border-white/10 pb-2 mb-4">MEMBRE OFFICIEL SACCB</div>
-                <div className="text-2xl font-bold uppercase text-white">Visiteur Demo</div>
+                <div className="text-2xl font-bold uppercase text-white">Visiteur Démo</div>
                 <div className="text-xs uppercase tracking-widest text-white/50 mt-1">Saison {db.y1}–{db.y2}</div>
                 <div className="flex items-end justify-between mt-6">
                   <span className="text-xs uppercase tracking-widest text-white/60">Adulte</span>
@@ -806,8 +806,8 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
             </Link>
 
             <p className="text-xs text-center text-slate-400 mt-4">
-              Ceci est un apercu en mode presentation.
-              <br />Les donnees sensibles ne sont pas affichees.
+              Ceci est un aperçu en mode présentation.
+              <br />Les données sensibles ne sont pas affichées.
             </p>
           </div>
         </div>

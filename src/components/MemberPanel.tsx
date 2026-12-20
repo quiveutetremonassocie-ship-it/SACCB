@@ -806,8 +806,8 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
 
             <div className="grid sm:grid-cols-2 gap-5 mb-2">
               <div>
-        {/* Badge membre */}
-        <div className="mb-6">
+        {/* Badge membre : seulement quand l'adhésion est payée */}
+        {session.paid !== false && <div className="mb-6">
           <p className="text-xs uppercase tracking-widest text-slate-400 mb-3 flex items-center gap-1">
             <Trophy className="w-3.5 h-3.5" /> Votre carte membre
           </p>
@@ -815,7 +815,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
           <p className="text-xs text-slate-400 text-center mt-2">
             Faites une capture d&apos;écran pour la conserver.
           </p>
-        </div>
+        </div>}
 
               </div>
               <div className="flex flex-col">

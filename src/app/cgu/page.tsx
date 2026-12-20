@@ -10,6 +10,7 @@ export default function Page() {
     <LegalLayout
       title="Conditions Générales d'Utilisation"
       subtitle="Règles d'utilisation du site saccb.fr"
+      majLe="2026-12-20"
     >
       <section>
         <h2>Article 1 — Objet</h2>
@@ -79,8 +80,8 @@ export default function Page() {
       <section>
         <h2>Article 6 — Cookies et données</h2>
         <p>
-          Le site utilise le stockage local du navigateur (localStorage) pour conserver la session
-          d'administration. Aucun cookie publicitaire ou de traçage tiers n'est utilisé. Pour plus
+          Le site utilise le stockage local du navigateur (localStorage) pour conserver votre session
+          (espace adhérent ou administration). Aucun cookie publicitaire ou de traçage tiers n'est utilisé. Pour plus
           d'informations, consultez la{" "}
           <a href="/politique-confidentialite">Politique de confidentialité</a>.
         </p>

@@ -24,7 +24,7 @@ export default function Footer({ year }: { year: number; onAdmin?: () => void })
         <div className="mt-16 flex items-center justify-center gap-3">
           <span className="text-sm text-[#C9D6E0] font-bold mr-2">Partager le site</span>
           <a
-            href="https://wa.me/?text=Decouvrez%20le%20SACCB%2C%20association%20de%20badminton%20a%20Sainte-Adresse%20!%20https%3A%2F%2Fsaccb.fr"
+            href="https://wa.me/?text=D%C3%A9couvrez%20le%20SACCB%2C%20association%20de%20badminton%20%C3%A0%20Sainte-Adresse%20!%20https%3A%2F%2Fsaccb.fr"
             target="_blank"
             rel="noopener noreferrer"
             className="w-10 h-10 rounded-full bg-[#25D366]/20 hover:bg-[#25D366]/40 flex items-center justify-center transition"
@@ -42,7 +42,7 @@ export default function Footer({ year }: { year: number; onAdmin?: () => void })
             <svg className="w-5 h-5 text-[#1877F2]" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
           </a>
           <button
-            onClick={() => { navigator.clipboard.writeText("https://saccb.fr"); alert("Lien copie !"); }}
+            onClick={() => { navigator.clipboard.writeText("https://saccb.fr"); alert("Lien copié !"); }}
             className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
             title="Copier le lien"
           >

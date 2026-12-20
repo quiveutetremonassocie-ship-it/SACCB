@@ -112,7 +112,7 @@ export default function StatsPubliques({
             Le SACCB en quelques chiffres
           </h2>
           <p className="text-slate-500 max-w-xl mx-auto">
-            Une association qui grandit chaque annee grace a ses membres passionnes.
+            Une association qui grandit chaque année grâce à ses membres passionnés.
           </p>
         </div>
 

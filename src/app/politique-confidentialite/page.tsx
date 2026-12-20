@@ -11,6 +11,7 @@ export default function Page() {
     <LegalLayout
       title="Politique de confidentialité"
       subtitle="Protection de vos données personnelles — Conforme RGPD"
+      majLe="2026-12-20"
     >
       <section>
         <h2>1. Responsable du traitement</h2>
@@ -32,8 +33,11 @@ export default function Page() {
           <li>Nom et prénom</li>
           <li>Adresse e-mail</li>
           <li>Numéro de téléphone</li>
-          <li>Catégorie d'adhésion (adulte / étudiant)</li>
-          <li>Statut du paiement de la cotisation</li>
+          <li>Fille ou garçon (pour les tournois femmes / hommes et les tailles de t-shirt)</li>
+          <li>Catégorie d'adhésion (adulte / étudiant) et, pour les étudiants, le justificatif de scolarité</li>
+          <li>Paiement de la cotisation : montant, date et moyen de paiement (jamais votre numéro de carte, que seul HelloAsso reçoit)</li>
+          <li>Vos choix : droit à l&apos;image et réception des nouvelles du club</li>
+          <li>Inscriptions et résultats aux tournois, commandes de t-shirts, questions au bureau et votes aux sondages</li>
           <li>Date à laquelle vous avez accepté les CGU, les CGV, le règlement intérieur et la présente politique</li>
           <li>Date (le jour seulement) de votre dernière visite sur l&apos;espace adhérent, pour savoir si l&apos;espace est utilisé ; elle n&apos;est visible que par le responsable du site</li>
         </ul>
@@ -66,7 +70,11 @@ export default function Page() {
           </li>
           <li>
             <strong>Le respect des obligations légales</strong> pesant sur l'association (art.
-            6.1.c du RGPD), notamment comptables.
+            6.1.c du RGPD), notamment comptables ;
+          </li>
+          <li>
+            <strong>Votre accord</strong> (art. 6.1.a du RGPD) pour le droit à l&apos;image et les
+            nouvelles du club. Vous pouvez changer d&apos;avis à tout moment.
           </li>
         </ul>
       </section>
@@ -83,7 +91,7 @@ export default function Page() {
             légales.
           </li>
           <li>
-            <strong>Données de session admin :</strong> stockées dans le navigateur (localStorage)
+            <strong>Données de session (adhérent ou admin) :</strong> stockées dans votre navigateur (localStorage)
             et effacées lors de la déconnexion.
           </li>
         </ul>
@@ -99,7 +107,16 @@ export default function Page() {
             données (serveurs situés en Union Européenne) ;
           </li>
           <li>
-            <strong>GitHub, Inc.</strong> pour l'hébergement du site statique.
+            <strong>GitHub, Inc.</strong> pour l'hébergement du site statique ;
+          </li>
+          <li>
+            <strong>HelloAsso</strong> pour les paiements par carte (adhésions et t-shirts) ;
+          </li>
+          <li>
+            <strong>Brevo</strong> et, en secours, <strong>Resend</strong> pour l&apos;envoi des mails du club ;
+          </li>
+          <li>
+            le magasin qui prépare les t-shirts, seulement si vous en commandez un (nom, taille, couleur et flocage).
           </li>
         </ul>
         <p>
@@ -139,7 +156,7 @@ export default function Page() {
         </ul>
         <p>
           Pour exercer ces droits, adressez votre demande par e-mail à{" "}
-          <a href="mailto:hernancm68@hotmail.com">hernancm68@hotmail.com</a>. Une réponse vous sera
+          <a href="mailto:contact@saccb.fr">contact@saccb.fr</a>. Une réponse vous sera
           apportée dans un délai maximum d'un mois.
         </p>
         <p>
@@ -157,8 +174,8 @@ export default function Page() {
         <h2>8. Cookies et traceurs</h2>
         <p>
           Le site saccb.fr n'utilise <strong>aucun cookie publicitaire ni traceur tiers</strong>.
-          Seul le stockage local du navigateur (localStorage) est utilisé pour maintenir la session
-          d'administration active, ce qui ne nécessite pas de consentement préalable selon les
+          Seul le stockage local du navigateur (localStorage) est utilisé pour maintenir votre session
+          (adhérent ou administration) active, ce qui ne nécessite pas de consentement préalable selon les
           lignes directrices de la CNIL.
         </p>
       </section>

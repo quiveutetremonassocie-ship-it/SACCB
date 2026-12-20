@@ -11,6 +11,7 @@ export default function Page() {
     <LegalLayout
       title="Mentions légales"
       subtitle="Conformément à la loi pour la confiance dans l'économie numérique (LCEN)"
+      majLe="2026-12-20"
     >
       <section>
         <h2>1. Éditeur du site</h2>
@@ -21,7 +22,10 @@ export default function Page() {
         </p>
         <ul>
           <li>
-            <strong>Siège social :</strong> Salle Paul Vatine, 30bis Rue Georges Boissaye du Bocage,
+            <strong>Siège social :</strong> 20 rue d&apos;Ignauval, 76310 Sainte-Adresse
+          </li>
+          <li>
+            <strong>Lieu de pratique :</strong> Salle Paul Vatine, 30 bis Rue Georges Boissaye du Bocage,
             76310 Sainte-Adresse
           </li>
           <li>

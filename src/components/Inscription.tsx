@@ -70,7 +70,7 @@ export default function Inscription({
 }) {
   const [deroule, setDeroule] = useState(!replie);
   const Titre = (titrePrincipal ? "h1" : "h2") as "h2";
-  const [done, setDone] = useState<{ personnes: Personne[]; mode: PaymentMode | "remise" } | null>(null);
+  const [done, setDone] = useState<{ personnes: Personne[]; mode: PaymentMode | "remise" | "verification" } | null>(null);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<PaymentMode>("online");
   const [showCode, setShowCode] = useState(false);
@@ -137,18 +137,28 @@ export default function Inscription({
       return;
     }
 
-    Promise.all(pendingIds.map(id => publicMarkPaid(id))).then((results) => {
+    // 💳 HelloAsso prévient le serveur de son côté : on lui laisse une quinzaine de secondes.
+    // « Paiement confirmé » ne s'affiche QUE si le serveur a vraiment reçu le paiement de tout le monde.
+    const verifier = async () => {
+      for (let essai = 0; ; essai++) {
+        const results = await Promise.all(pendingIds.map((id) => publicMarkPaid(id).catch(() => ({ ok: false, paid: false }))));
+        if (results.every((r) => r.ok && r.paid === true) || essai >= 5) return results;
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    };
+    const personnesAffichees = pendingPersonnes.length > 0
+      ? pendingPersonnes
+      : [{ prenom: localStorage.getItem("saccb_pending_membre_nom") || "", nom: "", type: "Adulte" as PersonType }];
+    setDone({ personnes: personnesAffichees, mode: "verification" });
+    verifier().then((results) => {
       localStorage.removeItem("saccb_pending_membre_ids");
       localStorage.removeItem("saccb_pending_membre_id");
       localStorage.removeItem("saccb_pending_membre_nom");
       localStorage.removeItem("saccb_pending_membre_type");
       localStorage.removeItem("saccb_pending_personnes");
 
-      if (results.some(r => r.ok)) {
-        const validPersonnes = pendingPersonnes.length > 0
-          ? pendingPersonnes
-          : [{ prenom: localStorage.getItem("saccb_pending_membre_nom") || "", nom: "", type: "Adulte" as PersonType }];
-        setDone({ personnes: validPersonnes, mode: "online" });
+      if (results.every((r) => r.ok && r.paid === true)) {
+        setDone({ personnes: personnesAffichees, mode: "online" });
         confetti({ particleCount: 130, spread: 75, origin: { y: 0.6 } });
         results.filter(r => r.ok).forEach(() => onMembreAdded());
       }
@@ -430,6 +440,14 @@ export default function Inscription({
                   </p>
                 </div>
               </div>
+            ) : done.mode === "verification" ? (
+              <div className="text-center py-6" role="status">
+                <Clock className="w-14 h-14 text-amber-500 mx-auto mb-3" />
+                <h3 className="text-xl font-bold text-slate-800 mb-2">Paiement en cours de vérification</h3>
+                <p className="text-slate-600 text-sm">
+                  Dès que HelloAsso nous confirme votre paiement, vous recevez un email de confirmation. Vous n&apos;avez rien d&apos;autre à faire.
+                </p>
+              </div>
             ) : done.mode === "online" ? (
               <div className="text-center py-6">
                 <CheckCircle2 className="w-14 h-14 text-emerald-500 mx-auto mb-3" />
@@ -461,21 +479,15 @@ export default function Inscription({
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 text-left">
                   <p className="text-amber-700 text-sm font-semibold mb-1">Paiement en attente</p>
                   <p className="text-slate-600 text-sm mb-2">
-                    Merci. Pour finaliser {done.personnes.length > 1 ? "vos adhésions" : "votre adhésion"}, veuillez vous
-                    rapprocher d&apos;un membre du bureau au prochain
-                    entraînement afin de procéder au règlement.
+                    Merci. Le bureau regarde d&apos;abord {done.personnes.length > 1 ? "vos inscriptions" : "votre inscription"}. Une
+                    fois {done.personnes.length > 1 ? "acceptées" : "acceptée"}, vous recevrez un email avec le RIB de l&apos;association pour faire votre virement.
                   </p>
                   <a href="/contact" className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700 hover:text-amber-900 underline underline-offset-2 transition">
                     📩 Nous contacter
                   </a>
                 </div>
-                <div className="space-y-3">
-                  {done.personnes.map((p, i) => (
-                    <Badge key={i} nom={`${p.prenom} ${p.nom}`} type={p.type === "AdulteRemise" ? "Adulte" : p.type} y1={db.y1} y2={db.y2} />
-                  ))}
-                </div>
-                <p className="text-xs text-slate-500 mt-4 mb-4">
-                  Pensez à faire une capture d&apos;écran de votre badge.
+                <p className="text-xs text-slate-500 mb-4">
+                  Votre carte membre apparaîtra dans votre espace adhérent une fois le paiement reçu.
                 </p>
                 {whatsappEnabled && (
                   <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-500">
@@ -737,7 +749,7 @@ export default function Inscription({
                       <Banknote className={`w-4 h-4 ${mode === "virement" ? "text-amber-500" : "text-slate-400"}`} />
                       <span className="font-semibold text-sm text-slate-800">Virement bancaire</span>
                     </div>
-                    <p className="text-xs text-slate-500">Le RIB vous sera envoyé par email</p>
+                    <p className="text-xs text-slate-500">RIB envoyé par email une fois l&apos;inscription acceptée</p>
                   </button>
                 </div>
 
@@ -750,8 +762,8 @@ export default function Inscription({
                       <Banknote className="w-3.5 h-3.5" /> Paiement par virement
                     </p>
                     <p>
-                      Vous recevrez un email avec le <strong>RIB de l&apos;association</strong> dans
-                      les jours qui viennent, dès que le bureau aura validé votre inscription.
+                      Le bureau regarde d&apos;abord votre inscription. Une fois acceptée, vous recevrez un
+                      email avec le <strong>RIB de l&apos;association</strong>. Ne faites pas de virement avant.
                       Votre adhésion sera définitivement active à réception du virement.
                     </p>
                   </div>

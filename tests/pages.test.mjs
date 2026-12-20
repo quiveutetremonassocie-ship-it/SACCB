@@ -90,3 +90,32 @@ test("remboursement : CGV, FAQ et règlement disent la même chose, et le règle
   assert.match(lire("supabase/functions/public-api/index.ts"), /Puis-je être remboursé de ma cotisation \?[\s\S]{0,40}answer: "Non\. Une fois payée, la cotisation n'est pas remboursée/);
   assert.ok(!/isLoggedIn|onLoginRequest/.test(lire("src/components/Rules.tsx")), "règlement lisible avant de s'inscrire");
 });
+
+test("carte « MEMBRE OFFICIEL » et « Paiement confirmé » : seulement quand le paiement est vraiment reçu", () => {
+  const i = lire("src/components/Inscription.tsx");
+  const ecrans = i.slice(i.indexOf('done.mode === "remise" ? ('));
+  const virement = ecrans.slice(ecrans.indexOf("Paiement en attente"), ecrans.indexOf("<form") > 0 ? ecrans.indexOf("<form") : undefined);
+  assert.ok(!virement.includes("<Badge"), "pas de carte pour un virement pas encore reçu");
+  assert.equal((i.match(/<Badge /g) ?? []).length, 1, "une seule carte : paiement confirmé");
+  assert.ok(i.includes('if (results.every((r) => r.ok && r.paid === true)) {'), "confirmé seulement si le serveur dit payé");
+  assert.ok(i.includes("Paiement en cours de vérification"));
+  assert.match(lire("src/components/MemberPanel.tsx"), /\{session\.paid !== false && <div className="mb-6">/);
+});
+
+test("pages légales : vraie date de mise à jour, siège, pas d'adresse personnelle, pas d'affiliation fausse", () => {
+  for (const p of ["cgu", "cgv", "mentions-legales", "politique-confidentialite"]) {
+    const t = lire(`src/app/${p}/page.tsx`);
+    assert.match(t, /majLe="20\d\d-\d\d-\d\d"/, p);
+    assert.ok(!/hotmail|gmail/.test(t), `${p} : adresse personnelle`);
+  }
+  assert.ok(!/new Date\(/.test(lire("src/components/LegalLayout.tsx")), "la date ne change pas toute seule");
+  assert.match(lire("src/app/mentions-legales/page.tsx"), /Siège social :<\/strong> 20 rue d&apos;Ignauval/);
+  assert.ok(!/memberOf|officielle/.test(lire("src/app/layout.tsx")));
+});
+
+test("virement : partout, le bureau accepte d'abord l'inscription puis envoie le RIB", () => {
+  const s = lire("supabase/functions/public-api/index.ts");
+  assert.ok(!/Rapprochez-vous d'un membre du bureau au prochain/.test(s + lire("src/components/Inscription.tsx")));
+  assert.ok(!/donner ton règlement à un membre du bureau/.test(s));
+  assert.match(lire("src/app/cgv/page.tsx").replace(/\s+/g, " "), /une fois l'inscription acceptée par le bureau/);
+});

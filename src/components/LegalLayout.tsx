@@ -6,10 +6,12 @@ import { ArrowLeft } from "lucide-react";
 export default function LegalLayout({
   title,
   subtitle,
+  majLe,
   children,
 }: {
   title: string;
   subtitle?: string;
+  majLe: string; // 📅 AAAA-MM-JJ : à changer à chaque modification du texte (preuve de la version acceptée)
   children: React.ReactNode;
 }) {
   return (
@@ -35,7 +37,7 @@ export default function LegalLayout({
         </div>
 
         <p className="text-xs text-slate-400 text-center mt-10">
-          Dernière mise à jour : {new Date().toLocaleDateString("fr-FR")}
+          Dernière mise à jour : {majLe.split("-").reverse().join("/")}
         </p>
       </div>
     </main>
