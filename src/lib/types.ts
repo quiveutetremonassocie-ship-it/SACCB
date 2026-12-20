@@ -25,7 +25,7 @@ export type Membre = {
   coordonneesModifiees?: { at: string; champ: "email" | "tel" | "type" | "nom"; avant: string; apres: string }[]; // affiché dans l'admin toute la saison (effacé au changement de saison)
   infosConfirmees?: { saison: string; le: string }; // ✅ l'adhérent a confirmé ses informations au renouvellement
   // 📜 Preuve d'acceptation des CGU, CGV et de la politique de confidentialité — notée par le serveur, jamais modifiable depuis l'admin
-  conditionsAcceptees?: { saison: string; le: string; origine: "inscription" | "renouvellement"; textes: string; reglement?: string };
+  conditionsAcceptees?: { saison: string; le: string; origine: "inscription" | "renouvellement" | "espace"; textes: string; reglement?: string };
   // 💶 Tarif adulte remisé demandé pour une saison (accordé ou refusé par le bureau, à redemander chaque saison)
   remise?: { statut: "demandee" | "acceptee" | "refusee"; saison: string; origine: "inscription" | "renouvellement"; demandeLe: string; decideLe?: string; par?: string };
   // ⚠️ Paiement HelloAsso à vérifier (montant trop faible ou autre formulaire) — noté par le serveur

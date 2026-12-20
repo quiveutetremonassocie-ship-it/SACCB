@@ -11,9 +11,10 @@ import { PRIX } from "@/lib/types";
 import type { ClubConfig, Membre, ReunionReport, OfficialDoc } from "@/lib/types";
 import { useState, useMemo, useEffect } from "react";
 import { MemberSession, clearMemberSession, setMemberSession, getMemberSession } from "@/lib/useMemberSession";
-import { memberChangeCode, memberContact, memberSetType, memberUpdateNewsOptIn, memberToggleRenewalSkip, publicUploadJustificatif } from "@/lib/db";
+import { memberChangeCode, memberContact, accepterConditions, memberSetType, memberUpdateNewsOptIn, memberToggleRenewalSkip, publicUploadJustificatif } from "@/lib/db";
 import { Tournoi, InscritTournoi, SeasonArchive, joueursCourts } from "@/lib/types";
 import ProcurationModal from "./modals/ProcurationModal";
+import BandeauConditions from "@/components/BandeauConditions";
 import TournoisInternes from "./TournoisInternes";
 import MonParcours from "./MonParcours";
 import { membreInterne } from "@/lib/db";
@@ -45,6 +46,7 @@ export default function MemberPanel({
   adherent,
   onJustificatifSent,
   onSessionChange,
+  onConditionsAcceptees,
   ouvrirSur,
   onOuvert,
 }: {
@@ -73,8 +75,9 @@ export default function MemberPanel({
   lienReglement?: string; // 📜 règlement intérieur, cité dans la case à cocher du renouvellement
   justificatifManquant?: boolean;
   justificatifInfo?: { fourni: boolean; date?: string; nom?: string };
-  adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean };
+  adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean; conditionsAFaire?: boolean };
   onJustificatifSent?: () => void;
+  onConditionsAcceptees?: () => void;
 }) {
   const [justifReplace, setJustifReplace] = useState(false);
   // 🎓 Envoi du justificatif de scolarité depuis l'espace membre
@@ -224,6 +227,12 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
   const [renLoading, setRenLoading] = useState(false);
   const [renMsg, setRenMsg] = useState<string | null>(null);
   const [renCond, setRenCond] = useState(false); // 📜 CGU, CGV et confidentialité : à accepter à chaque renouvellement
+  const [condFaites, setCondFaites] = useState(false); // 📜 bandeau accepté pendant cette visite → « Merci »
+  async function accepterBandeau() {
+    const r = await accepterConditions(session.email, session.membreId);
+    if (r.ok) { setCondFaites(true); onConditionsAcceptees?.(); }
+    return r;
+  }
   async function chargerInfos(modifier = false) {
     setRenMsg(null);
     const r = await memberContact(session.email, codeMembre(), session.membreId);
@@ -578,6 +587,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
                 {session.paid === false ? "⏳ Adhésion à régler" : `✓ Adhérent ${y1}–${y2}`}
               </span>
             </div>
+            {(adherent?.conditionsAFaire || condFaites) && <BandeauConditions fait={condFaites} lienReglement={lienReglement} onAccepter={accepterBandeau} />}
             {/* 🏸 Tournois du club : bandeau d'inscription, et le direct quand je joue */}
             <TournoisInternes email={session.email} codeInitial={codePerso} mode="accueil" onVoirTout={() => setOnglet("tournois")} />
         {/* 👑 Bouton d'accès admin (uniquement si le compte a les droits) */}

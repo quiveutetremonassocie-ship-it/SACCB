@@ -610,8 +610,22 @@ export async function adminQuestionRepondre(adminEmail: string, adminCode: strin
   }
 }
 
+// ─── 📜 Accepter CGU / CGV / règlement en un clic depuis l'espace adhérent ───
+export async function accepterConditions(email: string, membreId: string): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: JSON.stringify({ action: "accepter_conditions", email: email.toLowerCase().trim(), membreId, jeton: jetonSession(email), conditionsAcceptees: true }),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Erreur réseau, réessayez." };
+  }
+}
+
 // ─── Vérification session membre (existe encore en DB ? statut payé à jour ?) ───
-export async function checkMemberSession(email: string, membreId: string, code?: string): Promise<{ valid: boolean; paid?: boolean; whatsappLink?: string; justificatifManquant?: boolean; justificatif?: { fourni: boolean; date?: string; nom?: string }; adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean }; agenda?: AgendaAdherent; membreNoms?: string[]; questions?: QuestionAdherent[] }> {
+export async function checkMemberSession(email: string, membreId: string, code?: string): Promise<{ valid: boolean; paid?: boolean; whatsappLink?: string; justificatifManquant?: boolean; justificatif?: { fourni: boolean; date?: string; nom?: string }; adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean; conditionsAFaire?: boolean }; agenda?: AgendaAdherent; membreNoms?: string[]; questions?: QuestionAdherent[] }> {
   try {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",

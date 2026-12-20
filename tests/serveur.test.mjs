@@ -374,6 +374,33 @@ test("preuve d'acceptation des CGV : un enregistrement admin ne peut ni l'efface
   assert.equal(etat.base.membres.find((m) => m.id === "m-paul").conditionsAcceptees, undefined);
 });
 
+test("bandeau de l'espace adhérent : visible si payé sans acceptation, un clic suffit, seulement pour sa propre fiche", async () => {
+  const session = { email: "marie.secrete@exemple.fr", membreId: "m-marie", code: "CodeMarieXy" };
+  const marie = () => etat.base.membres.find((m) => m.id === "m-marie");
+  const bandeau = async (s) => (await appeler({ action: "check_session", ...s })).json.adherent?.conditionsAFaire;
+  assert.equal(await bandeau(session), true);
+  assert.equal(await bandeau({ email: "paul.attente@exemple.fr", membreId: "m-paul" }), false, "pas payé : case du renouvellement");
+
+  assert.equal((await appeler({ action: "accepter_conditions", ...session })).json.ok, false, "sans accepter");
+  assert.equal((await appeler({ action: "accepter_conditions", ...session, membreId: "m-paul", conditionsAcceptees: true })).json.ok, false, "fiche d'un autre");
+  assert.equal((await appeler({ action: "accepter_conditions", ...session, jeton: "faux.jeton", conditionsAcceptees: true })).json.ok, false, "faux jeton");
+  assert.equal(marie().conditionsAcceptees, undefined);
+  assert.equal(etat.base.membres.find((m) => m.id === "m-paul").conditionsAcceptees, undefined);
+
+  const mails = mailsIntercepte().length;
+  assert.equal((await appeler({ action: "accepter_conditions", ...session, conditionsAcceptees: true })).json.ok, true);
+  assert.equal(marie().conditionsAcceptees.saison, "2026-2027");
+  assert.equal(marie().conditionsAcceptees.origine, "espace");
+  assert.equal(mailsIntercepte().length, mails, "aucun mail");
+  assert.equal(await bandeau(session), false, "ne revient plus");
+
+  marie().conditionsAcceptees.le = "2026-12-20T10:00:00Z";
+  await appeler({ action: "accepter_conditions", ...session, conditionsAcceptees: true });
+  assert.equal(marie().conditionsAcceptees.le, "2026-12-20T10:00:00Z", "la première date est gardée");
+  marie().conditionsAcceptees.saison = "2025-2026";
+  assert.equal(await bandeau(session), true, "nouvelle saison : on redemande");
+});
+
 // ─── ✅ Confirmation des informations au renouvellement ───
 
 test("au renouvellement, l'adhérent revoit ses informations, peut corriger son nom, et sa confirmation est notée pour la saison", async () => {

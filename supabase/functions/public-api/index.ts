@@ -1660,7 +1660,7 @@ function prixAdhesion(d: Record<string, unknown>, m: Record<string, unknown>): n
 // 📜 Acceptation des CGU, des CGV et de la politique de confidentialité : date notée par le serveur (preuve).
 // Obligatoire à l'inscription ET à chaque renouvellement. Le texte exact à cette date se retrouve dans l'historique GitHub.
 const MSG_CONDITIONS = "Vous devez accepter les CGU, les CGV, le règlement intérieur et la politique de confidentialité. Si la case n'apparaît pas, actualisez la page.";
-function noterConditions(d: Record<string, unknown>, m: Record<string, unknown>, origine: "inscription" | "renouvellement") {
+function noterConditions(d: Record<string, unknown>, m: Record<string, unknown>, origine: "inscription" | "renouvellement" | "espace") {
   // Le règlement n'est cité que s'il est publié (même règle que la case à cocher) ; on garde l'adresse du PDF accepté
   const pdf = typeof d.clubRulesPdfUrl === "string" ? d.clubRulesPdfUrl : "";
   const reglement = !!pdf || !!String(d.clubRules || "").trim();
@@ -1670,10 +1670,11 @@ function noterConditions(d: Record<string, unknown>, m: Record<string, unknown>,
     ...(pdf ? { reglement: pdf } : {}),
   };
 }
+const conditionsDeLaSaison = (d: Record<string, unknown>, m: Record<string, unknown>) =>
+  (m.conditionsAcceptees as { saison?: string } | undefined)?.saison === saisonCle(d);
 /** Renouvellement confirmé pour la saison : informations vérifiées ET conditions acceptées */
 function renouvellementConfirme(d: Record<string, unknown>, m: Record<string, unknown>): boolean {
-  const deLaSaison = (x: unknown) => (x as { saison?: string } | undefined)?.saison === saisonCle(d);
-  return deLaSaison(m.infosConfirmees) && deLaSaison(m.conditionsAcceptees);
+  return (m.infosConfirmees as { saison?: string } | undefined)?.saison === saisonCle(d) && conditionsDeLaSaison(d, m);
 }
 /** Remise de la saison en cours (une remise d'une saison passée ne compte plus) */
 function remiseSaison(d: Record<string, unknown>, m: Record<string, unknown>): Record<string, unknown> | null {
@@ -6739,6 +6740,21 @@ async function traiter(req: Request): Promise<Response> {
     return json({ ok: true, membreId, adherents, tournois: internes.filter(recent).map((t) => vueInterne(t, membreId)) });
   }
 
+  // 📜 Bandeau de l'espace adhérent : accepter les conditions en un clic (sans mail), pour sa propre fiche
+  if (action === "accepter_conditions") {
+    if (body.conditionsAcceptees !== true) return json({ ok: false, reason: MSG_CONDITIONS }, 400);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const m = (await membreDeSession((d.membres || []) as Record<string, unknown>[], body, ip))?.membre;
+    if (!m) return json({ ok: false, reason: "Session expirée, reconnecte-toi." });
+    if (conditionsDeLaSaison(d, m)) return json({ ok: true, inchange: true }); // déjà fait : on garde la première date
+    noterConditions(d, m, "espace");
+    const { error: saveError } = await saveDB(d);
+    if (saveError) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    return json({ ok: true });
+  }
+
   if (action === "check_session") {
     const email = sanitize(String(body.email || "")).toLowerCase();
     const membreId = String(body.membreId || "");
@@ -6778,6 +6794,7 @@ async function traiter(req: Request): Promise<Response> {
     const adherentInfo = (m: Record<string, unknown> | undefined) =>
       m ? { id: String(m.id || ""), nom: String(m.nom || ""), type: m.type === "Etudiant" ? "Etudiant" : "Adulte", montantPaye: typeof m.montantPaye === "number" ? m.montantPaye : (remiseSaison(d, m)?.statut === "acceptee" ? prixRemise(d) : undefined), ok: m.ok === true,
         infosConfirmees: renouvellementConfirme(d, m),
+        conditionsAFaire: m.ok === true && !conditionsDeLaSaison(d, m), // 📜 bandeau (non payé : c'est la case du renouvellement)
         remise: (remiseSaison(d, m)?.statut as string | undefined) || undefined, lienRemise: remiseSaison(d, m)?.statut === "acceptee" ? lienRemise(d) : undefined } : undefined;
     // 🎓 État du justificatif d'une fiche étudiante pour la saison en cours
     const justifInfo = (m: Record<string, unknown> | undefined) => {
