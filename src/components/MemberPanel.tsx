@@ -39,6 +39,7 @@ export default function MemberPanel({
   officialDocs = [],
   officialDocsOpen = false,
   smashUrl,
+  lienReglement = "",
   justificatifManquant = false,
   justificatifInfo,
   adherent,
@@ -69,6 +70,7 @@ export default function MemberPanel({
   officialDocs?: OfficialDoc[];
   officialDocsOpen?: boolean;
   smashUrl?: string;
+  lienReglement?: string; // 📜 règlement intérieur, cité dans la case à cocher du renouvellement
   justificatifManquant?: boolean;
   justificatifInfo?: { fourni: boolean; date?: string; nom?: string };
   adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean };
@@ -221,12 +223,13 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
   const [renCharge, setRenCharge] = useState(false);
   const [renLoading, setRenLoading] = useState(false);
   const [renMsg, setRenMsg] = useState<string | null>(null);
-  async function chargerInfos() {
+  const [renCond, setRenCond] = useState(false); // 📜 CGU, CGV et confidentialité : à accepter à chaque renouvellement
+  async function chargerInfos(modifier = false) {
     setRenMsg(null);
     const r = await memberContact(session.email, codeMembre(), session.membreId);
     if (!r.ok) { setRenMsg(r.reason || "Impossible de lire vos informations."); return; }
     setRenNom(r.nom || session.nom); setRenEmail(r.email || session.email); setRenTel(r.tel || "");
-    if (r.infosConfirmees) setInfosOk(true);
+    if (r.infosConfirmees && !modifier) setInfosOk(true);
     setRenCharge(true);
   }
   useEffect(() => {
@@ -236,10 +239,11 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
     const nouvelEmail = renEmail.trim().toLowerCase();
     const changeEmail = nouvelEmail !== session.email.toLowerCase();
     if (!renNom.trim() || !nouvelEmail) { setRenMsg("Indiquez votre nom et votre adresse mail."); return; }
+    if (!renCond) { setRenMsg("Cochez la case pour accepter les conditions de l'adhésion."); return; }
     if (changeEmail && !confirm(`Votre nouvelle adresse sera « ${nouvelEmail} ».\n\nC'est elle que vous utiliserez pour vous connecter et qui recevra les mails du club. Continuer ?`)) return;
     setRenLoading(true);
     setRenMsg(null);
-    const r = await memberContact(session.email, codeMembre(), session.membreId, { newNom: renNom.trim(), newEmail: nouvelEmail, newTel: renTel.trim(), confirmer: true });
+    const r = await memberContact(session.email, codeMembre(), session.membreId, { newNom: renNom.trim(), newEmail: nouvelEmail, newTel: renTel.trim(), confirmer: true, conditionsAcceptees: renCond });
     setRenLoading(false);
     if (!r.ok) { setRenMsg(r.reason || "Erreur, réessayez."); return; }
     const s = { ...session, email: r.email || session.email, nom: r.nom || session.nom, ...(r.jeton ? { jeton: r.jeton } : {}) };
@@ -620,6 +624,17 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
                     <input className="input !text-sm" type="tel" value={renTel} onChange={(e) => setRenTel(e.target.value)} />
                   </label>
                 </div>
+                <label className="flex items-start gap-2 mt-3 cursor-pointer select-none text-xs text-slate-600 leading-snug">
+                  <input type="checkbox" checked={renCond} onChange={(e) => setRenCond(e.target.checked)} className="mt-0.5 w-4 h-4 shrink-0 accent-emerald-600" />
+                  <span>
+                    J&apos;accepte les{" "}
+                    <a href="/cgu" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">CGU</a>,{" "}
+                    les <a href="/cgv" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">CGV</a>
+                    {lienReglement && <>, le <a href={lienReglement} target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">règlement intérieur</a></>}
+                    {" "}et la{" "}
+                    <a href="/politique-confidentialite" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">politique de confidentialité</a>. La cotisation n&apos;est pas remboursable. <span className="text-red-500">*</span>
+                  </span>
+                </label>
                 {renMsg && <p className="text-xs text-center font-semibold text-red-500 mt-2">{renMsg}</p>}
                 <button onClick={confirmerInfos} disabled={renLoading || !renCharge} className="mt-3 w-full text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl py-2.5 disabled:opacity-50">
                   {renLoading ? "Enregistrement…" : "✅ Mes informations sont correctes"}
@@ -627,7 +642,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
               </div>
             ) : (
               <p className="text-xs text-emerald-700 mb-3">
-                ✅ Informations confirmées · <button onClick={() => { setInfosOk(false); chargerInfos(); }} className="underline">modifier</button>
+                ✅ Informations confirmées, conditions acceptées · <button onClick={() => { setInfosOk(false); setRenCond(false); chargerInfos(true); }} className="underline">modifier</button>
               </p>
             )}
             {infosOk && (

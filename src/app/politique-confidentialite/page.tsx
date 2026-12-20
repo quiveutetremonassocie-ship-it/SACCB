@@ -34,6 +34,7 @@ export default function Page() {
           <li>Numéro de téléphone</li>
           <li>Catégorie d'adhésion (adulte / étudiant)</li>
           <li>Statut du paiement de la cotisation</li>
+          <li>Date à laquelle vous avez accepté les CGU, les CGV, le règlement intérieur et la présente politique</li>
           <li>Date (le jour seulement) de votre dernière visite sur l&apos;espace adhérent, pour savoir si l&apos;espace est utilisé ; elle n&apos;est visible que par le responsable du site</li>
         </ul>
         <p>

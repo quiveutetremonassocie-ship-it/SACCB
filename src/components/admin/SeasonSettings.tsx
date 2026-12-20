@@ -284,6 +284,7 @@ export default function SeasonSettings({
         // pour refaire le rapport d'AG (hommes / femmes) et la liste Excel de la saison
         ...(m.sexe ? { sexe: m.sexe } : {}), ...(m.email ? { email: m.email } : {}), ...(m.tel ? { tel: m.tel } : {}),
         ...(m.paymentDate ? { paymentDate: m.paymentDate } : {}), ...(m.paymentMethod ? { paymentMethod: m.paymentMethod } : {}),
+        ...(m.conditionsAcceptees ? { conditionsAcceptees: m.conditionsAcceptees } : {}), // 📜 preuve d'acceptation des CGV
       })),
       prix: getEffectivePrix(db),
     });

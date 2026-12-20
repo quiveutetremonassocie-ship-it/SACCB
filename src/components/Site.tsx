@@ -599,8 +599,6 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
               clubRules={db.clubRules ?? ""}
               clubRulesPdfUrl={db.clubRulesPdfUrl}
               clubRulesPdfName={db.clubRulesPdfName}
-              memberSession={displaySession}
-              onLoginRequest={db.presentationMode ? () => {} : () => setMemberLoginOpen(true)}
             />
           </FadeInSection>
         )}
@@ -749,6 +747,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
           officialDocs={db.officialDocs ?? []}
           officialDocsOpen={db.officialDocsOpen === true}
           smashUrl={db.smashUrl}
+          lienReglement={db.clubRulesPdfUrl || (db.clubRules?.trim() ? "/#rules" : "")}
           onSessionChange={setMemberSession}
           ouvrirSur={ouvrirMembre}
           onOuvert={() => setOuvrirMembre(null)}

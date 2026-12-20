@@ -136,7 +136,7 @@ export default function RulesAdmin({
         <div>
           <h3 className="font-display text-2xl tracking-wider text-slate-800">Règles de l'association</h3>
           <p className="text-xs text-slate-400">
-            Visibles par tous les adhérents connectés. Restent permanentes (non archivées avec les saisons).
+            Visibles par tous sur le site : on doit pouvoir les lire avant de s&apos;inscrire. Restent permanentes (non archivées avec les saisons).
           </p>
         </div>
       </div>

@@ -491,6 +491,7 @@ export async function publicAddMembre(membre: {
   code?: string;
   newsOptIn?: boolean;
   photoConsent?: boolean;
+  conditionsAcceptees?: boolean; // 📜 case « J'accepte les conditions » (CGU, CGV, confidentialité) : obligatoire
   sexe?: "F" | "H";
   grouped?: boolean; // true = inscription groupée, ne pas écraser les autres membres du même email
   remiseDemandee?: boolean; // 💶 demande de tarif adulte remisé (accord du bureau)
@@ -1012,7 +1013,7 @@ export async function memberContact(
   email: string,
   code: string,
   membreId: string,
-  changes?: { newEmail?: string; newTel?: string; newNom?: string; confirmer?: boolean }
+  changes?: { newEmail?: string; newTel?: string; newNom?: string; confirmer?: boolean; conditionsAcceptees?: boolean }
 ): Promise<{ ok: boolean; nom?: string; email?: string; tel?: string; infosConfirmees?: boolean; inchange?: boolean; nbFiches?: number; jeton?: string; reason?: string }> {
   try {
     const res = await fetch(EDGE_FUNCTION_URL, {

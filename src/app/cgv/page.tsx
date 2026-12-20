@@ -76,13 +76,15 @@ export default function Page() {
       </section>
 
       <section>
-        <h2>Article 5 — Droit de rétractation</h2>
+        <h2>Article 5 — Droit de rétractation et remboursement</h2>
         <p>
           Conformément à l'article L.221-28 du Code de la consommation, le droit de rétractation ne
           s'applique pas aux services liés à des activités de loisirs fournis à une date ou une
-          période déterminée. Toutefois, l'association peut, à titre exceptionnel et sur décision
-          du bureau, procéder au remboursement de la cotisation en cas de force majeure dûment
-          justifiée (déménagement, raisons médicales, etc.).
+          période déterminée.
+        </p>
+        <p>
+          Une fois payée, la cotisation n'est pas remboursée, y compris en cas de départ volontaire
+          en cours de saison. Cette règle figure aussi dans le règlement intérieur de l'association.
         </p>
       </section>
 
@@ -114,7 +116,7 @@ export default function Page() {
         <h2>Article 8 — Exclusion</h2>
         <p>
           Le bureau de l'association se réserve le droit d'exclure, sans remboursement, tout
-          adhérent dont le comportement serait contraire au règlement intérieur, aux valeurs du
+          adhérent dont le comportement serait contraire au règlement intérieur, aux valeurs de
           l’association ou qui mettrait en danger la sécurité des autres membres.
         </p>
       </section>

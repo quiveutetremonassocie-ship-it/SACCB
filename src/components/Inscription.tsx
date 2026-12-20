@@ -93,6 +93,8 @@ export default function Inscription({
   const [bureauWarningAccepted, setBureauWarningAccepted] = useState(false);
   const whatsappEnabled = db.whatsappEnabled === true || !!db.whatsappLink;
 
+  // 📜 Règlement intérieur : lisible par tous avant de s'inscrire (PDF, sinon la section « Règles » de l'accueil)
+  const lienReglement = db.clubRulesPdfUrl || (db.clubRules?.trim() ? "/#rules" : "");
   const remaining = quota - membresCount;
   const progress = Math.min((membresCount / quota) * 100, 100);
   // 💶 Le tarif remisé n'est jamais affiché : il est donné par le bureau après accord
@@ -178,7 +180,7 @@ export default function Inscription({
     const tel = sharedTel.trim();
 
     if (!rgpdOk) {
-      alert("Vous devez accepter les CGU et la politique de confidentialité.");
+      alert("Vous devez accepter les CGU, les CGV, le règlement intérieur et la politique de confidentialité.");
       return;
     }
 
@@ -289,6 +291,7 @@ export default function Inscription({
         code: personCode,
         newsOptIn,
         photoConsent,
+        conditionsAcceptees: rgpdOk, // 📜 CGU + CGV + confidentialité : le serveur note la date (preuve)
         sexe: p.sexe,
         grouped: isGrouped,
         website: honeypot,
@@ -768,10 +771,12 @@ export default function Inscription({
                   <br />
                   <span className="text-xs text-slate-500">
                     En m&apos;inscrivant, j&apos;accepte les{" "}
-                    <a href="/cgu" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">CGU</a>
+                    <a href="/cgu" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">CGU</a>,
+                    {" "}les <a href="/cgv" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">CGV</a>
+                    {lienReglement && <>, le <a href={lienReglement} target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">règlement intérieur</a></>}
                     {" "}et la{" "}
                     <a href="/politique-confidentialite" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">politique de confidentialité</a>.
-                    Mes données sont utilisées uniquement pour la gestion de l’association.
+                    {" "}La cotisation n&apos;est pas remboursable. Mes données sont utilisées uniquement pour la gestion de l’association.
                   </span>
                 </span>
               </label>

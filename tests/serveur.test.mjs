@@ -143,7 +143,7 @@ test("fusion des modifications : ajouts et suppressions des deux côtés conserv
 // ─── Inscriptions et mails ───
 
 test("une inscription enregistre l'adhérent avec un code chiffré, et le mail est préparé pour lui seul (jamais envoyé)", async () => {
-  const r = await appeler({ action: "add_membre", nom: "Nina Nouvelle", email: "nina@exemple.fr", tel: "0633445566", type: "Adulte", paymentMethod: "virement", code: "CodeNina1" });
+  const r = await appeler({ action: "add_membre", conditionsAcceptees: true, nom: "Nina Nouvelle", email: "nina@exemple.fr", tel: "0633445566", type: "Adulte", paymentMethod: "virement", code: "CodeNina1" });
   assert.equal(r.json?.ok, true, r.texte);
   const nina = etat.base.membres.find((m) => m.email === "nina@exemple.fr");
   assert.ok(nina, "adhérente ajoutée");
@@ -158,7 +158,7 @@ test("une inscription enregistre l'adhérent avec un code chiffré, et le mail e
 });
 
 test("on ne peut pas réinscrire par-dessus un adhérent déjà à jour", async () => {
-  const r = await appeler({ action: "add_membre", nom: "Faux Marie", email: "marie.secrete@exemple.fr", tel: "0600000000", type: "Adulte", code: "Pirate123" });
+  const r = await appeler({ action: "add_membre", conditionsAcceptees: true, nom: "Faux Marie", email: "marie.secrete@exemple.fr", tel: "0600000000", type: "Adulte", code: "Pirate123" });
   assert.notEqual(r.json?.ok, true);
   assert.equal(etat.base.membres.find((m) => m.id === "m-marie").code, "CodeMarieXy", "le code de Marie n'a pas changé");
 });
@@ -278,7 +278,7 @@ test("au renouvellement, un adhérent pas encore payé peut passer d'étudiant �
 const sujets = () => mailsIntercepte().map((m) => `${m.subject} → ${JSON.stringify(m.to)} :: ${m.htmlContent || m.html || ""}`);
 
 test("inscription avec demande de tarif remisé : en attente, le bureau est prévenu, puis l'accord envoie le lien pour payer", async () => {
-  const r = await appeler({ action: "add_membre", nom: "Rémi Remise", email: "remi@exemple.fr", tel: "0644556677", type: "Adulte", paymentMethod: "online", code: "CodeRemi1", remiseDemandee: true });
+  const r = await appeler({ action: "add_membre", conditionsAcceptees: true, nom: "Rémi Remise", email: "remi@exemple.fr", tel: "0644556677", type: "Adulte", paymentMethod: "online", code: "CodeRemi1", remiseDemandee: true });
   assert.equal(r.json?.ok, true, r.texte);
   const remi = etat.base.membres.find((m) => m.email === "remi@exemple.fr");
   assert.equal(remi.type, "Adulte");
@@ -300,7 +300,7 @@ test("inscription avec demande de tarif remisé : en attente, le bureau est pré
 });
 
 test("refus du tarif remisé : un nouvel inscrit doit refaire son inscription, un ancien adhérent choisit dans son espace", async () => {
-  await appeler({ action: "add_membre", nom: "Nouveau Refus", email: "nouveau@exemple.fr", tel: "0655667788", type: "Adulte", code: "CodeNouv1", remiseDemandee: true });
+  await appeler({ action: "add_membre", conditionsAcceptees: true, nom: "Nouveau Refus", email: "nouveau@exemple.fr", tel: "0655667788", type: "Adulte", code: "CodeNouv1", remiseDemandee: true });
   const nouveau = etat.base.membres.find((m) => m.email === "nouveau@exemple.fr");
   etat.appelsExterieurs = [];
   await appeler({ action: "admin_remise_decision", adminEmail: ADMIN.email, adminCode: ADMIN.code, membreId: nouveau.id, accepter: false });
@@ -317,13 +317,70 @@ test("refus du tarif remisé : un nouvel inscrit doit refaire son inscription, u
   assert.equal(etat.base.membres.find((m) => m.id === "m-paul").remise.statut, "refusee");
 });
 
+// ─── 📜 CGU + CGV + confidentialité : acceptées et prouvées ───
+
+test("inscription : refusée sans accepter CGU, CGV et confidentialité ; sinon la date est notée pour la saison", async () => {
+  const fiche = { action: "add_membre", nom: "Nina Nouvelle", email: "nina@exemple.fr", tel: "0633445566", type: "Adulte", paymentMethod: "virement", code: "CodeNina1" };
+  const avant = etat.base.membres.length;
+  for (const v of [undefined, false, "oui"]) {
+    const refus = await appeler({ ...fiche, conditionsAcceptees: v });
+    assert.equal(refus.json?.ok, false, String(v));
+    assert.match(refus.json.reason, /CGV/);
+  }
+  assert.equal(etat.base.membres.length, avant, "rien n'est créé sans acceptation");
+  const r = await appeler({ ...fiche, conditionsAcceptees: true });
+  assert.equal(r.json?.ok, true, r.texte);
+  const c = etat.base.membres.find((m) => m.email === "nina@exemple.fr").conditionsAcceptees;
+  assert.equal(c.saison, "2026-2027");
+  assert.equal(c.origine, "inscription");
+  assert.match(c.textes, /CGU, CGV/);
+  // Règlement intérieur publié : cité dans la preuve, avec l'adresse du PDF accepté
+  etat.base.clubRulesPdfUrl = "https://stockage.exemple/reglement-2026.pdf";
+  await appeler({ ...fiche, nom: "Léo Nouveau", email: "leo.nouveau@exemple.fr", conditionsAcceptees: true });
+  const l = etat.base.membres.find((m) => m.email === "leo.nouveau@exemple.fr").conditionsAcceptees;
+  assert.match(l.textes, /règlement intérieur/);
+  assert.equal(l.reglement, "https://stockage.exemple/reglement-2026.pdf");
+  assert.ok(Math.abs(Date.now() - new Date(c.le).getTime()) < 60_000, "date du serveur");
+});
+
+test("renouvellement : pas de confirmation sans accepter les conditions ; une acceptation d'une autre saison ne compte pas", async () => {
+  const paul = () => etat.base.membres.find((m) => m.id === "m-paul");
+  const base = { action: "member_contact", email: "paul.attente@exemple.fr", code: "CodePaul", membreId: "m-paul" };
+  const refus = await appeler({ ...base, confirmer: true });
+  assert.equal(refus.json?.ok, false);
+  assert.match(refus.json.reason, /CGV/);
+  assert.equal(paul().infosConfirmees, undefined);
+  // infos déjà confirmées avant la mise en place de la case, ou conditions d'une saison passée : on redemande
+  paul().infosConfirmees = { saison: "2026-2027", le: "2026-09-01T10:00:00Z" };
+  assert.equal((await appeler(base)).json.infosConfirmees, false);
+  paul().conditionsAcceptees = { saison: "2025-2026", le: "2025-09-01T10:00:00Z", origine: "inscription", textes: "CGU, CGV" };
+  assert.equal((await appeler(base)).json.infosConfirmees, false);
+  const r = await appeler({ ...base, confirmer: true, conditionsAcceptees: true });
+  assert.equal(r.json?.infosConfirmees, true, r.texte);
+  assert.equal(paul().conditionsAcceptees.saison, "2026-2027");
+  assert.equal(paul().conditionsAcceptees.origine, "renouvellement");
+});
+
+test("preuve d'acceptation des CGV : un enregistrement admin ne peut ni l'effacer ni l'inventer", async () => {
+  const marie = etat.base.membres.find((m) => m.id === "m-marie");
+  marie.conditionsAcceptees = { saison: "2026-2027", le: "2026-09-02T10:00:00Z", origine: "inscription", textes: "CGU, CGV" };
+  const lu = (await appeler({ action: "admin_fetch", email: ADMIN.email, code: ADMIN.code })).json;
+  const db = structuredClone(lu.data);
+  delete db.membres.find((m) => m.id === "m-marie").conditionsAcceptees;
+  db.membres.find((m) => m.id === "m-paul").conditionsAcceptees = { saison: "2026-2027", le: "2026-01-01T00:00:00Z" };
+  const r = await appeler({ action: "admin_save", email: ADMIN.email, code: ADMIN.code, data: db, base: lu.data });
+  assert.equal(r.json?.ok, true, r.texte);
+  assert.equal(etat.base.membres.find((m) => m.id === "m-marie").conditionsAcceptees.le, "2026-09-02T10:00:00Z");
+  assert.equal(etat.base.membres.find((m) => m.id === "m-paul").conditionsAcceptees, undefined);
+});
+
 // ─── ✅ Confirmation des informations au renouvellement ───
 
 test("au renouvellement, l'adhérent revoit ses informations, peut corriger son nom, et sa confirmation est notée pour la saison", async () => {
   const lu = await appeler({ action: "member_contact", email: "paul.attente@exemple.fr", code: "CodePaul", membreId: "m-paul" });
   assert.equal(lu.json?.nom, "Paul Attente");
   assert.equal(lu.json?.infosConfirmees, false);
-  const r = await appeler({ action: "member_contact", email: "paul.attente@exemple.fr", code: "CodePaul", membreId: "m-paul", newNom: "Paul Attente-Martin", newEmail: "paul.attente@exemple.fr", newTel: "0622334455", confirmer: true });
+  const r = await appeler({ action: "member_contact", email: "paul.attente@exemple.fr", code: "CodePaul", membreId: "m-paul", newNom: "Paul Attente-Martin", newEmail: "paul.attente@exemple.fr", newTel: "0622334455", confirmer: true, conditionsAcceptees: true });
   assert.equal(r.json?.ok, true, r.texte);
   assert.equal(r.json.infosConfirmees, true);
   const paul = etat.base.membres.find((m) => m.id === "m-paul");
@@ -362,7 +419,7 @@ test("deviner un code est bloqué : après 5 codes faux, même sur des actions d
 
 test("les codes trop faciles sont refusés à l'inscription", async () => {
   for (const code of ["1234", "0000", "azerty", "abcd", "nina"]) {
-    const r = await appeler({ action: "add_membre", nom: "Nina Test", email: "nina@exemple.fr", tel: "0633445566", type: "Adulte", code });
+    const r = await appeler({ action: "add_membre", conditionsAcceptees: true, nom: "Nina Test", email: "nina@exemple.fr", tel: "0633445566", type: "Adulte", code });
     assert.notEqual(r.json?.ok, true, code);
   }
   assert.equal(etat.base.membres.length, 3);

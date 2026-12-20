@@ -1194,6 +1194,7 @@ function FicheAdherent({ m, db, readOnly, onClose, onEdit, onRecu, onPaiement, o
               {ligne("Paiement", `${m.paymentMethod === "virement" ? "virement" : "en ligne"}${m.paymentDate ? `, le ${jour(m.paymentDate)}` : ""}${typeof m.montantPaye === "number" ? `, ${m.montantPaye} €` : ""}`)}
               {ligne("News du club", m.newsOptIn ? "oui" : "non")}
               {ligne("Droit à l'image", m.photoConsent ? "oui" : "non")}
+              {ligne("Conditions", m.conditionsAcceptees ? `${m.conditionsAcceptees.textes} : acceptés le ${jour(m.conditionsAcceptees.le)} (saison ${m.conditionsAcceptees.saison})` : "pas d'acceptation enregistrée")}
               {m.vuLe && ligne("Dernière visite", jour(m.vuLe))}
             </dl>
           </section>

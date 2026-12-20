@@ -69,3 +69,25 @@ test("page introuvable en français (jamais indexée) et un seul nom pour l'espa
     assert.ok(!lignes.some((l) => /espace membre/i.test(l)), f);
   }
 });
+
+test("inscription et renouvellement : la case d'acceptation cite les CGU, les CGV et la politique de confidentialité", () => {
+  for (const f of ["src/components/Inscription.tsx", "src/components/MemberPanel.tsx"]) {
+    const s = lire(f);
+    for (const lien of ['href="/cgu"', 'href="/cgv"', 'href="/politique-confidentialite"']) assert.ok(s.includes(lien), `${f} : ${lien}`);
+    assert.ok(s.includes("href={lienReglement}"), `${f} : lien vers le règlement intérieur`);
+    assert.match(s, /cotisation n&apos;est pas remboursable/, f);
+    assert.match(s, /conditionsAcceptees: (rgpdOk|renCond)/, `${f} : acceptation envoyée au serveur`);
+  }
+  assert.match(lire("src/components/admin/SeasonSettings.tsx"), /conditionsAcceptees: m\.conditionsAcceptees/, "preuve gardée dans l'archive de la saison");
+});
+
+test("remboursement : CGV, FAQ et règlement disent la même chose, et le règlement se lit sans être connecté", () => {
+  const cgv = lire("src/app/cgv/page.tsx").replace(/\s+/g, " ");
+  assert.match(cgv, /L\.221-28/, "droit de rétractation gardé");
+  assert.match(cgv, /la cotisation n'est pas remboursée, y compris en cas de départ volontaire en cours de saison/);
+  assert.ok(!/titre exceptionnel|force majeure/.test(cgv), "plus de remboursement exceptionnel");
+  assert.match(cgv, /exclure, sans remboursement,/);
+  assert.ok(!/valeurs du l/.test(cgv), "faute corrigée");
+  assert.match(lire("supabase/functions/public-api/index.ts"), /Puis-je être remboursé de ma cotisation \?[\s\S]{0,40}answer: "Non\. Une fois payée, la cotisation n'est pas remboursée/);
+  assert.ok(!/isLoggedIn|onLoginRequest/.test(lire("src/components/Rules.tsx")), "règlement lisible avant de s'inscrire");
+});

@@ -24,6 +24,8 @@ export type Membre = {
   // ✏️ Changements d'email / téléphone faits par l'adhérent depuis son espace (10 derniers, le plus récent d'abord)
   coordonneesModifiees?: { at: string; champ: "email" | "tel" | "type" | "nom"; avant: string; apres: string }[]; // affiché dans l'admin toute la saison (effacé au changement de saison)
   infosConfirmees?: { saison: string; le: string }; // ✅ l'adhérent a confirmé ses informations au renouvellement
+  // 📜 Preuve d'acceptation des CGU, CGV et de la politique de confidentialité — notée par le serveur, jamais modifiable depuis l'admin
+  conditionsAcceptees?: { saison: string; le: string; origine: "inscription" | "renouvellement"; textes: string; reglement?: string };
   // 💶 Tarif adulte remisé demandé pour une saison (accordé ou refusé par le bureau, à redemander chaque saison)
   remise?: { statut: "demandee" | "acceptee" | "refusee"; saison: string; origine: "inscription" | "renouvellement"; demandeLe: string; decideLe?: string; par?: string };
   // ⚠️ Paiement HelloAsso à vérifier (montant trop faible ou autre formulaire) — noté par le serveur
@@ -294,7 +296,7 @@ export type SeasonArchive = {
   // Permet de garder un historique consultable saison par saison.
   factures?: Facture[];
   // 🗂️ Photo de la saison au moment du changement (pour refaire plus tard bilan et émargement) — admin seulement
-  adherents?: { nom: string; type: "Adulte" | "Etudiant"; ok: boolean; montant?: number; sexe?: "H" | "F"; email?: string; tel?: string; paymentDate?: string; paymentMethod?: "online" | "virement" }[];
+  adherents?: { nom: string; type: "Adulte" | "Etudiant"; ok: boolean; montant?: number; sexe?: "H" | "F"; email?: string; tel?: string; paymentDate?: string; paymentMethod?: "online" | "virement"; conditionsAcceptees?: Membre["conditionsAcceptees"] }[];
   prix?: { Adulte: number; Etudiant: number };
   reportPrecedent?: number;
   // 🗂️ Rangés aussi avec leur saison (2026-12-11) : inter-clubs et événements d'agenda passés, commandes de t-shirts
@@ -593,6 +595,7 @@ export type FormerMember = {
   removedAt: string;   // ISO date de suppression
   saison: string;      // ex: "2025-2026"
   // Gardés depuis le 11/12/2026 (fiche complète sauf le code)
+  conditionsAcceptees?: Membre["conditionsAcceptees"];
   tel?: string;
   sexe?: "F" | "H";
   newsOptIn?: boolean;

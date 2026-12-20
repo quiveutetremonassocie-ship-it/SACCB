@@ -1,26 +1,20 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ScrollText, Lock, FileDown } from "lucide-react";
-import { MemberSession } from "@/lib/useMemberSession";
+import { ScrollText, FileDown } from "lucide-react";
 
 export default function Rules({
   clubRules = "",
   clubRulesPdfUrl,
   clubRulesPdfName,
-  memberSession,
-  onLoginRequest,
 }: {
   clubRules?: string;
   clubRulesPdfUrl?: string;
   clubRulesPdfName?: string;
-  memberSession: MemberSession | null;
-  onLoginRequest: () => void;
 }) {
   const hasRules = !!clubRules.trim() || !!clubRulesPdfUrl;
-  const isLoggedIn = !!memberSession;
 
-  if (!hasRules && !isLoggedIn) return null;
+  if (!hasRules) return null;
 
   return (
     <section id="rules" className="bg-section-wrap">
@@ -38,23 +32,7 @@ export default function Rules({
           </p>
         </motion.div>
 
-        {/* 🔒 Visible uniquement aux membres connectés */}
-        {!isLoggedIn ? (
-          <div className="max-w-2xl mx-auto bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center">
-            <Lock className="w-10 h-10 text-slate-400 mx-auto mb-4" />
-            <p className="text-slate-700 font-semibold text-lg mb-2">Espace réservé aux adhérents</p>
-            <p className="text-slate-500 text-sm mb-5 max-w-md mx-auto">
-              Connectez-vous à votre espace adhérent pour consulter les règles de l'association.
-            </p>
-            <button onClick={onLoginRequest} className="btn-primary">
-              <Lock className="w-4 h-4" /> Se connecter
-            </button>
-          </div>
-        ) : !hasRules ? (
-          <div className="max-w-2xl mx-auto bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
-            Aucune règle n'a encore été publiée par le bureau.
-          </div>
-        ) : (
+        {/* 📜 Lisible par tous : on doit pouvoir lire le règlement AVANT de s'inscrire et de l'accepter */}
           <div className="max-w-3xl mx-auto bg-white border border-slate-200 rounded-2xl shadow-sm p-6 md:p-8">
             <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100 flex-wrap">
               <div className="flex items-center gap-2">
@@ -85,7 +63,6 @@ export default function Rules({
               </p>
             )}
           </div>
-        )}
       </div>
     </section>
   );

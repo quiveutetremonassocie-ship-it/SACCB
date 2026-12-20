@@ -257,7 +257,7 @@ const COLLECTIONS_JOURNAL: { cle: string; libelle: string; nom: (x: Record<strin
 const CHAMPS_IGNORES = new Set(["securiteBlocages", "_rev", "at", "updatedAt", "live", "liveAvantReset", "historique", "virementRemindersSent", "paymentRemindersSent", "resetTokenHash", "resetTokenExpires", "codeJustReset", "votes"]);
 const NOMS_CHAMPS: Record<string, string> = {
   ok: "statut payé", montantPaye: "montant payé", code: "mot de passe", nom: "nom", email: "email", tel: "téléphone",
-  type: "tarif", sexe: "fille/garçon", enAttente: "mise en attente", photoConsent: "droit à l'image", newsOptIn: "newsletter",
+  type: "tarif", sexe: "fille/garçon", enAttente: "mise en attente", photoConsent: "droit à l'image", newsOptIn: "newsletter", conditionsAcceptees: "acceptation des CGU / CGV",
   justificatif: "justificatif", paymentMethod: "mode de paiement", clubs: "clubs", programme: "programme", closed: "ouverture",
 };
 
@@ -1366,7 +1366,7 @@ const BUCKETS_SAUVEGARDE = ["actualities", "factures", "reports", "justificatifs
 /** 👋 Fiche gardée d'un adhérent retiré (non payé à la date limite) : tout sauf son code et ses infos techniques */
 function ancienAdherent(m: Record<string, unknown>, removedAt: string, saison: string): Record<string, unknown> {
   const garde: Record<string, unknown> = { nom: String(m.nom || ""), email: String(m.email || ""), type: String(m.type || "Adulte"), removedAt, saison };
-  for (const k of ["tel", "sexe", "newsOptIn", "photoConsent", "paymentMethod", "justificatif"]) if (m[k] !== undefined && m[k] !== null && m[k] !== "") garde[k] = m[k];
+  for (const k of ["tel", "sexe", "newsOptIn", "photoConsent", "paymentMethod", "justificatif", "conditionsAcceptees"]) if (m[k] !== undefined && m[k] !== null && m[k] !== "") garde[k] = m[k];
   return garde;
 }
 const SAUVEGARDE_FICHIERS_MAX = 120_000_000; // au-delà, les fichiers suivants sont listés mais pas copiés
@@ -1656,6 +1656,24 @@ function prixAdhesion(d: Record<string, unknown>, m: Record<string, unknown>): n
   const c = (d.clubConfig || {}) as Record<string, unknown>;
   if (m.type === "Etudiant") return typeof c.prixEtudiant === "number" ? c.prixEtudiant : 30;
   return typeof c.prixAdulte === "number" ? c.prixAdulte : 50;
+}
+// 📜 Acceptation des CGU, des CGV et de la politique de confidentialité : date notée par le serveur (preuve).
+// Obligatoire à l'inscription ET à chaque renouvellement. Le texte exact à cette date se retrouve dans l'historique GitHub.
+const MSG_CONDITIONS = "Vous devez accepter les CGU, les CGV, le règlement intérieur et la politique de confidentialité. Si la case n'apparaît pas, actualisez la page.";
+function noterConditions(d: Record<string, unknown>, m: Record<string, unknown>, origine: "inscription" | "renouvellement") {
+  // Le règlement n'est cité que s'il est publié (même règle que la case à cocher) ; on garde l'adresse du PDF accepté
+  const pdf = typeof d.clubRulesPdfUrl === "string" ? d.clubRulesPdfUrl : "";
+  const reglement = !!pdf || !!String(d.clubRules || "").trim();
+  m.conditionsAcceptees = {
+    saison: saisonCle(d), le: new Date().toISOString(), origine,
+    textes: `CGU, CGV, ${reglement ? "règlement intérieur, " : ""}politique de confidentialité`,
+    ...(pdf ? { reglement: pdf } : {}),
+  };
+}
+/** Renouvellement confirmé pour la saison : informations vérifiées ET conditions acceptées */
+function renouvellementConfirme(d: Record<string, unknown>, m: Record<string, unknown>): boolean {
+  const deLaSaison = (x: unknown) => (x as { saison?: string } | undefined)?.saison === saisonCle(d);
+  return deLaSaison(m.infosConfirmees) && deLaSaison(m.conditionsAcceptees);
 }
 /** Remise de la saison en cours (une remise d'une saison passée ne compte plus) */
 function remiseSaison(d: Record<string, unknown>, m: Record<string, unknown>): Record<string, unknown> | null {
@@ -3019,6 +3037,13 @@ async function traiter(req: Request): Promise<Response> {
               answer: "Le tarif est fixe :\n• 50 € pour un Adulte\n• 30 € pour un Étudiant\n\nPas un centime de plus. Si tu paies en ligne via HelloAsso, attention à bien mettre leur contribution facultative à 0 € avant de valider.",
             },
             {
+              id: "faq-seed-15",
+              category: "Inscription",
+              order: 5.5,
+              question: "Puis-je être remboursé de ma cotisation ?",
+              answer: "Non. Une fois payée, la cotisation n'est pas remboursée, y compris en cas de départ volontaire en cours de saison. Cette règle figure dans le règlement intérieur et dans les CGV (article 5).",
+            },
+            {
               id: "faq-seed-7",
               category: "Tournois",
               order: 6,
@@ -3854,6 +3879,9 @@ async function traiter(req: Request): Promise<Response> {
       const ancienne = oldMembresMap.get(String(m.id || ""));
       if (ancienne?.vuLe) m.vuLe = ancienne.vuLe;
       else delete m.vuLe;
+      // 📜 Preuve d'acceptation des CGV : jamais effacée ni inventée depuis l'admin
+      if (ancienne?.conditionsAcceptees) m.conditionsAcceptees = ancienne.conditionsAcceptees;
+      else delete m.conditionsAcceptees;
     }
 
     const oldAdminCredsMap = new Map<string, { email: string; code: string }>();
@@ -3922,6 +3950,8 @@ async function traiter(req: Request): Promise<Response> {
     if (body.website || body.hp_url) {
       return json({ ok: true }); // fake success
     }
+    // 📜 Vérifié avant les compteurs : un refus ici ne consomme pas d'essai
+    if (body.conditionsAcceptees !== true) return json({ ok: false, reason: MSG_CONDITIONS }, 400);
     // 🔒 SÉCURITÉ : rate limit pour empêcher le spam d'inscriptions automatiques
     if (isRegistrationRateLimited(ip)) {
       return json({ ok: false, reason: "Trop de tentatives d'inscription. Réessayez dans une heure." }, 429);
@@ -3981,6 +4011,7 @@ async function traiter(req: Request): Promise<Response> {
           photoConsent,
           ok: false,
         };
+        noterConditions(currentData, membres[existingIdx], "renouvellement");
         if (remiseDemandee) demanderRemise(currentData, membres[existingIdx], "inscription");
         else delete membres[existingIdx].remise;
         currentData.membres = membres;
@@ -4068,6 +4099,7 @@ async function traiter(req: Request): Promise<Response> {
       ...(sexe ? { sexe } : {}),
     };
 
+    noterConditions(currentData, newMembre as Record<string, unknown>, "inscription");
     if (remiseDemandee) demanderRemise(currentData, newMembre as Record<string, unknown>, "inscription");
     membres.push(newMembre);
     currentData.membres = membres;
@@ -5449,8 +5481,9 @@ async function traiter(req: Request): Promise<Response> {
     const newTel = sanitize(String(body.newTel || "")).trim();
     const newNom = sanitize(String(body.newNom || "")).replace(/\s+/g, " ").trim().slice(0, 80);
     const confirmer = body.confirmer === true; // ✅ « mes informations sont toujours correctes » (renouvellement)
-    const infosOk = (cible.infosConfirmees as { saison?: string } | undefined)?.saison === saisonCle(d);
-    const reponse = () => ({ ok: true, nom: cible.nom, email: cible.email, tel: cible.tel || "", infosConfirmees: (cible.infosConfirmees as { saison?: string } | undefined)?.saison === saisonCle(d) });
+    const infosOk = renouvellementConfirme(d, cible);
+    if (confirmer && body.conditionsAcceptees !== true) return json({ ok: false, reason: MSG_CONDITIONS }, 400); // 📜
+    const reponse = () => ({ ok: true, nom: cible.nom, email: cible.email, tel: cible.tel || "", infosConfirmees: renouvellementConfirme(d, cible) });
     if (!newEmail && !newTel && !newNom && !confirmer) return json(reponse());
 
     const changeEmail = !!newEmail && newEmail !== email;
@@ -5481,7 +5514,7 @@ async function traiter(req: Request): Promise<Response> {
     if (changeEmail) for (const p of profils) noter(p, "email", String(p.email || ""), newEmail);
     if (changeTel) noter(cible, "tel", String(cible.tel || ""), newTel);
     if (changeNom) noter(cible, "nom", String(cible.nom || ""), newNom);
-    if (confirmer) cible.infosConfirmees = { saison: saisonCle(d), le: at };
+    if (confirmer) { cible.infosConfirmees = { saison: saisonCle(d), le: at }; noterConditions(d, cible, "renouvellement"); }
 
     d.membres = membres;
     const { error: saveError } = await saveDB(d);
@@ -6744,7 +6777,7 @@ async function traiter(req: Request): Promise<Response> {
     // 📄 Fiche adhérent (nom, type, montant payé) pour le reçu d'adhésion de l'espace membre
     const adherentInfo = (m: Record<string, unknown> | undefined) =>
       m ? { id: String(m.id || ""), nom: String(m.nom || ""), type: m.type === "Etudiant" ? "Etudiant" : "Adulte", montantPaye: typeof m.montantPaye === "number" ? m.montantPaye : (remiseSaison(d, m)?.statut === "acceptee" ? prixRemise(d) : undefined), ok: m.ok === true,
-        infosConfirmees: (m.infosConfirmees as { saison?: string } | undefined)?.saison === saisonCle(d),
+        infosConfirmees: renouvellementConfirme(d, m),
         remise: (remiseSaison(d, m)?.statut as string | undefined) || undefined, lienRemise: remiseSaison(d, m)?.statut === "acceptee" ? lienRemise(d) : undefined } : undefined;
     // 🎓 État du justificatif d'une fiche étudiante pour la saison en cours
     const justifInfo = (m: Record<string, unknown> | undefined) => {
