@@ -1,5 +1,5 @@
 import { supabaseClient, SUPA_URL, SUPA_KEY, EDGE_FUNCTION_URL } from "./supabase";
-import { DB } from "./types";
+import { DB, SeasonArchive, inscritsAvecNoms } from "./types";
 import { jetonSession, enregistrerJetonSession } from "./useMemberSession";
 
 export const emptyDB = (): DB => ({
@@ -31,9 +31,9 @@ export async function fetchPublicDB(lecteur?: { email: string; membreId: string;
     y2: d.y2 ?? 2025,
     quota: d.quota ?? 65,
     config_tournois: d.config_tournois ?? [],
-    inscrits_tournoi: d.inscrits_tournoi ?? [],
+    inscrits_tournoi: inscritsAvecNoms(d.inscrits_tournoi),
     actualites: d.actualites ?? [],
-    archives: d.archives ?? [],
+    archives: (d.archives ?? []).map((a: SeasonArchive) => ({ ...a, inscrits_tournoi: inscritsAvecNoms(a.inscrits_tournoi) })),
     whatsappEnabled: d.whatsappEnabled === true,
     membresCount: d.membresCount ?? 0,
     polls: d.polls ?? [],

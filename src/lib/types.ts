@@ -88,6 +88,11 @@ export type InscritTournoi = {
   } | null;
 };
 
+/** 🔒 Un visiteur reçoit les inscriptions SANS les noms. Juste après une connexion, l'espace adhérent s'ouvre avec
+ *  cette version le temps de recevoir la complète : un nom absent devient un texte vide (sinon la page plante). */
+export const inscritsAvecNoms = (l?: Partial<InscritTournoi>[] | null): InscritTournoi[] =>
+  (l ?? []).map((i) => ({ ...i, joueurs: typeof i.joueurs === "string" ? i.joueurs : "" }) as InscritTournoi);
+
 export type ActualiteImage = {
   url: string;
   path?: string; // chemin Supabase Storage (pour suppression)

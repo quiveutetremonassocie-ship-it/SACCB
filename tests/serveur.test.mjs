@@ -1664,3 +1664,22 @@ test("date limite passée (tâche de nuit) : les « en attente » restent, les r
   assert.equal(zoe.justificatif.path, "j/zoe.pdf");
   assert.equal(zoe.code, undefined, "le code n'est jamais gardé");
 });
+
+test("juste après la connexion, l'espace adhérent s'ouvre avec la version visiteur (sans noms) : il ne doit pas planter", async () => {
+  const { compiler } = await import("./outils/compiler.mjs");
+  const T = await import(compiler("src/lib/types.ts", "types-connexion.mjs"));
+  etat.base = baseDeTest();
+  etat.base.inscrits_tournoi = [{ id: "i1", tournoiId: "t1", joueurs: "Paul Attente / Marie Secrète", resultat: "1/8" }];
+  etat.base.archives = [{ y1: 2025, y2: 2026, config_tournois: [], inscrits_tournoi: [{ id: "i0", tournoiId: "t0", joueurs: "Marie Secrète / Alex Admin" }] }];
+  const { json } = await appeler({ action: "fetch_public" });
+  assert.equal(json.inscrits_tournoi[0].joueurs, undefined, "le serveur ne donne pas les noms à un visiteur");
+  for (const l of [json.inscrits_tournoi, json.archives[0].inscrits_tournoi]) {
+    const surs = T.inscritsAvecNoms(l);
+    assert.equal(surs.length, 1, "le nombre d'inscrits reste juste");
+    assert.equal(surs[0].joueurs.toLowerCase().includes("marie"), false);
+  }
+  assert.equal(T.inscritsAvecNoms(etat.base.inscrits_tournoi)[0].joueurs, "Paul Attente / Marie Secrète", "noms gardés pour un adhérent");
+  assert.deepEqual(T.inscritsAvecNoms(undefined), []);
+  const db = fs.readFileSync(new URL("../src/lib/db.ts", import.meta.url), "utf8");
+  assert.equal((db.match(/inscritsAvecNoms\(/g) ?? []).length, 2, "saison en cours et saisons archivées");
+});
