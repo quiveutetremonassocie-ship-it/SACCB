@@ -776,7 +776,7 @@ export default function Inscription({
                     {lienReglement && <>, le <a href={lienReglement} target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">règlement intérieur</a></>}
                     {" "}et la{" "}
                     <a href="/politique-confidentialite" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">politique de confidentialité</a>.
-                    {" "}La cotisation n&apos;est pas remboursable. Mes données sont utilisées uniquement pour la gestion de l’association.
+                    Mes données sont utilisées uniquement pour la gestion de l’association.
                   </span>
                 </span>
               </label>

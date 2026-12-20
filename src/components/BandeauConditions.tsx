@@ -34,7 +34,6 @@ export default function BandeauConditions({ fait, lienReglement = "", onAccepter
         <a href="/cgv" target="_blank" rel="noopener noreferrer" className={lien}>CGV</a>
         {lienReglement && <>, le <a href={lienReglement} target="_blank" rel="noopener noreferrer" className={lien}>règlement intérieur</a></>}
         {" "}et la <a href="/politique-confidentialite" target="_blank" rel="noopener noreferrer" className={lien}>politique de confidentialité</a>.
-        La cotisation n&apos;est pas remboursable.
       </p>
       {erreur && <p role="alert" className="text-xs font-semibold text-red-500 mb-2">{erreur}</p>}
       <button onClick={accepter} disabled={envoi} className="w-full text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl py-2.5 disabled:opacity-50">

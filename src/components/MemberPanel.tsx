@@ -642,7 +642,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
                     les <a href="/cgv" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">CGV</a>
                     {lienReglement && <>, le <a href={lienReglement} target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">règlement intérieur</a></>}
                     {" "}et la{" "}
-                    <a href="/politique-confidentialite" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">politique de confidentialité</a>. La cotisation n&apos;est pas remboursable. <span className="text-red-500">*</span>
+                    <a href="/politique-confidentialite" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">politique de confidentialité</a>. <span className="text-red-500">*</span>
                   </span>
                 </label>
                 {renMsg && <p className="text-xs text-center font-semibold text-red-500 mt-2">{renMsg}</p>}

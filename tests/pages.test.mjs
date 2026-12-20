@@ -75,7 +75,6 @@ test("inscription et renouvellement : la case d'acceptation cite les CGU, les CG
     const s = lire(f);
     for (const lien of ['href="/cgu"', 'href="/cgv"', 'href="/politique-confidentialite"']) assert.ok(s.includes(lien), `${f} : ${lien}`);
     assert.ok(s.includes("href={lienReglement}"), `${f} : lien vers le règlement intérieur`);
-    assert.match(s, /cotisation n&apos;est pas remboursable/, f);
     assert.match(s, /conditionsAcceptees: (rgpdOk|renCond)/, `${f} : acceptation envoyée au serveur`);
   }
   assert.match(lire("src/components/admin/SeasonSettings.tsx"), /conditionsAcceptees: m\.conditionsAcceptees/, "preuve gardée dans l'archive de la saison");
