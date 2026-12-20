@@ -45,6 +45,7 @@ export const metadata: Metadata = {
   // 🌍 Meta GEO techniques (aide Google à classer le site géographiquement
   // sans pousser un autre lieu que Sainte-Adresse côté contenu).
   other: {
+    "apple-mobile-web-app-capable": "yes", // 📱 icône sur l'écran d'accueil des iPhone (Next.js 16 ne met plus que la nouvelle balise)
     "geo.region": "FR-NOR",
     "geo.placename": "Sainte-Adresse",
     "geo.position": "49.5083;0.0833",

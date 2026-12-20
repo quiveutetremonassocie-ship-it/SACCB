@@ -8,3 +8,5 @@ out/
 # Généré à chaque build (scripts/genere-historique.mjs)
 src/lib/historiqueSite.json
 tests/.build/
+# Créé tout seul par « next dev »
+AGENTS.md

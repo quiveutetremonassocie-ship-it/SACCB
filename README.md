@@ -1,6 +1,6 @@
 # SACCB — Site Officiel (Next.js)
 
-Refonte complète du site du club de badminton de Sainte-Adresse en **Next.js 14 / Tailwind CSS / Supabase**, avec un design moderne (glassmorphism, animations Framer Motion, image de fond badminton). Toutes les fonctionnalités d'origine sont conservées et l'on y ajoute :
+Refonte complète du site du club de badminton de Sainte-Adresse en **Next.js 16 / Tailwind CSS / Supabase**, avec un design moderne (glassmorphism, animations Framer Motion, image de fond badminton). Toutes les fonctionnalités d'origine sont conservées et l'on y ajoute :
 
 - 📎 **Upload de pièces jointes (PDF / images)** sur les factures dans la comptabilité
 - 👁️ Visualisation et téléchargement des justificatifs depuis le panel admin

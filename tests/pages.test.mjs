@@ -120,3 +120,10 @@ test("virement : partout, le bureau accepte d'abord l'inscription puis envoie le
   assert.ok(!/donner ton règlement à un membre du bureau/.test(s));
   assert.match(lire("src/app/cgv/page.tsx").replace(/\s+/g, " "), /une fois l'inscription acceptée par le bureau/);
 });
+
+test("Next.js 16 : vieux téléphones toujours pris en charge, icône de l'écran d'accueil iPhone gardée", () => {
+  const p = JSON.parse(lire("package.json"));
+  assert.ok(p.browserslist.includes("safari 12") && p.browserslist.includes("chrome 64"), "sans cette liste, Next.js 16 abandonne les iPhone sous iOS 16.4");
+  assert.match(lire("src/app/layout.tsx"), /"apple-mobile-web-app-capable": "yes"/);
+  assert.match(lire("next.config.js"), /output: 'export'/, "le site reste en pages fixes");
+});
