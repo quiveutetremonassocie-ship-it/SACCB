@@ -99,6 +99,7 @@ test("carte « MEMBRE OFFICIEL » et « Paiement confirmé » : seulement quand 
   assert.equal((i.match(/<Badge /g) ?? []).length, 1, "une seule carte : paiement confirmé");
   assert.ok(i.includes('if (results.every((r) => r.ok && r.paid === true)) {'), "confirmé seulement si le serveur dit payé");
   assert.ok(i.includes("Paiement en cours de vérification"));
+  assert.match(i, /\|\| retourVerifie\.current\) return;[\s\S]{0,200}retourVerifie\.current = true;/, "une seule vérification, même si la page se rafraîchit");
   assert.match(lire("src/components/MemberPanel.tsx"), /\{session\.paid !== false && <div className="mb-6">/);
 });
 

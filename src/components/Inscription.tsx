@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Lock, CreditCard, Banknote, Clock, MessageCircle, Eye, EyeOff, Plus, X } from "lucide-react";
 import confetti from "canvas-confetti";
 import { DB } from "@/lib/types";
@@ -115,10 +115,12 @@ export default function Inscription({
   }
 
   // Détection du retour depuis HelloAsso après paiement réussi
+  const retourVerifie = useRef(false); // une seule vérification, même si la page se rafraîchit pendant l'attente
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || retourVerifie.current) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("payment") !== "success") return;
+    retourVerifie.current = true;
 
     // Nouvelle clé (tableau) + rétrocompatibilité ancienne clé (scalaire)
     const rawIds = localStorage.getItem("saccb_pending_membre_ids");
