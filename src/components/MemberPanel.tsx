@@ -363,13 +363,16 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
   }
 
   const allSeasons = useMemo(() => {
+    // Tournois de la saison en cours déjà rangés dans les archives : une seule ligne pour la saison
+    const memeSaison = (a: SeasonArchive) => a.y1 === y1 && a.y2 === y2;
+    const dejaRanges = (archives ?? []).filter(memeSaison);
     const current = {
       y1, y2,
-      config_tournois: configTournois,
-      inscrits_tournoi: inscritsTournoi,
+      config_tournois: [...dejaRanges.flatMap((a) => a.config_tournois ?? []), ...configTournois],
+      inscrits_tournoi: [...dejaRanges.flatMap((a) => a.inscrits_tournoi ?? []), ...inscritsTournoi],
       membresCount: 0,
     };
-    return [...(archives ?? []), current]
+    return [...(archives ?? []).filter((a) => !memeSaison(a)), current]
       .map((s) => {
         const past = (s.config_tournois ?? []).filter((t) => isDatePast(t.date));
         if (past.length === 0) return null;

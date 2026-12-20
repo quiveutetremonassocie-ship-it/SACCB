@@ -74,6 +74,7 @@ export type Tournoi = {
   description?: string | null; // explication libre, facultative, affichée sur la fiche du tournoi
   saison?: string; // ex: "2024-2025", auto-renseigné à la création
   closed?: boolean; // fermé automatiquement quand la date limite est dépassée
+  archiveAuto?: boolean; // false = remis dans la saison par le bureau : plus rangé tout seul 3 jours après sa date
 };
 
 export type InscritTournoi = {

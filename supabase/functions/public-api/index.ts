@@ -1589,11 +1589,19 @@ function sameValue(a: unknown, b: unknown): boolean {
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v);
 }
+// Les archives n'ont pas d'`id` : elles sont reconnues par leur saison (sinon, deux modifications en même
+// temps d'archives différentes s'écrasaient, et un tournoi rangé la nuit pouvait être perdu).
+function cleElement(x: Record<string, unknown>): string {
+  if (typeof x.id === "string" || typeof x.id === "number") return String(x.id);
+  return x.y1 != null && x.y2 != null ? `saison-${x.y1}-${x.y2}` : "";
+}
 function isIdList(v: unknown): v is Record<string, unknown>[] {
-  return Array.isArray(v) && v.every((x) => isPlainObject(x) && (typeof x.id === "string" || typeof x.id === "number"));
+  if (!Array.isArray(v) || !v.every((x) => isPlainObject(x) && cleElement(x) !== "")) return false;
+  const saisons = v.filter((x) => x.id === undefined).map(cleElement);
+  return new Set(saisons).size === saisons.length; // saison en double : on ne sait pas laquelle est laquelle
 }
 function mergeIdLists(base: Record<string, unknown>[], mine: Record<string, unknown>[], theirs: Record<string, unknown>[]): Record<string, unknown>[] {
-  const key = (x: Record<string, unknown>) => String(x.id);
+  const key = cleElement;
   const b = new Map(base.map((x) => [key(x), x]));
   const m = new Map(mine.map((x) => [key(x), x]));
   const out: Record<string, unknown>[] = [];
@@ -1634,6 +1642,44 @@ function tournoiConcerne(t: Record<string, unknown>, m: { sexe?: unknown }): boo
   if (t.type === "Femmes") return m.sexe === "F";
   if (t.type === "Hommes") return m.sexe === "H";
   return true;
+}
+
+// 🗃️ Tournois passés : rangés tout seuls dans l'archive de la saison, avec leurs binômes et leurs résultats,
+// 3 jours après leur date. Rien n'est supprimé. Restent en place : date illisible, et tournoi que le bureau
+// a remis lui-même dans la saison (archiveAuto === false). Renvoie les noms des tournois rangés.
+const JOURS_AVANT_ARCHIVE = 3;
+function archiverTournoisPasses(d: Record<string, unknown>, aujourdhui = aujourdhuiParis()): string[] {
+  type Ligne = Record<string, unknown>;
+  if (d.y1 == null || d.y2 == null) return [];
+  const limite = new Date(Date.parse(`${aujourdhui}T12:00:00Z`) - JOURS_AVANT_ARCHIVE * 86400000).toISOString().slice(0, 10);
+  const tournois = (Array.isArray(d.config_tournois) ? d.config_tournois : []) as Ligne[];
+  const inscrits = (Array.isArray(d.inscrits_tournoi) ? d.inscrits_tournoi : []) as Ligne[];
+  const aRanger = tournois.filter((t) => {
+    const jour = dateAgendaISO(t.date);
+    return t.id != null && t.archiveAuto !== false && jour !== "" && jour <= limite;
+  });
+  if (aRanger.length === 0) return [];
+  const ids = new Set(aRanger.map((t) => String(t.id)));
+  const binomes = inscrits.filter((i) => ids.has(String(i.tournoiId)));
+  const idsBinomes = new Set(binomes.map((i) => String(i.id)));
+
+  const archives = [...((Array.isArray(d.archives) ? d.archives : []) as Ligne[])];
+  const n = archives.findIndex((a) => String(a.y1) === String(d.y1) && String(a.y2) === String(d.y2));
+  const archive: Ligne = n >= 0 ? archives[n] : {
+    y1: d.y1, y2: d.y2,
+    membresCount: ((d.membres || []) as Ligne[]).filter((m) => m.ok === true).length,
+  };
+  // Déjà dans l'archive (tournoi corrigé après coup) : la version la plus récente remplace l'ancienne, sans doublon
+  const complete: Ligne = {
+    ...archive,
+    config_tournois: [...((archive.config_tournois || []) as Ligne[]).filter((t) => !ids.has(String(t.id))), ...aRanger],
+    inscrits_tournoi: [...((archive.inscrits_tournoi || []) as Ligne[]).filter((i) => !idsBinomes.has(String(i.id))), ...binomes],
+  };
+  if (n >= 0) archives[n] = complete; else archives.push(complete);
+  d.archives = archives;
+  d.config_tournois = tournois.filter((t) => !ids.has(String(t.id)));
+  d.inscrits_tournoi = inscrits.filter((i) => !ids.has(String(i.tournoiId)));
+  return aRanger.map((t) => String(t.name || t.id));
 }
 
 // 👕 Identifiant HelloAsso (formSlug) de la campagne t-shirts, tiré du lien enregistré dans l'admin
@@ -6114,14 +6160,23 @@ async function traiter(req: Request): Promise<Response> {
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
 
     const d = data.data as Record<string, unknown>;
+
+    // 🗃️ D'abord les tournois passés (indépendant des adhésions)
+    const tournoisArchives = archiverTournoisPasses(d);
+    if (tournoisArchives.length > 0) {
+      d.adminJournal = noterJournal(d.adminJournal, "automatique", "", tournoisArchives.map((n) => `🗃️ Tournoi passé rangé dans les archives : ${n}`));
+      const { error: erreurArchive } = await saveDB(d);
+      if (erreurArchive) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    }
+
     const inscCloseDate = String(d.insc_close_date || "");
 
     // Pas de date limite configurée → rien à faire
-    if (!inscCloseDate) return json({ ok: true, skipped: true, reason: "Pas de date limite configurée." });
+    if (!inscCloseDate) return json({ ok: true, tournoisArchives: tournoisArchives.length, skipped: true, reason: "Pas de date limite configurée." });
 
     const today = new Date().toISOString().slice(0, 10);
     // Date limite pas encore atteinte → rien à faire
-    if (today < inscCloseDate) return json({ ok: true, skipped: true, reason: `Date limite ${inscCloseDate} pas encore atteinte.` });
+    if (today < inscCloseDate) return json({ ok: true, tournoisArchives: tournoisArchives.length, skipped: true, reason: `Date limite ${inscCloseDate} pas encore atteinte.` });
 
     const membres = (d.membres || []) as Record<string, unknown>[];
     const before = membres.length;
@@ -6130,7 +6185,7 @@ async function traiter(req: Request): Promise<Response> {
     const removedList = membres.filter((m) => m.ok !== true && m.enAttente !== true);
     const removed = removedList.length;
 
-    if (removed === 0) return json({ ok: true, removed: 0, reason: "Aucun membre à supprimer." });
+    if (removed === 0) return json({ ok: true, tournoisArchives: tournoisArchives.length, removed: 0, reason: "Aucun membre à supprimer." });
 
     // Sauvegarder les anciens membres avant suppression
     const formerMembers = ((d.formerMembers || []) as Record<string, unknown>[]);
@@ -6167,7 +6222,7 @@ async function traiter(req: Request): Promise<Response> {
         }).catch(() => {});
     }
 
-    return json({ ok: true, removed, kept: kept.length });
+    return json({ ok: true, tournoisArchives: tournoisArchives.length, removed, kept: kept.length });
   }
 
   // ─── ACTION: Vérifier qu'une session membre est toujours valide ───

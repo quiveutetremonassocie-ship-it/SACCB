@@ -224,7 +224,7 @@ export default function Tournois({
         {/* ── Saisons précédentes ── */}
         {tab === "passes" && archives.length > 0 && (
           <div className="mt-10">
-            <h3 className="font-display text-3xl text-[#0F1B26] mb-3">Saisons précédentes</h3>
+            <h3 className="font-display text-3xl text-[#0F1B26] mb-3">Tournois archivés</h3>
             <div className="border-t-2 border-[#0F1B26]">
               {[...archives].reverse().map((archive) => {
                 const key = `${archive.y1}-${archive.y2}`;

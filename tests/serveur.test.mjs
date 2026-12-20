@@ -431,6 +431,85 @@ test("rappels tournois : un seul mail, 5 jours avant la date limite (rien à 30,
   assert.deepEqual([...new Set(sujetsT.map((s) => s.match(/Tournoi J-\d+/)[0]))], ["Tournoi J-5"], sujetsT.join(" | "));
 });
 
+// ─── 🗃️ Tournois passés rangés dans les archives 3 jours après leur date ───
+
+const jourParis = (n) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(Date.now() + n * 86400000));
+const enFrancais = (iso) => iso.split("-").reverse().join("/");
+const tacheDuJour = () => appeler({ action: "cleanup_expired", secret: "secret-taches-test" });
+
+test("archivage automatique : 3 jours après la date, avec binômes et résultats, sans rien perdre ni envoyer de mail", async () => {
+  etat.base.config_tournois = [
+    { id: "t3", name: "Passé 3 jours", date: enFrancais(jourParis(-3)), dateLimit: jourParis(-10) },
+    { id: "t9", name: "Passé 9 jours", date: jourParis(-9) },
+    { id: "t2", name: "Passé 2 jours", date: jourParis(-2) },
+    { id: "t0", name: "Aujourd'hui", date: jourParis(0) },
+    { id: "tf", name: "À venir", date: enFrancais(jourParis(20)) },
+    { id: "tx", name: "Date illisible", date: "un samedi de mars" },
+    { id: "tr", name: "Remis par le bureau", date: jourParis(-40), archiveAuto: false },
+  ];
+  etat.base.inscrits_tournoi = etat.base.config_tournois.map((t) => ({ id: "i-" + t.id, tournoiId: t.id, joueurs: "Marie Secrète / Alex Admin", resultat: "2/12" }));
+  etat.base.archives = [
+    { y1: 2025, y2: 2026, membresCount: 40, config_tournois: [{ id: "vieux", name: "Vieux" }], inscrits_tournoi: [] },
+    { y1: 2026, y2: 2027, membresCount: 2, config_tournois: [{ id: "main", name: "Archivé à la main" }], inscrits_tournoi: [{ id: "i-main", tournoiId: "main", joueurs: "A / B" }], factures: [{ id: "gardee" }] },
+  ];
+  const r = await tacheDuJour();
+  assert.equal(r.json?.ok, true, r.texte);
+  assert.equal(r.json.tournoisArchives, 2);
+  assert.deepEqual(etat.base.config_tournois.map((t) => t.id), ["t2", "t0", "tf", "tx", "tr"]);
+  assert.deepEqual(etat.base.inscrits_tournoi.map((i) => i.id), ["i-t2", "i-t0", "i-tf", "i-tx", "i-tr"]);
+  const [ancienne, saison] = etat.base.archives;
+  assert.equal(etat.base.archives.length, 2);
+  assert.deepEqual(ancienne.config_tournois.map((t) => t.id), ["vieux"], "les autres saisons ne bougent pas");
+  assert.deepEqual(saison.config_tournois.map((t) => t.id), ["main", "t3", "t9"]);
+  assert.deepEqual(saison.inscrits_tournoi.map((i) => i.id), ["i-main", "i-t3", "i-t9"]);
+  assert.equal(saison.inscrits_tournoi[1].resultat, "2/12", "les résultats suivent");
+  assert.deepEqual(saison.factures, [{ id: "gardee" }], "le reste de l'archive est gardé");
+  assert.ok(JSON.stringify(etat.base.adminJournal[0]).includes("Passé 3 jours"), "noté au journal");
+  assert.equal(etat.base.membres.length, 3, "aucun adhérent touché");
+  assert.deepEqual(mailsIntercepte(), [], "aucun mail");
+  // Le lendemain : plus rien à faire, rien en double
+  const avant = JSON.stringify(etat.base.archives);
+  assert.equal((await tacheDuJour()).json.tournoisArchives, 0);
+  assert.equal(JSON.stringify(etat.base.archives), avant);
+});
+
+test("archivage automatique : crée l'archive de la saison si elle n'existe pas, et remplace un tournoi corrigé après coup", async () => {
+  const tournoi = { id: "ic-1", name: "Interne", date: jourParis(-5) };
+  etat.base.config_tournois = [tournoi];
+  etat.base.inscrits_tournoi = [{ id: "ic-1-a", tournoiId: "ic-1", joueurs: "A / B", resultat: "2/4" }];
+  delete etat.base.archives;
+  await tacheDuJour();
+  assert.equal(etat.base.archives.length, 1);
+  assert.deepEqual([etat.base.archives[0].y1, etat.base.archives[0].y2, etat.base.archives[0].membresCount], [2026, 2027, 2]);
+  etat.base.config_tournois = [tournoi];
+  etat.base.inscrits_tournoi = [{ id: "ic-1-a", tournoiId: "ic-1", joueurs: "A / B", resultat: "1/4" }];
+  await tacheDuJour();
+  assert.equal(etat.base.archives[0].config_tournois.length, 1, "pas de doublon");
+  assert.deepEqual(etat.base.archives[0].inscrits_tournoi.map((i) => i.resultat), ["1/4"], "le résultat corrigé gagne");
+});
+
+test("archivage automatique : impossible à lancer sans le secret", async () => {
+  etat.base.config_tournois = [{ id: "t9", name: "Passé", date: jourParis(-9) }];
+  for (const secret of [undefined, "", "faux"]) assert.equal((await appeler({ action: "cleanup_expired", secret })).status, 401);
+  assert.equal(etat.base.config_tournois.length, 1);
+});
+
+test("un admin qui modifie une archive pendant l'archivage automatique ne fait perdre aucun tournoi", async () => {
+  etat.base.config_tournois = [{ id: "t9", name: "Passé", date: jourParis(-9) }];
+  etat.base.inscrits_tournoi = [{ id: "i9", tournoiId: "t9", joueurs: "A / B", resultat: "1/8" }];
+  etat.base.archives = [{ y1: 2026, y2: 2027, membresCount: 2, config_tournois: [{ id: "main", name: "Ancien nom" }], inscrits_tournoi: [] }];
+  const vue = (await appeler({ action: "admin_fetch", email: ADMIN.email, code: ADMIN.code })).json.data; // page ouverte avant
+  assert.equal((await tacheDuJour()).json.tournoisArchives, 1);
+  const modif = structuredClone(vue);
+  modif.archives[0].config_tournois[0].name = "Nom corrigé";
+  const r = await appeler({ action: "admin_save", email: ADMIN.email, code: ADMIN.code, data: modif, base: vue });
+  assert.equal(r.json?.ok, true, r.texte);
+  assert.equal(etat.base.archives.length, 1);
+  assert.deepEqual(etat.base.archives[0].config_tournois.map((t) => t.name).sort(), ["Nom corrigé", "Passé"]);
+  assert.deepEqual(etat.base.archives[0].inscrits_tournoi.map((i) => i.id), ["i9"]);
+  assert.deepEqual(etat.base.config_tournois, []);
+});
+
 // ─── 🔒 Sécurité renforcée (audit du 2026-11-07) ───
 
 test("deviner un code est bloqué : après 5 codes faux, même sur des actions différentes, le compte est verrouillé", async () => {

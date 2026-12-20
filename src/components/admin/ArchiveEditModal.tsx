@@ -67,7 +67,7 @@ export default function ArchiveEditModal({
       `🏸 ${t.name}\n` +
       `📅 ${t.date}\n` +
       `${tInscrits.length} équipe${tInscrits.length > 1 ? "s inscrites" : " inscrite"} suivront\n\n` +
-      `Le tournoi sera retiré de l'archive (tu pourras le ré-archiver ensuite si besoin).`
+      `Le tournoi sera retiré de l'archive. Il ne sera plus rangé tout seul : pour le ré-archiver, utilise le bouton "Archiver" du tournoi.`
     )) return;
 
     // Vérifier qu'un tournoi avec le même id n'existe pas déjà dans la saison courante
@@ -89,7 +89,7 @@ export default function ArchiveEditModal({
 
     await onPersist({
       ...db,
-      config_tournois: [...(db.config_tournois ?? []), t],
+      config_tournois: [...(db.config_tournois ?? []), { ...t, archiveAuto: false }],
       inscrits_tournoi: [...(db.inscrits_tournoi ?? []), ...tInscrits],
       archives: newArchives,
     });

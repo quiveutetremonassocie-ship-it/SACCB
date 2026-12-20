@@ -108,6 +108,8 @@ export default function TournoisAdmin({
               type: (editData.type as string) || null,
               quota: editData.quota ? Number(editData.quota) : null,
               description: ((editData.description as string) || "").trim() || null,
+              // Nouvelle date : le rangement automatique reprend normalement
+              ...(editData.date && editData.date !== t.date ? { archiveAuto: undefined } : {}),
             }
           : t
       ),
@@ -189,7 +191,7 @@ export default function TournoisAdmin({
     });
   }
 
-  // 📦 Archiver d'un coup TOUS les tournois dont la date est passée depuis +30 jours
+  // 📦 Archiver d'un coup TOUS les tournois dont la date est passée depuis 3 jours (le serveur le fait aussi chaque jour)
   // Helper pour parser la date d'un tournoi (texte libre français)
   function parseTournoiDate(dateStr: string): Date | null {
     if (!dateStr) return null;
@@ -223,7 +225,7 @@ export default function TournoisAdmin({
 
   async function archivePastTournois() {
     if (readOnly) return;
-    const cutoffDays = 30;
+    const cutoffDays = 3;
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - cutoffDays);
 
@@ -234,12 +236,12 @@ export default function TournoisAdmin({
     });
 
     if (toArchive.length === 0) {
-      alert(`Aucun tournoi à archiver (aucun tournoi dont la date est passée depuis +${cutoffDays} jours).`);
+      alert(`Aucun tournoi à archiver (aucun tournoi dont la date est passée depuis plus de ${cutoffDays} jours).`);
       return;
     }
 
     if (!confirm(
-      `Archiver ${toArchive.length} tournoi${toArchive.length > 1 ? "s" : ""} passé${toArchive.length > 1 ? "s" : ""} (date > ${cutoffDays} jours) ?\n\n` +
+      `Archiver ${toArchive.length} tournoi${toArchive.length > 1 ? "s" : ""} passé${toArchive.length > 1 ? "s" : ""} (depuis plus de ${cutoffDays} jours) ?\n\n` +
       toArchive.map((t) => `• ${t.name} (${t.date})`).join("\n") +
       `\n\nLes inscriptions et résultats seront archivés avec.`
     )) return;
@@ -337,7 +339,7 @@ export default function TournoisAdmin({
       `🏸 ${tournoi.name}\n` +
       `📅 ${tournoi.date}\n` +
       `${archInscrits.length} équipe${archInscrits.length > 1 ? "s inscrites" : " inscrite"} suivront\n\n` +
-      `Le tournoi sera retiré de l'archive ${y1}–${y2} (tu pourras le ré-archiver ensuite via le bouton "Archiver" du tournoi).`
+      `Le tournoi sera retiré de l'archive ${y1}–${y2}. Il ne sera plus rangé tout seul : pour le ré-archiver, utilise le bouton "Archiver" du tournoi.`
     )) return;
 
     // Refus si un tournoi avec le même id existe déjà dans la saison courante
@@ -358,7 +360,7 @@ export default function TournoisAdmin({
 
     await onPersist({
       ...db,
-      config_tournois: [...(db.config_tournois ?? []), tournoi],
+      config_tournois: [...(db.config_tournois ?? []), { ...tournoi, archiveAuto: false }],
       inscrits_tournoi: [...(db.inscrits_tournoi ?? []), ...archInscrits],
       archives: newArchives,
     });
@@ -464,12 +466,16 @@ export default function TournoisAdmin({
           <button
             onClick={archivePastTournois}
             className="btn-ghost !text-xs text-amber-700 border-amber-300 hover:bg-amber-50"
-            title="Archiver d'un coup tous les tournois dont la date est passée depuis +30 jours"
+            title="Archiver d'un coup tous les tournois passés depuis plus de 3 jours"
           >
             <Archive className="w-3.5 h-3.5" /> Archiver les passés
           </button>
         )}
       </div>
+
+      <p className="text-xs text-slate-500 mb-3">
+        Un tournoi passé est rangé tout seul dans « Tournois archivés » 3 jours après sa date, avec ses binômes et ses résultats. Les résultats peuvent toujours être ajoutés ensuite.
+      </p>
 
       {/* ── Saison courante ── */}
       <div className="space-y-2 mb-6">

@@ -212,7 +212,16 @@ export default function InterclubsAdmin({
     const apres = live?.termine === true;
     let config = db.config_tournois || [];
     let inscrits = db.inscrits_tournoi || [];
+    let archives = db.archives;
     if (avant || apres) {
+      // … y compris s'il a déjà été rangé dans une archive (sinon il compterait deux fois)
+      if (archives?.some((a) => (a.config_tournois || []).some((c) => c.id === idPalmares))) {
+        archives = archives.map((a) => ({
+          ...a,
+          config_tournois: (a.config_tournois || []).filter((c) => c.id !== idPalmares),
+          inscrits_tournoi: (a.inscrits_tournoi || []).filter((i) => i.tournoiId !== idPalmares),
+        }));
+      }
       // On repart propre : l'ancienne version de ce tournoi est retirée du palmarès
       config = config.filter((c) => c.id !== idPalmares);
       inscrits = inscrits.filter((i) => i.tournoiId !== idPalmares);
@@ -244,6 +253,7 @@ export default function InterclubsAdmin({
       } : x)),
       config_tournois: config,
       inscrits_tournoi: inscrits,
+      ...(archives ? { archives } : {}),
     });
   }
 
