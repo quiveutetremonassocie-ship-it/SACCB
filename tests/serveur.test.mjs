@@ -749,6 +749,25 @@ test("un admin limité à certaines sections ne peut pas toucher aux adhérents 
   assert.equal(etat.base.quota, 65);
 });
 
+test("autres recettes : réservées aux admins qui ont la comptabilité, et jamais montrées au public", async () => {
+  etat.base.adminEmails = [ADMIN.email, { email: "redac@exemple.fr", readOnly: false, permissions: ["actualites"] }];
+  etat.base.adminCredentials.push({ email: "redac@exemple.fr", code: "CodeRedac7" });
+  const recette = { id: "r1", date: "21/12/2026", desc: "RECETTE-SECRETE", montant: 30 };
+  const vue = (await appeler({ action: "admin_fetch", email: "redac@exemple.fr", code: "CodeRedac7" })).json.data;
+  const k = await appeler({ action: "admin_save", email: "redac@exemple.fr", code: "CodeRedac7", data: { ...structuredClone(vue), recettes: [recette] }, base: vue });
+  assert.notEqual(k.json?.ok, true, "refusé sans la comptabilité");
+  assert.equal(etat.base.recettes, undefined);
+  const vueAdmin = (await appeler({ action: "admin_fetch", email: ADMIN.email, code: ADMIN.code })).json.data;
+  const ok = await appeler({ action: "admin_save", email: ADMIN.email, code: ADMIN.code, data: { ...structuredClone(vueAdmin), recettes: [recette] }, base: vueAdmin });
+  assert.equal(ok.json?.ok, true, ok.texte);
+  assert.deepEqual(etat.base.recettes, [recette]);
+  assert.ok(JSON.stringify(etat.base.adminJournal[0]).includes("RECETTE-SECRETE"), "notée au journal");
+  etat.base.archives = [{ y1: 2025, y2: 2026, membresCount: 1, config_tournois: [], inscrits_tournoi: [], recettes: [recette] }];
+  for (const q of [{ action: "fetch_public" }, { action: "fetch_public", email: "marie.secrete@exemple.fr", membreId: "m-marie" }]) {
+    assert.ok(!(await appeler(q)).texte.includes("RECETTE-SECRETE"), "jamais sur le site");
+  }
+});
+
 test("la sauvegarde complète est refusée aux admins en lecture seule ou limités à certaines sections", async () => {
   etat.base.adminEmails = [ADMIN.email, { email: "lecteur@exemple.fr", readOnly: true }, { email: "redac@exemple.fr", permissions: ["actualites"] }];
   etat.base.adminCredentials.push({ email: "lecteur@exemple.fr", code: "CodeLecteur7", readOnly: true }, { email: "redac@exemple.fr", code: "CodeRedac7" });

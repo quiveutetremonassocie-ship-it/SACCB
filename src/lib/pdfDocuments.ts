@@ -250,6 +250,7 @@ export type DonneesBilan = {
   report: number;
   reduits: { nom: string; type: string; tarif: number; paye: number; ecart: number }[];
   factures: { date: string; desc: string; montant: number }[];
+  recettes?: { date: string; desc: string; montant: number }[]; // 💶 autres recettes (hors cotisations)
 };
 export async function pdfBilan(b: DonneesBilan, opts: OptionsPdf = {}) {
   const { doc, autoTable, finY, H, L } = await nouveauDoc();
@@ -278,7 +279,8 @@ export async function pdfBilan(b: DonneesBilan, opts: OptionsPdf = {}) {
     });
     y = finY() + 9;
   };
-  const totalRecettes = b.adultes.recette + b.etudiants.recette + b.report;
+  const autres = [...(b.recettes ?? [])].sort((a, c) => a.date.localeCompare(c.date));
+  const totalRecettes = b.adultes.recette + b.etudiants.recette + b.report + autres.reduce((s, r) => s + r.montant, 0);
   const totalDepenses = b.factures.reduce((s, f) => s + f.montant, 0);
   const solde = totalRecettes - totalDepenses;
   const detail = (x: DonneesBilan["adultes"]) => `${x.payes} payé(s) sur ${x.total} (tarif ${x.tarif} €${x.reduits ? `, dont ${x.reduits} à tarif réduit — voir détail` : ""})`;
@@ -288,6 +290,7 @@ export async function pdfBilan(b: DonneesBilan, opts: OptionsPdf = {}) {
     ["Adhésions adultes", detail(b.adultes), euros(b.adultes.recette)],
     ["Adhésions étudiants", detail(b.etudiants), euros(b.etudiants.recette)],
     ...(b.report > 0 ? [["Report saison précédente", "Trésorerie reportée", euros(b.report)]] : []),
+    ...autres.map((r) => ["Autre recette", `${r.date} — ${r.desc}`, euros(r.montant)]),
   ], ["TOTAL RECETTES", "", euros(totalRecettes)], VERT, { 0: 48 });
 
   if (b.reduits.length) {

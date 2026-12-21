@@ -41,6 +41,7 @@ export function chiffresSaison(db: DB) {
   const recetteEtudiants = payes.filter((m) => m.type !== "Adulte").reduce((s, m) => s + getMontantMembre(db, m), 0);
   const report = db.reportPrecedent || 0;
   const depenses = (db.factures || []).reduce((s, f) => s + f.montant, 0);
+  const autresRecettes = (db.recettes || []).reduce((s, r) => s + (Number(r.montant) || 0), 0);
   const tshirts = (db.tshirtOrders || []).length;
 
   // 📦 Tournois de la saison : ceux en cours + ceux déjà archivés pour CETTE saison
@@ -92,7 +93,7 @@ export function chiffresSaison(db: DB) {
     evenements: (db.agendaEvents || []).filter((e) => e.date >= debut && e.date <= fin).length,
   };
 
-  return { payes: payes.length, adultes, etudiants, femmes, hommes, recetteAdultes, recetteEtudiants, report, depenses, tshirts, tournois, participations, organises, podiums, evolution, vieClub };
+  return { payes: payes.length, adultes, etudiants, femmes, hommes, recetteAdultes, recetteEtudiants, report, autresRecettes, depenses, tshirts, tournois, participations, organises, podiums, evolution, vieClub };
 }
 
 export async function telechargerRapportAg(db: DB, opt: OptionsRapport, apercu = false): Promise<ArrayBuffer | void> {
@@ -222,19 +223,25 @@ export async function telechargerRapportAg(db: DB, opt: OptionsRapport, apercu =
   if (opt.finances) {
     n++;
     titre(`${n}. Le bilan financier`);
-    const recettes = c.recetteAdultes + c.recetteEtudiants;
-    tableau([["", "Montant"]], [
+    const recettes = c.recetteAdultes + c.recetteEtudiants + c.autresRecettes;
+    const lignesRecettes = [
       ["Report de la saison précédente", euros(c.report)],
       [`Cotisations adultes (${c.adultes})`, euros(c.recetteAdultes)],
       [`Cotisations étudiants (${c.etudiants})`, euros(c.recetteEtudiants)],
+      // 💶 Chaque autre recette avec son explication (ex. cotisation gardée après un remboursement partiel)
+      ...(db.recettes || []).map((r) => [`Autre recette : ${propre(r.desc)}`, euros(Number(r.montant) || 0)]),
+    ];
+    const nl = lignesRecettes.length; // les totaux suivent ces lignes
+    tableau([["", "Montant"]], [
+      ...lignesRecettes,
       ["Total des recettes", euros(recettes + c.report)],
       ["Total des dépenses", euros(c.depenses)],
       ["Solde", euros(recettes + c.report - c.depenses)],
     ], {
       columnStyles: { 1: { halign: "right" } },
       didParseCell: (d: { section: string; row: { index: number }; cell: { styles: { fontStyle: string; fillColor?: number[] } } }) => {
-        if (d.section === "body" && d.row.index >= 3) d.cell.styles.fontStyle = "bold";
-        if (d.section === "body" && d.row.index === 5) d.cell.styles.fillColor = [220, 252, 231];
+        if (d.section === "body" && d.row.index >= nl) d.cell.styles.fontStyle = "bold";
+        if (d.section === "body" && d.row.index === nl + 2) d.cell.styles.fillColor = [220, 252, 231];
       },
     });
     if (opt.detailDepenses && (db.factures || []).length) {

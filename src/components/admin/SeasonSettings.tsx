@@ -255,6 +255,8 @@ export default function SeasonSettings({
     let facturesNote = facturesCount > 0
       ? `\n• 💰 Les ${facturesCount} dépense${facturesCount > 1 ? "s" : ""} (${facturesTotal.toFixed(2)} €) seront ARCHIVÉES avec cette saison\n  (consultables dans l'historique, la nouvelle saison repart à 0 €)`
       : "";
+    const nbRecettes = (db.recettes ?? []).length;
+    facturesNote += nbRecettes > 0 ? `\n• 💶 Les ${nbRecettes} autre${nbRecettes > 1 ? "s" : ""} recette${nbRecettes > 1 ? "s" : ""} seront ARCHIVÉES avec cette saison` : "";
     const nbTshirts = (db.tshirtOrders ?? []).length;
     facturesNote += nbTshirts > 0 ? `\n• 👕 Les ${nbTshirts} commande${nbTshirts > 1 ? "s" : ""} de t-shirts seront ARCHIVÉES (T-shirts → Commandes archivées)` : "";
     facturesNote += `\n• 🏆 Tournois, inter-clubs et événements d'agenda déjà passés : ARCHIVÉS ; ceux à venir restent dans la nouvelle saison`;

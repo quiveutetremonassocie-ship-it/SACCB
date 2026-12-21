@@ -243,6 +243,7 @@ const JOURNAL_MAX = 1000;
 const COLLECTIONS_JOURNAL: { cle: string; libelle: string; nom: (x: Record<string, unknown>) => string }[] = [
   { cle: "membres", libelle: "Adhérent", nom: (x) => String(x.nom || x.email || x.id) },
   { cle: "factures", libelle: "Facture", nom: (x) => `${x.desc || "?"} (${x.montant ?? "?"} €)` },
+  { cle: "recettes", libelle: "Recette", nom: (x) => `${x.desc || "?"} (${x.montant ?? "?"} €)` },
   { cle: "config_tournois", libelle: "Tournoi", nom: (x) => String(x.name || x.id) },
   { cle: "inscrits_tournoi", libelle: "Inscription tournoi", nom: (x) => String(x.joueurs || x.id) },
   { cle: "actualites", libelle: "Actualité", nom: (x) => String(x.title || x.id) },
@@ -1561,7 +1562,7 @@ function droitsAdmin(d: Record<string, unknown>, email: string): { lectureSeule:
 // Données sensibles et section d'admin requise pour les modifier
 const SECTION_DE_LA_CLE: Record<string, string> = {
   membres: "membres", formerMembers: "membres",
-  factures: "comptabilite",
+  factures: "comptabilite", recettes: "comptabilite",
   adminEmails: "saison", adminCredentials: "saison", clubConfig: "saison", y1: "saison", y2: "saison",
   quota: "saison", insc_open: "saison", insc_close_date: "saison", maintenanceMode: "saison", sectionsVisible: "saison",
   backupEmailConfig: "saison", contactEmails: "saison", contactBloques: "emailing",

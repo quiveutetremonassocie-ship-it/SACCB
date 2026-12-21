@@ -132,6 +132,7 @@ export default function AdminPanel({
       }
     });
     const totalDepenses = (db.factures || []).reduce((s, f) => s + f.montant, 0);
+    const autresRecettes = (db.recettes || []).reduce((s, r) => s + (Number(r.montant) || 0), 0);
     return {
       totalRecolte,
       reste,
@@ -140,7 +141,8 @@ export default function AdminPanel({
       ePayes,
       eTotal,
       totalDepenses,
-      solde: totalRecolte + (db.reportPrecedent || 0) - totalDepenses,
+      autresRecettes,
+      solde: totalRecolte + autresRecettes + (db.reportPrecedent || 0) - totalDepenses,
     };
   }, [db]);
 

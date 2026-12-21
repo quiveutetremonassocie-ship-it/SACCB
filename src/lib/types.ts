@@ -64,6 +64,14 @@ export type Facture = {
   files?: FactureFile[];
 };
 
+// 💶 Autre recette (argent qui entre hors cotisations : cotisation gardée après un remboursement partiel, don, buvette…)
+export type Recette = {
+  id: string;
+  date: string;
+  desc: string;
+  montant: number;
+};
+
 export type Tournoi = {
   id: string;
   name: string;
@@ -301,6 +309,7 @@ export type SeasonArchive = {
   // de saison pour ne pas polluer la nouvelle saison avec les dépenses passées.
   // Permet de garder un historique consultable saison par saison.
   factures?: Facture[];
+  recettes?: Recette[]; // 💶 autres recettes de la saison
   // 🗂️ Photo de la saison au moment du changement (pour refaire plus tard bilan et émargement) — admin seulement
   adherents?: { nom: string; type: "Adulte" | "Etudiant"; ok: boolean; montant?: number; sexe?: "H" | "F"; email?: string; tel?: string; paymentDate?: string; paymentMethod?: "online" | "virement"; conditionsAcceptees?: Membre["conditionsAcceptees"] }[];
   prix?: { Adulte: number; Etudiant: number };
@@ -426,6 +435,7 @@ export type AgendaEvent = {
 export type DB = {
   membres: Membre[];
   factures: Facture[];
+  recettes?: Recette[]; // 💶 autres recettes de la saison (hors cotisations)
   inscrits_tournoi: InscritTournoi[];
   config_tournois: Tournoi[];
   actualites: Actualite[];

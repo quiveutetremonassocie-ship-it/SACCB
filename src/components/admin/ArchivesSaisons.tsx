@@ -50,7 +50,7 @@ const dateFr = (iso?: string) => {
 export function nbArchive(a: SeasonArchive, p: PartieArchive): number {
   switch (p) {
     case "adherents": return (a.adherents ?? []).length;
-    case "depenses": return (a.factures ?? []).length;
+    case "depenses": return (a.factures ?? []).length + (a.recettes ?? []).length;
     case "tournois": return (a.config_tournois ?? []).length;
     case "interclubs": return (a.interclubs ?? []).length;
     case "tshirts": return (a.tshirtOrders ?? []).length;
@@ -119,6 +119,12 @@ function Partie({ db, a, p, onEmargement, acces }: { db: DB; a: SeasonArchive; p
     return (
       <>
         <p className="text-sm text-slate-700">{pl(f.length, "dépense", "dépenses")} — total {euros(total)}</p>
+        {(a.recettes ?? []).length > 0 && (
+          <p className="text-sm text-slate-700">
+            {pl((a.recettes ?? []).length, "autre recette", "autres recettes")} — total {euros((a.recettes ?? []).reduce((s, r) => s + (r.montant || 0), 0))}
+            {" "}({(a.recettes ?? []).map((r) => `${r.desc} : ${euros(r.montant)}`).join(" ; ")})
+          </p>
+        )}
         <details className="mt-2">
           <summary className="cursor-pointer text-sm font-semibold text-[#007DB0]">Voir le détail</summary>
           <ul className="mt-1">

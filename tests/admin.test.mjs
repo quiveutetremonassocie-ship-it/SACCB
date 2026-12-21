@@ -180,7 +180,7 @@ test("site public : la photo des adhérents et les questions AG d'une saison arc
   const src = fs.readFileSync(new URL("../supabase/functions/public-api/index.ts", import.meta.url), "utf8");
   const bloc = src.slice(src.indexOf("const archives = ((d.archives"), src.indexOf("const reunionReports = rapportsVisibles(d.reunionReports)"));
   const sansCommentaires = bloc.split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
-  assert.ok(bloc.length > 0 && !/adherents|agItems|polls|factures|tshirtOrders|interclubs|agendaEvents/.test(sansCommentaires), "liste blanche des champs d'archive publics");
+  assert.ok(bloc.length > 0 && !/adherents|agItems|polls|factures|recettes|tshirtOrders|interclubs|agendaEvents/.test(sansCommentaires), "liste blanche des champs d'archive publics");
 });
 
 // ─── 🗂️ Tout est archivé à sa place au changement de saison ───
@@ -196,6 +196,7 @@ const baseSaison = () => ({
   tshirtOrders: [{ id: "o1", nom: "Ana", prenom: "A", taille: "M", createdAt: "2027-01-02", paid: true }],
   tshirtOpen: true,
   factures: [{ id: "f1", date: "2027-02-01", desc: "Volants", montant: 120 }],
+  recettes: [{ id: "r1", date: "2027-02-02", desc: "Cotisation gardée", montant: 30 }],
   polls: [{ id: "p1", question: "Soirée ?", options: ["Oui", "Non"], votes: [], createdAt: "x" }],
   agItems: [{ id: "q1", type: "question", text: "Créneau ?", anonymous: true, createdAt: "x" }],
   reunionReports: [{ id: "r1", title: "CR", type: "ag", date: "2027-06-01", content: "" }],
@@ -230,7 +231,7 @@ test("nouvelle saison : tournois, inter-clubs et agenda PASSÉS rangés dans l'a
   assert.deepEqual(archive.tshirtOrders.map((o) => o.id), ["o1"]);
   assert.deepEqual(reste.tshirtOrders, []);
   assert.equal(reste.tshirtOpen, false, "commandes de t-shirts fermées pour la nouvelle saison");
-  for (const [k, id] of [["factures", "f1"], ["polls", "p1"], ["agItems", "q1"], ["reunionReports", "r1"]]) {
+  for (const [k, id] of [["factures", "f1"], ["recettes", "r1"], ["polls", "p1"], ["agItems", "q1"], ["reunionReports", "r1"]]) {
     assert.deepEqual(archive[k].map((x) => x.id), [id], k);
     assert.deepEqual(reste[k], [], k);
   }
@@ -309,6 +310,24 @@ test("documents : reçu, procuration, émargement, questions AG, bilan, liste de
   const d = P.donneesBilan({ y1: 2026, y2: 2027, membres: [{ id: "a", nom: "A", type: "Adulte", ok: true, montantPaye: 40 }, { id: "b", nom: "B", type: "Etudiant", ok: false }], factures: [{ date: "2026-10-01", desc: "Volants", montant: 100 }], reportPrecedent: 50, clubConfig: { prixAdulte: 50, prixEtudiant: 30 } });
   assert.deepEqual([d.adultes.payes, d.adultes.recette, d.adultes.reduits, d.etudiants.total, d.reduits[0].ecart], [1, 40, 1, 1, 10]);
   estPdf(await Doc.pdfBilan(d, o), "bilan");
+  // 💶 Autres recettes : dans le bilan, le rapport d'AG et les saisons archivées
+  const avecRecette = P.donneesBilan({ y1: 2026, y2: 2027, membres: [], factures: [], recettes: [{ id: "r", date: "21/12/2026", desc: "Cotisation gardée", montant: 30 }], reportPrecedent: 0, clubConfig: {} });
+  assert.deepEqual(avecRecette.recettes.map((r) => r.montant), [30]);
+  estPdf(await Doc.pdfBilan(avecRecette, o), "bilan avec une autre recette");
+  // Le PDF de fin de saison (rapport d'AG) écrit chaque autre recette avec son explication — saison en cours ET saison archivée
+  const zlib = await import("node:zlib");
+  const texteDuPdf = (b) => { const s = Buffer.from(b).toString("latin1"); let out = s; for (const m of s.matchAll(/stream\r?\n([\s\S]*?)endstream/g)) { try { out += zlib.inflateSync(Buffer.from(m[1], "latin1")).toString("latin1"); } catch { /* pas compressé */ } } return out; };
+  compiler("src/lib/agenda.ts", "agenda-rapport.mjs", (s) => s.replace(/from "(\.\/types|@\/lib\/types)"/g, `from "./types-admin.mjs"`));
+  const R = await import(compiler("src/lib/rapportAg.ts", "rapport-ag-recettes.mjs", (s) => s.replace(`from "./types"`, `from "./types-admin.mjs"`).replace(`from "./agenda"`, `from "./agenda-rapport.mjs"`).replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`)));
+  const saisonAvecRecette = { y1: 2026, y2: 2027, membres: [{ id: "a", nom: "A", type: "Adulte", ok: true }], factures: [], recettes: [{ id: "r", date: "21/12/2026", desc: "Cotisation gardee", montant: 30 }], reportPrecedent: 0, clubConfig: { prixAdulte: 50, prixEtudiant: 30 }, config_tournois: [], inscrits_tournoi: [], archives: [] };
+  const optAg = { tournois: false, palmares: false, finances: true, detailDepenses: false };
+  for (const [quoi, db] of [["saison en cours", saisonAvecRecette], ["saison archivée", P.dbDeSaison({ ...saisonAvecRecette, y1: 2027, y2: 2028, recettes: [] }, { y1: 2026, y2: 2027, membresCount: 1, config_tournois: [], inscrits_tournoi: [], recettes: saisonAvecRecette.recettes, adherents: [{ nom: "A", type: "Adulte", ok: true }], prix: { Adulte: 50, Etudiant: 30 } })]]) {
+    assert.equal(R.chiffresSaison(db).autresRecettes, 30, quoi);
+    const txt = texteDuPdf(await R.telechargerRapportAg(db, optAg, true));
+    assert.ok(/Autre recette : Cotisation gardee/.test(txt), quoi + " : ligne de la recette dans le rapport d'AG");
+    assert.ok(/80,00/.test(txt), quoi + " : total des recettes 50 + 30");
+  }
+  assert.deepEqual(P.dbDeSaison({ y1: 2027, y2: 2028, membres: [], recettes: [] }, { y1: 2026, y2: 2027, membresCount: 0, config_tournois: [], inscrits_tournoi: [], recettes: [{ id: "r", montant: 30 }] }).recettes.map((r) => r.id), ["r"]);
   estPdf(await Doc.pdfListeAdherents(membres, { ...o, saison: "2026-2027" }), "liste des adhérents");
   estPdf(await Doc.pdfFichesQr("Inter-clubs", [1, 2, 3, 4, 5].map((i) => ({ surTitre: "Tournoi", titre: "Inter-clubs", club: "Club " + i, qr: "", aide: "Scannez", code: "AB12", lien: "https://saccb.fr/interclub/#x" + i })), o), "QR codes (2 pages)");
   assert.equal(Doc.t("Zoé Łukasz 🏸 − 1ʳᵉ"), "Zoé Lukasz - 1re", "lettres que le PDF sait afficher");

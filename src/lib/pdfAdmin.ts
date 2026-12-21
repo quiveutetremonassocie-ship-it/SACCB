@@ -11,6 +11,7 @@ export function dbDeSaison(db: DB, a: SeasonArchive): DB {
     agItems: a.agItems ?? [],
     polls: a.polls ?? [],
     factures: a.factures ?? [],
+    recettes: a.recettes ?? [],
     tshirtOrders: a.tshirtOrders ?? [],
     interclubs: a.interclubs ?? [],
     reunionReports: a.reunionReports ?? [],
@@ -54,7 +55,7 @@ export function donneesBilan(db: DB): DonneesBilan {
       reduits: reduits.filter((r) => (r.type === "Adulte") === adulte).length,
     };
   };
-  return { y1: db.y1, y2: db.y2, adultes: cat(true), etudiants: cat(false), report: db.reportPrecedent ?? 0, reduits, factures: db.factures || [] };
+  return { y1: db.y1, y2: db.y2, adultes: cat(true), etudiants: cat(false), report: db.reportPrecedent ?? 0, reduits, factures: db.factures || [], recettes: db.recettes || [] };
 }
 
 /** 💰 Bilan financier de la saison : fichier PDF téléchargé */
