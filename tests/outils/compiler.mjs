@@ -16,6 +16,10 @@ export function compiler(src, dest, transformer = (s) => s) {
   }).outputText;
   const f = path.join(SORTIE, dest);
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, js);
+  // Plusieurs fichiers de tests tournent en même temps : jamais de fichier à moitié écrit
+  if (!fs.existsSync(f) || fs.readFileSync(f, "utf8") !== js) {
+    fs.writeFileSync(f + "." + process.pid, js);
+    fs.renameSync(f + "." + process.pid, f);
+  }
   return pathToFileURL(f).href;
 }

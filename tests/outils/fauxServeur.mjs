@@ -131,7 +131,7 @@ export async function demarrer() {
   };
   const url = compiler("supabase/functions/public-api/index.ts", "serveur.mjs", (s) =>
     s.replace(`import { createClient } from "https://esm.sh/@supabase/supabase-js@2";`, `import { createClient } from "@supabase/supabase-js";`)
-      + "\nexport { merge3, erreurScoreLive, lireClassementBwf, lireCalendrierBwf, actualiserClassementBwf, jetonDesabonnement, derniereAlerte };\n");
+      + "\nexport { merge3, erreurScoreLive, lireClassementBwf, lireCalendrierBwf, actualiserClassementBwf, jetonDesabonnement, derniereAlerte, texteDepuisHtml };\n");
   const mod = await import(url);
   if (!gestionnaire) throw new Error("Le serveur n'a pas démarré");
   return mod;

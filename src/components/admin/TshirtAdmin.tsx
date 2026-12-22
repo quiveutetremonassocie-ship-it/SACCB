@@ -213,7 +213,7 @@ export default function TshirtAdmin({
     const n = orderIds ? orderIds.length : payesAPrevenir.length;
     if (n === 0) return;
     const qui = orderIds ? "à cette personne" : `aux ${n} personne${n > 1 ? "s" : ""} qui ont payé et n'ont pas encore été prévenue${n > 1 ? "s" : ""}`;
-    if (!confirm(`Envoyer le mail « ton t-shirt est arrivé chez ${lieuRetrait} » ${qui} ?\n\nLes commandes non payées ne reçoivent rien.`)) return;
+    if (!confirm(`Envoyer le mail « ton t-shirt est arrivé chez ${lieuRetrait} », avec le bon de retrait, ${qui} ?\n\nLes commandes non payées ne reçoivent rien.`)) return;
     setEnvoiArrivee(true);
     const r = await adminTshirtArrivee(adminEmail, adminCode, orderIds);
     setEnvoiArrivee(false);
@@ -735,7 +735,7 @@ export default function TshirtAdmin({
                 </button>
               )}
               <p className="text-[11px] text-slate-600 mt-1.5">
-                Seules les commandes <strong>payées</strong> reçoivent le mail « ton t-shirt est arrivé chez {lieuRetrait} ». Personne n&apos;est prévenu deux fois{dejaPrevenus > 0 ? ` (${dejaPrevenus} déjà prévenu${dejaPrevenus > 1 ? "s" : ""})` : ""} : si quelqu&apos;un paie plus tard, le bouton ne prévient que lui.
+                Seules les commandes <strong>payées</strong> reçoivent le mail « ton t-shirt est arrivé chez {lieuRetrait} », avec leur bon de retrait. Personne n&apos;est prévenu deux fois{dejaPrevenus > 0 ? ` (${dejaPrevenus} déjà prévenu${dejaPrevenus > 1 ? "s" : ""})` : ""} : si quelqu&apos;un paie plus tard, le bouton ne prévient que lui.
               </p>
             </>
           );

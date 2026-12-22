@@ -4,7 +4,7 @@ import { useState } from "react";
 import { KeyRound, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import { publicResetCodeWithToken } from "@/lib/db";
 
-// 🔑 Ouvert depuis le lien « Code oublié ? » reçu par email (?reset=<jeton>&email=<email>) :
+// 🔑 Ouvert depuis le lien « Code oublié ? » reçu par email (?reset=<jeton>) :
 // l'adhérent choisit directement son nouveau code (lettres et/ou chiffres).
 export default function ResetCodeLinkModal({
   email,
@@ -52,7 +52,7 @@ export default function ResetCodeLinkModal({
               <KeyRound className="w-5 h-5 text-blue-600" />
               <h3 className="font-display text-2xl tracking-wider text-slate-800">Nouveau code</h3>
             </div>
-            <p className="text-xs text-slate-500 mb-5 break-all">{email}</p>
+            <p className="text-xs text-slate-500 mb-5 break-all">{email || "Choisissez votre nouveau code personnel."}</p>
             <form onSubmit={submit} className="space-y-3">
               <div className="relative">
                 <input

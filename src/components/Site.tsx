@@ -247,11 +247,11 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       // Auto-ouverture de l'espace membre depuis un lien email (?member=1)
       // + auto-ouverture de la procuration AG via ?member=1&procuration=1
       const params = new URLSearchParams(window.location.search);
-      // 🔑 Lien « Code oublié ? » (?reset=<jeton>&email=<email>) → choix direct du nouveau code
+      // 🔑 Lien « Code oublié ? » (?reset=<jeton>) → choix direct du nouveau code
+      // (les liens d'avant le 2026-12-22 contenaient aussi l'adresse)
       const resetToken = params.get("reset");
-      const resetEmail = params.get("email");
-      if (resetToken && resetEmail) {
-        setCodeResetLink({ token: resetToken, email: resetEmail });
+      if (resetToken) {
+        setCodeResetLink({ token: resetToken, email: params.get("email") || "" });
         window.history.replaceState({}, "", window.location.pathname);
         return;
       }

@@ -86,19 +86,19 @@ export default function GuideAdmin() {
           <AutoItem icon={<MailIcon className="w-4 h-4 text-blue-600" />} title="📝 Email de confirmation d'inscription"
             desc="Envoyé automatiquement dès qu'une personne s'inscrit sur le site (avant paiement). Elle reçoit la confirmation que son inscription est bien enregistrée + les explications pour payer (HelloAsso ou virement)." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-emerald-600" />} title="📧 Email de bienvenue"
-            desc="Envoyé automatiquement à chaque nouvel adhérent après son paiement (en ligne ou validation virement). Il contient son code d'accès personnel et la présentation du site. Les PDF marqués « 📎 Joindre » dans Documents officiels sont aussi attachés." />
+            desc="Envoyé quand le bureau ajoute un adhérent à la main (case déjà cochée dans le formulaire). Il contient un code provisoire pour se connecter. Les PDF marqués « 📎 Joindre » dans Documents officiels sont aussi attachés." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-emerald-600" />} title="✅ Email de confirmation de paiement"
             desc="Envoyé quand un paiement HelloAsso aboutit OU quand un admin valide un virement (bouton « Marquer payé »). Les PDF marqués « 📎 Joindre » sont aussi attachés." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-amber-600" />} title="👕 T-shirt payé sur HelloAsso"
-            desc="Quand un adhérent paie son t-shirt sur la campagne HelloAsso, sa commande passe toute seule en « payée » et il reçoit un mail de confirmation. L'argent des t-shirts ne compte pas dans la comptabilité des adhésions." />
+            desc="Quand un adhérent paie son t-shirt sur la campagne HelloAsso, sa commande passe toute seule en « payée » et il reçoit un mail avec son bon de retrait. Quand les t-shirts arrivent, le bouton « 📦 Prévenir… » (page T-shirts) envoie un deuxième mail, avec le même bon. L'argent des t-shirts ne compte pas dans la comptabilité des adhésions." />
           <AutoItem icon={<Bell className="w-4 h-4 text-rose-600" />} title="🚨 Rappels de cotisation J-30 / J-15 / J-5 / J-1"
             desc="Envoyés aux adhérents NON PAYÉS quand la date limite d'inscription approche (Paramètres saison). Exclus : ceux qui ont coché « Je ne souhaite pas reconduire » dans leur espace adhérent." />
           <AutoItem icon={<Bell className="w-4 h-4 text-amber-600" />} title="🏆 Rappel tournoi 5 jours avant la fin des inscriptions (un seul)"
             desc="Un seul mail par tournoi, envoyé aux adhérents payés (news activées) quand la date limite d'un tournoi approche. Les tournois Dames / Hommes ne sont envoyés qu'aux filles / garçons (d'où l'intérêt de remplir fille/garçon sur chaque fiche). Exclus : déjà inscrits et « Pas intéressé(e) »." />
           <AutoItem icon={<Clock className="w-4 h-4 text-blue-600" />} title="🗓️ Suppression auto des non-payés après la date limite"
-            desc="Après la date de fermeture des inscriptions, les comptes non payés sont supprimés automatiquement — sauf ceux « mis de côté » (⏸), qui ne sont jamais supprimés ni relancés." />
+            desc="Le lendemain de la date limite, les comptes non payés sont retirés automatiquement (leur fiche reste dans les anciens adhérents) — sauf ceux « mis de côté » (⏸), qui ne sont jamais retirés ni relancés." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-blue-600" />} title="📨 Formulaire de contact"
-            desc="Le visiteur reçoit une confirmation automatique. Toi, tu vois le message dans Communication → Messages reçus (et dans « À faire » du tableau de bord)." />
+            desc="Le bureau reçoit un mail, et le message arrive aussi dans Communication → Messages reçus (et dans « À faire » du tableau de bord). Le visiteur ne reçoit pas de mail." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-blue-600" />} title="❓ Nouvelle question FAQ"
             desc="Quand un adhérent pose une question sur la page /faq, les admins reçoivent un mail pour y répondre depuis FAQ adhérents → « Questions en attente »." />
           <AutoItem icon={<Database className="w-4 h-4 text-slate-600" />} title="💾 Sauvegarde de la base"

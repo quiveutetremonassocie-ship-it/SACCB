@@ -290,7 +290,7 @@ test("inscription avec demande de tarif remisé : en attente, le bureau est pré
   const d = await appeler({ action: "admin_remise_decision", adminEmail: ADMIN.email, adminCode: ADMIN.code, membreId: remi.id, accepter: true });
   assert.equal(d.json?.ok, true, d.texte);
   assert.equal(etat.base.membres.find((m) => m.id === remi.id).remise.statut, "acceptee");
-  const mail = sujets().find((s) => s.includes("remi@exemple.fr") && s.startsWith("✅ Tarif adulte remisé"));
+  const mail = sujets().find((s) => s.includes("remi@exemple.fr") && s.startsWith("🎉 Tarif adulte remisé accepté"));
   assert.ok(mail && mail.includes("accepté par le bureau du SACCB") && mail.includes("tarif-etudiant"), "mail vert avec le lien de paiement");
   // Son espace affiche le tarif remisé et le bon lien
   const s = await appeler({ action: "check_session", email: "remi@exemple.fr", membreId: remi.id });

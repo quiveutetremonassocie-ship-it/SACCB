@@ -555,7 +555,7 @@ export default function EmailingAdmin({
           <VariantButton current={variant} value="info" label="Info" emoji="ℹ️" colorClass="from-slate-500 to-slate-700" onSelect={setVariant} disabled={readOnly} />
         </div>
         <p className="text-[11px] text-slate-500 mt-1.5">
-          {variant === "urgent" && "🚨 En-tête rouge, badge URGENT, sujet préfixé « 🚨 URGENT — »"}
+          {variant === "urgent" && "🚨 En-tête rouge, badge URGENT, sujet préfixé « 📌 Important : » (écrire URGENT dans un sujet attire les filtres anti-spam)"}
           {variant === "annonce" && "📢 En-tête bleu, badge ANNONCE, sujet préfixé « 📢 »"}
           {variant === "bonne_nouvelle" && "🎉 En-tête vert, badge BONNE NOUVELLE, sujet préfixé « 🎉 »"}
           {variant === "info" && "ℹ️ En-tête gris discret, badge INFO, sujet préfixé « ℹ️ »"}

@@ -1171,6 +1171,66 @@ async function agendaPourJeton(jeton: string): Promise<string | null> {
   return calendrierClub(trouve && !masquee ? evenementsCalendrier(d) : []);
 }
 
+// ─── 📬 MAILS PROPRES (contre le dossier spam) ───
+// Fait sur TOUS les mails juste avant l'envoi (voir sendBrevo), donc aussi sur ceux qu'on ajoutera plus tard :
+// vraie page HTML, version texte, couleur unie sous les dégradés. Rien ne change à l'œil.
+const ENTITES_HTML: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "·", laquo: "«", raquo: "»", hellip: "…", ndash: "–", mdash: "—", rarr: "→", euro: "€" };
+const decoderEntites = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (tout, e: string) => {
+  if (e[0] !== "#") return ENTITES_HTML[e.toLowerCase()] ?? tout;
+  const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+  return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : tout;
+});
+
+/** Version texte d'un mail d'après sa version mise en page (un mail sans version texte est mal vu par les filtres) */
+function texteDepuisHtml(html: string): string {
+  const texte = html
+    .replace(/<!--[\s\S]*?-->|<(style|script|head)\b[\s\S]*?<\/\1>/gi, "")
+    // Message tapé par quelqu'un (white-space: pre-wrap) : ses retours à la ligne comptent
+    .replace(/<(div|p)\b[^>]*white-space:\s*pre[^>]*>[\s\S]*?<\/\1>/gi, (t) => t.replace(/\r?\n/g, "<br>"))
+    .replace(/\s+/g, " ")
+    .replace(/<img\b[^>]*>/gi, (t) => (t.includes("logo.png") ? "" : t.match(/\balt="([^"]*)"/i)?.[1] ?? ""))
+    .replace(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_t, url: string, contenu: string) => {
+      const libelle = contenu.replace(/<[^>]+>/g, "").replace(/\s*→\s*$/, "").trim();
+      return /^mailto:/i.test(url) || url.replace(/^https?:\/\//, "").replace(/\/$/, "") === libelle || url === libelle ? libelle : `${libelle} : ${url}`;
+    })
+    .replace(/<li\b[^>]*>/gi, "- ")
+    .replace(/<\/t[dh]>/gi, " ")
+    .replace(/<br\s*\/?>|<\/(div|li|tr)>/gi, "\n")
+    .replace(/<\/(p|h[1-6]|ul|ol|table)>|<(p|h[1-6]|ul|ol|table|hr)\b[^>]*>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "");
+  return decoderEntites(texte).split("\n").map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function mailPropre(p: EmailPayload): EmailPayload {
+  if (!p.html) return p;
+  // Outlook n'affiche pas les dégradés : sans couleur unie dessous, le titre blanc devient invisible (et passe pour du texte caché)
+  let html = p.html.replace(/background:\s*(linear-gradient\([^,()]+,\s*(#[0-9a-f]{3,8})\b[^()]*\))/gi, "background-color: $2; background-image: $1");
+  if (!/<html[\s>]/i.test(html)) {
+    html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(p.subject)}</title>
+</head>
+<body style="margin: 0; padding: 8px;">
+${html.trim()}
+</body>
+</html>`;
+  }
+  return { ...p, html, text: p.text?.trim() ? p.text : texteDepuisHtml(p.html) };
+}
+
+// 🔕 Ligne à mettre en bas de chaque mail groupé (« nouvelles du club »). sendBrevo y met le lien personnel du destinataire
+// et ajoute le bouton « Se désabonner » de Gmail / Yahoo.
+function piedNouvelles(ton: "tu" | "vous"): { html: string; texte: string } {
+  const debut = `${ton === "tu" ? "Tu reçois ce message parce que tu es" : "Vous recevez ce message parce que vous êtes"} adhérent du SACCB. Pour ne plus recevoir les nouvelles du club : `;
+  return {
+    html: `<p style="font-size: 12px; color: #6b7280; margin: 20px 0 0;">${debut}<a href="{{lien_desabonnement}}" style="color: #6b7280;">se désabonner</a>.</p>`,
+    texte: `\n\n—\n${debut}{{lien_desabonnement}}`,
+  };
+}
+
 async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Response> {
   // 📨 Si une adresse de réception inbound est configurée (INBOUND_REPLY_ADDRESS),
   // on l'injecte comme Reply-To par défaut. Ainsi quand un destinataire répond,
@@ -1180,26 +1240,27 @@ async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Respo
   if (inboundReply && !payload.reply_to) {
     payload = { ...payload, reply_to: inboundReply };
   }
-  // 🔕 Mails groupés (ceux qui demandent un en-tête de désinscription) : chaque destinataire reçoit
-  // SON lien https signé. Avant, l'en-tête annonçait « en un clic » avec seulement une adresse mail,
-  // ce que Gmail / Yahoo considèrent comme invalide (pas de bouton « Se désabonner » → clics sur « Spam »).
+  // 🔕 Bouton « Se désabonner » de Gmail / Yahoo : chaque destinataire reçoit SON lien https signé
+  // (une simple adresse mail est considérée comme invalide : pas de bouton → clics sur « Spam »).
   const dest = (Array.isArray(payload.to) ? payload.to : [payload.to]).filter(Boolean).map(String);
   const seul = dest.length === 1 && !(payload.bcc && payload.bcc.length);
-  if (payload.headers && payload.headers["List-Unsubscribe"]) {
-    const reste = { ...payload.headers };
-    delete reste["List-Unsubscribe-Post"];
-    payload = seul
-      ? { ...payload, headers: { ...reste, "List-Unsubscribe": `<${await lienDesabonnementApi(dest[0])}>, <mailto:contact@saccb.fr?subject=unsubscribe>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }
-      : { ...payload, headers: { ...reste, "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>" } };
-  }
+  // ⚠️ Brevo ajoute de lui-même un bouton « Se désabonner » à CHAQUE mail, même un code ou un paiement, et d'après sa doc
+  // un clic sur le sien bloque TOUS les mails de contact@saccb.fr pour la personne. On met donc toujours le nôtre :
+  // un clic coupe seulement les nouvelles du club.
+  const nouvelles = ((payload.html || "") + (payload.text || "")).includes("{{lien_desabonnement}}"); // mail groupé
+  const bouton: Record<string, string> = seul
+    ? { "List-Unsubscribe": `<${await lienDesabonnementApi(dest[0])}>, <mailto:contact@saccb.fr?subject=unsubscribe>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
+    : { "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>" };
   // Lien de désinscription visible dans le texte du mail ({{lien_desabonnement}})
-  if ((payload.html || "").includes("{{lien_desabonnement}}") || (payload.text || "").includes("{{lien_desabonnement}}")) {
+  if (nouvelles) {
     const lien = seul ? await lienDesabonnementSite(dest[0]) : "https://saccb.fr/?member=1";
     payload = { ...payload, html: payload.html?.split("{{lien_desabonnement}}").join(lien), text: payload.text?.split("{{lien_desabonnement}}").join(lien) };
   }
+  payload = mailPropre(payload);
   // Essai Brevo
   try {
-    const res = await callBrevo(brevoKey, payload);
+    if (!brevoKey) throw new Error("pas de clé Brevo");
+    const res = await callBrevo(brevoKey, { ...payload, headers: { ...payload.headers, ...bouton } });
     if (res.ok) return res;
     // Brevo a répondu mais avec une erreur — fallback uniquement sur certaines erreurs
     if (!shouldFallback(res.status)) return res;
@@ -1216,7 +1277,8 @@ async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Respo
     );
   }
   try {
-    return await callResend(resendKey, payload);
+    // (Resend n'ajoute pas de bouton tout seul : les mails personnels partent sans)
+    return await callResend(resendKey, { ...payload, headers: nouvelles ? { ...payload.headers, ...bouton } : payload.headers });
   } catch (err) {
     return new Response(
       JSON.stringify({ error: "Both Brevo and Resend failed", details: String(err) }),
@@ -1766,30 +1828,20 @@ function tshirtSlugOf(url: unknown): string {
   }
 }
 
-// ✅ Mail « paiement du t-shirt confirmé » = BON DE RETRAIT à présenter au magasin
-async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string, unknown>, d: Record<string, unknown>): Promise<void> {
-  const prenom = String(o.prenom || "");
-  const nomComplet = `${prenom} ${String(o.nom || "")}`.trim();
-  const hello = prenom ? `Bonjour ${prenom},` : "Bonjour,";
-  const lieu = tshirtLieuRetraitOf(d);
-  const payeLe = o.paidAt ? new Date(String(o.paidAt)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+// 🎫 BON DE RETRAIT à présenter au magasin (dans le mail « paiement confirmé » et dans le mail « ton t-shirt est arrivé »)
+function bonRetraitTshirt(o: Record<string, unknown>): { texte: string; html: string } {
   const lignes: [string, string][] = [
-    ["Nom", nomComplet],
+    ["Nom", `${String(o.prenom || "")} ${String(o.nom || "")}`.trim()],
     ["Taille", String(o.taille || "")],
     ...(o.sexe === "H" || o.sexe === "F" ? [["Coupe", o.sexe === "H" ? "Homme" : "Femme"] as [string, string]] : []),
     ...(o.couleur ? [["Couleur", String(o.couleur)] as [string, string]] : []),
     ["Flocage", o.nomFloque ? `« ${String(o.nomFloque)} »` : "Sans flocage"],
-    ["Payé le", payeLe], // (pas de montant sur le bon : souhait du bureau)
+    // (pas de montant sur le bon : souhait du bureau)
+    ...(o.paidAt ? [["Payé le", new Date(String(o.paidAt)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })] as [string, string]] : []),
   ];
-  await sendBrevo(brevoKey, {
-    from: "SACCB <contact@saccb.fr>",
-    to: [to],
-    subject: `${prenom ? prenom + ", " : ""}paiement de ton t-shirt confirmé`,
-    text: `${hello}\n\nLe bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton bon de retrait, à présenter chez ${lieu} (sur ton téléphone ou imprimé) :\n\n— BON DE RETRAIT T-SHIRT SACCB —\n${lignes.map(([k, v]) => `${k} : ${v}`).join("\n")}\n\nOn te préviendra par mail dès que ton t-shirt sera arrivé chez ${lieu}. Tu retrouves aussi ce bon dans ton espace adhérent sur saccb.fr.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
-    html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
-      <p>${escapeHtml(hello)}</p>
-      <p>Le bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton <strong>bon de retrait</strong>, à présenter chez <strong>${escapeHtml(lieu)}</strong> (sur ton téléphone ou imprimé) :</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border: 2px dashed #0F1B26; border-radius: 10px; margin: 16px 0; border-collapse: separate;">
+  return {
+    texte: `— BON DE RETRAIT T-SHIRT SACCB —\n${lignes.map(([k, v]) => `${k} : ${v}`).join("\n")}\nPayé`,
+    html: `<table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border: 2px dashed #0F1B26; border-radius: 10px; margin: 16px 0; border-collapse: separate;">
         <tr><td style="padding: 12px 16px; background: #0F1B26; color: #ffffff; font-weight: bold; font-size: 16px; border-radius: 8px 8px 0 0;">🎫 Bon de retrait T-shirt SACCB</td></tr>
         <tr><td style="padding: 12px 16px;">
           <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; font-size: 15px;">
@@ -1797,7 +1849,25 @@ async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string
           </table>
         </td></tr>
         <tr><td style="padding: 8px 16px; background: #E8F6EF; color: #157A55; font-weight: bold; border-radius: 0 0 8px 8px;">✓ Payé</td></tr>
-      </table>
+      </table>`,
+  };
+}
+
+// ✅ Mail « paiement du t-shirt confirmé », avec le bon de retrait
+async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string, unknown>, d: Record<string, unknown>): Promise<void> {
+  const prenom = String(o.prenom || "");
+  const hello = prenom ? `Bonjour ${prenom},` : "Bonjour,";
+  const lieu = tshirtLieuRetraitOf(d);
+  const bon = bonRetraitTshirt({ ...o, paidAt: o.paidAt || new Date().toISOString() });
+  await sendBrevo(brevoKey, {
+    from: "SACCB <contact@saccb.fr>",
+    to: [to],
+    subject: `${prenom ? prenom + ", " : ""}paiement de ton t-shirt confirmé`,
+    text: `${hello}\n\nLe bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton bon de retrait, à présenter chez ${lieu} (sur ton téléphone ou imprimé) :\n\n${bon.texte}\n\nOn te préviendra par mail dès que ton t-shirt sera arrivé chez ${lieu}. Tu retrouves aussi ce bon dans ton espace adhérent sur saccb.fr.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
+    html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
+      <p>${escapeHtml(hello)}</p>
+      <p>Le bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton <strong>bon de retrait</strong>, à présenter chez <strong>${escapeHtml(lieu)}</strong> (sur ton téléphone ou imprimé) :</p>
+      ${bon.html}
       <p>On te préviendra par mail dès que ton t-shirt sera arrivé chez ${escapeHtml(lieu)}. Tu retrouves aussi ce bon dans ton <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">espace adhérent</a>.</p>
       <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
     </div>`,
@@ -1825,9 +1895,14 @@ function tshirtOuvert(d: Record<string, unknown>): boolean {
   const limite = tshirtDateLimiteOf(d);
   return !limite || aujourdhuiParis() <= limite;
 }
+/** « 1er octobre 2026 » */
+function dateFr(d: Date): string {
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }).replace(/^1 /, "1er ");
+}
+/** « jeudi 1er octobre » */
 function dateLongueFr(iso: string): string {
   const [y, m, j] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, j, 12)).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
+  return new Date(Date.UTC(y, m - 1, j, 12)).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }).replace(" 1 ", " 1er ");
 }
 const TSHIRT_SIZES_DEFAULT = ["XS", "S", "M", "L", "XL"];
 function tshirtSizesOf(d: Record<string, unknown>): string[] {
@@ -1932,11 +2007,6 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
             <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
             <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">Tu reçois ce message parce que tu es adhérent du SACCB. Pour ne plus recevoir les nouvelles du club : <a href="{{lien_desabonnement}}" style="color: #6b7280;">se désabonner</a>.</p>
           </div>`,
-          // Désinscription en un clic (Gmail / Yahoo la demandent pour les envois groupés)
-          headers: {
-            "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          },
         }).then((res) => { if (res.ok) envoyes++; }).catch(() => {});
         await sleep(EMAIL_THROTTLE_MS);
       }
@@ -2676,12 +2746,8 @@ async function traiter(req: Request): Promise<Response> {
         const membreCode = String(paidMembre.code || "");
         await sendBrevo(brevoKey, {
             from: "SACCB <contact@saccb.fr>",
-            headers: {
-              "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-            },
             to: [String(paidMembre.email)],
-            subject: "🏸 Paiement confirmé — Bienvenue au SACCB !",
+            subject: "🏸 Votre paiement est bien reçu, bienvenue au SACCB",
             html: `
               <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
                 <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
@@ -3331,7 +3397,7 @@ async function traiter(req: Request): Promise<Response> {
       sendBrevo(brevoKey, {
         from: "SACCB <contact@saccb.fr>",
         to: [entry.membreEmail],
-        subject: `✅ Le bureau a répondu à ta question FAQ`,
+        subject: "💬 Le bureau a répondu à ta question",
         text: `Bonjour ${String(entry.membreNom || "")},\n\nTa question pour la FAQ a été publiée avec une réponse :\n\nQuestion : ${entry.question}\n\nRéponse : ${answer.trim()}\n\nTu peux la retrouver à tout moment sur https://saccb.fr/faq\n\nLe bureau du SACCB`,
         html: `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
           <div style="background: #1e3a5f; padding: 18px 24px; border-radius: 12px 12px 0 0;">
@@ -4086,10 +4152,6 @@ async function traiter(req: Request): Promise<Response> {
             : `Vous avez choisi le paiement par virement. Le bureau regarde d'abord votre demande. Une fois acceptée, vous recevrez un email avec le RIB de l'association pour faire votre virement.`;
           sendBrevo(brevoKeyRenew, {
             from: "SACCB <contact@saccb.fr>",
-            headers: {
-              "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-            },
             to: [email],
             subject: `📝 Votre renouvellement au SACCB a bien été enregistré — saison ${yearLabel}`,
             text: `${greetingText}\n\nVotre renouvellement au SACCB pour la saison ${yearLabel} a bien été enregistré. Il est actuellement en attente de paiement.\n\n${paymentBlockText}\n\nÀ très bientôt sur les terrains 🏸\nLe bureau du SACCB`,
@@ -4184,10 +4246,6 @@ async function traiter(req: Request): Promise<Response> {
 
       sendBrevo(brevoKeyConfirm, {
         from: "SACCB <contact@saccb.fr>",
-        headers: {
-          "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
         to: [email],
         subject: `📝 Votre inscription au SACCB a bien été enregistrée — saison ${yearLabel}`,
         text: `${greetingText}\n\nVotre inscription au SACCB pour la saison ${yearLabel} a bien été enregistrée. Elle est actuellement en attente de paiement.\n\n${paymentBlockText}\n\nÀ très bientôt sur les terrains 🏸\nLe bureau du SACCB\n\n--\nSACCB · Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`,
@@ -4438,8 +4496,9 @@ async function traiter(req: Request): Promise<Response> {
       return json({ ok: false, reason: "Aucun adhérent actif trouvé." });
     }
 
+    const limiteTournoi = parseFlexibleDate(String(tournoi.dateLimit || ""));
     const dateStr = tournoi.dateLimit
-      ? `Date limite d'inscription : ${tournoi.dateLimit}`
+      ? `Date limite d'inscription : ${limiteTournoi ? dateFr(limiteTournoi) : tournoi.dateLimit}`
       : `Date du tournoi : ${tournoi.date}`;
 
     // 📧 Envoi INDIVIDUEL personnalisé (1 email par destinataire avec son prénom)
@@ -4448,13 +4507,9 @@ async function traiter(req: Request): Promise<Response> {
     for (const recipient of recipientsNotify) {
       const greetingN = recipient.prenom ? `Bonjour ${escapeHtml(recipient.prenom)},` : "Bonjour,";
       const greetingTextN = recipient.prenom ? `Bonjour ${recipient.prenom},` : "Bonjour,";
-      const plainTextN = `${greetingTextN}\n\nUn nouveau tournoi vient d'être ajouté sur le site de l'association : ${tournoi.name}\n${dateStr}\n\nConnectez-vous à votre espace adhérent pour inscrire votre binôme : https://saccb.fr/#tournois\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+      const plainTextN = `${greetingTextN}\n\nUn nouveau tournoi vient d'être ajouté sur le site de l'association : ${tournoi.name}\n${dateStr}\n\nConnectez-vous à votre espace adhérent pour inscrire votre binôme : https://saccb.fr/#tournois\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr${piedNouvelles("vous").texte}`;
       const sendRes = await sendBrevo(brevoKey, {
           from: "SACCB <contact@saccb.fr>",
-          headers: {
-            "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          },
           to: [recipient.email],
           subject: recipient.prenom
             ? `${recipient.prenom}, nouveau tournoi : ${tournoi.name}`
@@ -4496,7 +4551,7 @@ async function traiter(req: Request): Promise<Response> {
                       <p style="margin: 4px 0 0; color: #94a3b8; font-size: 11px;"><a href="mailto:contact@saccb.fr" style="color: #1e3a5f; text-decoration: none;">contact@saccb.fr</a> &middot; <a href="https://saccb.fr" style="color: #1e3a5f; text-decoration: none;">saccb.fr</a></p>
                     </td>
                   </tr></table>
-                  <p style="margin: 14px 0 0; color: #cbd5e1; font-size: 10px;">Vous recevez cet email car vous êtes membre du SACCB.</p>
+                  ${piedNouvelles("vous").html}
                 </td></tr>
               </table>
             </div>
@@ -4558,13 +4613,9 @@ async function traiter(req: Request): Promise<Response> {
     for (const recipient of recipientsSeason) {
       const greetingS = recipient.prenom ? `Bonjour ${escapeHtml(recipient.prenom)},` : "Bonjour,";
       const greetingTextS = recipient.prenom ? `Bonjour ${recipient.prenom},` : "Bonjour,";
-      const plainTextS = `${greetingTextS}\n\nLa saison ${d.y1}-${d.y2} du SACCB est maintenant ouverte !\nLes places partent vite, alors ne tardez pas à renouveler votre adhésion.\n\nVotre code personnel vous permettra de vous reconnecter directement sur le site.\nSi vous l'avez oublié, cliquez sur "Code oublié ?" sur la page de connexion.\n\nJe renouvelle mon adhésion : https://saccb.fr/?member=1\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+      const plainTextS = `${greetingTextS}\n\nLa saison ${d.y1}-${d.y2} du SACCB est maintenant ouverte !\nVous pouvez dès maintenant renouveler votre adhésion.\n\nVotre code personnel vous permettra de vous reconnecter directement sur le site.\nSi vous l'avez oublié, cliquez sur "Code oublié ?" sur la page de connexion.\n\nJe renouvelle mon adhésion : https://saccb.fr/?member=1\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr${piedNouvelles("vous").texte}`;
       const sendRes = await sendBrevo(brevoKey, {
           from: "SACCB <contact@saccb.fr>",
-          headers: {
-            "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          },
           to: [recipient.email],
           subject: recipient.prenom
             ? `${recipient.prenom}, votre adhésion SACCB ${d.y1}–${d.y2}`
@@ -4584,7 +4635,7 @@ async function traiter(req: Request): Promise<Response> {
               <h2 style="color: #1e3a5f; margin-top: 0;">🎉 La nouvelle saison est lancée !</h2>
               <p style="color: #475569;">
                 La saison <strong>${d.y1}–${d.y2}</strong> du SACCB est maintenant ouverte !
-                Les places partent vite, alors ne tardez pas à renouveler votre adhésion.
+                Vous pouvez dès maintenant renouveler votre adhésion.
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 16px 0;">
                 <p style="margin: 0 0 4px; color: #64748b; font-size: 13px;">Votre code personnel vous permettra de vous reconnecter directement sur le site.</p>
@@ -4607,6 +4658,7 @@ async function traiter(req: Request): Promise<Response> {
                       <p style="margin: 4px 0 0; color: #94a3b8; font-size: 11px;"><a href="mailto:contact@saccb.fr" style="color: #1e3a5f; text-decoration: none;">contact@saccb.fr</a> &middot; <a href="https://saccb.fr" style="color: #1e3a5f; text-decoration: none;">saccb.fr</a></p>
                     </td>
                   </tr></table>
+                  ${piedNouvelles("vous").html}
                 </td></tr>
               </table>
             </div>
@@ -4627,7 +4679,7 @@ async function traiter(req: Request): Promise<Response> {
 
     await logEmailToHistory(supabaseAdmin, {
       type: "new_season",
-      subject: `Nouvelle saison ${currentData.y1}–${currentData.y2}`,
+      subject: `Nouvelle saison ${d.y1}–${d.y2}`,
       body: `Notification "nouvelle saison" envoyée aux anciens adhérents (renouvellement)`,
       recipients: emails,
       sentBy: String(body.adminEmail || "").toLowerCase().trim() || "admin",
@@ -4692,27 +4744,21 @@ async function traiter(req: Request): Promise<Response> {
     const remindersDisabled = d.seasonRemindersDisabled === true;
     if (!remindersDisabled && !isNaN(daysLeft) && (daysLeft === 30 || daysLeft === 15 || daysLeft === 5 || daysLeft === 1)) {
       if (unpaidEmails.length > 0) {
-        const closeFormatted = parsedClose ? parsedClose.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : inscCloseDate;
+        const closeFormatted = parsedClose ? dateFr(parsedClose) : inscCloseDate;
         const isUrgent = daysLeft <= 5;
         // Sujets sobres et personnels (= moins classés en Promotions par Gmail)
-        const headingLabel = daysLeft === 1 ? "🚨 Dernière chance — plus que 24H !" : `⏰ Plus que ${daysLeft} jours !`;
+        const headingLabel = daysLeft === 1 ? "⏰ Il vous reste jusqu'à demain" : `⏰ Il vous reste ${daysLeft} jours`;
         // 📧 Envoi INDIVIDUEL personnalisé (1 email par destinataire avec son prénom)
         for (const recipient of unpaidRecipients) {
           const greeting = recipient.prenom ? `Bonjour ${escapeHtml(recipient.prenom)},` : "Bonjour,";
           const greetingText = recipient.prenom ? `Bonjour ${recipient.prenom},` : "Bonjour,";
-          // Sujet personnalisé + préfixe selon l'urgence
-          const subjectPrefix = isUrgent ? "🚨 URGENT — " : "📢 ";
-          const subjectLabel = subjectPrefix + (recipient.prenom
-            ? `${recipient.prenom}, votre adhésion SACCB ${daysLeft === 1 ? "expire demain" : `expire dans ${daysLeft} jours`}`
-            : `Votre adhésion SACCB ${daysLeft === 1 ? "expire demain" : `expire dans ${daysLeft} jours`}`);
+          // Objet sobre : « URGENT », sirènes et « dernière chance » attirent les filtres anti-spam
+          const echeance = daysLeft === 1 ? "avant demain soir" : `d'ici le ${closeFormatted.replace(/ \d{4}$/, "")}`;
+          const subjectLabel = `${isUrgent ? "⏰" : "📢"} ${recipient.prenom ? `${recipient.prenom}, votre` : "Votre"} adhésion SACCB est à régler ${echeance}`;
           const closeFormattedSafe = closeFormatted;
-          const plainText = `${greetingText}\n\nVotre adhésion au SACCB pour la saison ${d.y1}-${d.y2} n'est pas encore finalisée.\nLa date limite de paiement est le ${closeFormattedSafe}.\n\n${daysLeft === 1 ? "C'est votre dernière chance ! Pensez à régler votre cotisation dès aujourd'hui." : "Vous pouvez régler en ligne via HelloAsso ou par virement bancaire. Si vous n'avez plus le RIB de l'association, merci de nous le demander via la page contact (https://saccb.fr/contact) et nous vous l'enverrons."}\n\nFinaliser mon adhésion : https://saccb.fr/?member=1\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+          const plainText = `${greetingText}\n\nVotre adhésion au SACCB pour la saison ${d.y1}-${d.y2} n'est pas encore finalisée.\nLa date limite de paiement est le ${closeFormattedSafe}.\n\n${daysLeft === 1 ? "Pensez à régler votre cotisation dès aujourd'hui." : "Vous pouvez régler en ligne via HelloAsso ou par virement bancaire. Si vous n'avez plus le RIB de l'association, merci de nous le demander via la page contact (https://saccb.fr/contact) et nous vous l'enverrons."}\n\nFinaliser mon adhésion : https://saccb.fr/?member=1\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
           await sendBrevo(brevoKey, {
               from: "SACCB <contact@saccb.fr>",
-              headers: {
-                "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-              },
               to: [recipient.email],
               subject: subjectLabel,
               text: plainText,
@@ -4734,7 +4780,7 @@ async function traiter(req: Request): Promise<Response> {
                   <p style="color: #475569;">Votre adhésion au SACCB pour la saison ${d.y1}–${d.y2} n'est pas encore finalisée.</p>
                   <p style="color: #475569;">La date limite de paiement est le <strong>${closeFormatted}</strong>. Passé cette date, votre inscription sera annulée automatiquement.</p>
                   ${daysLeft === 1
-                    ? `<p style="color: #b91c1c; font-weight: bold;">⚠️ C'est votre dernière chance ! Pensez à régler votre cotisation dès aujourd'hui.</p>`
+                    ? `<p style="color: #b91c1c; font-weight: bold;">Pensez à régler votre cotisation dès aujourd'hui.</p>`
                     : `<p style="color: #475569;">Vous pouvez régler en ligne via <strong>HelloAsso</strong> ou par <strong>virement bancaire</strong>.</p>
                        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 14px; margin: 12px 0;"><p style="margin: 0; color: #1e40af; font-size: 13px;">💡 Si vous n'avez plus le <strong>RIB de l'association</strong>, merci de nous le demander via la <a href="https://saccb.fr/contact" style="color: #1e40af; font-weight: 600;">page contact</a> et nous vous l'enverrons.</p></div>`
                   }
@@ -4755,7 +4801,7 @@ async function traiter(req: Request): Promise<Response> {
                           <p style="margin: 4px 0 0; color: #94a3b8; font-size: 11px;"><a href="mailto:contact@saccb.fr" style="color: #1e3a5f; text-decoration: none;">contact@saccb.fr</a> &middot; <a href="https://saccb.fr" style="color: #1e3a5f; text-decoration: none;">saccb.fr</a></p>
                         </td>
                       </tr></table>
-                      <p style="margin: 14px 0 0; color: #cbd5e1; font-size: 10px;">Vous recevez cet email car vous avez une inscription en attente de paiement au SACCB.</p>
+                      <p style="margin: 14px 0 0; color: #6b7280; font-size: 12px;">Vous recevez cet email car vous avez une inscription en attente de paiement au SACCB.</p>
                     </td></tr>
                   </table>
                 </div>
@@ -4835,9 +4881,9 @@ async function traiter(req: Request): Promise<Response> {
 
       if (newsRecipientsForThisT.length === 0) continue;
 
-      const dateFormatted = parsedT.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+      const dateFormatted = dateFr(parsedT);
       const tIsUrgent = tDaysLeft <= 5;
-      const tHeading = tDaysLeft === 1 ? `Dernière chance — plus que 24H !` : `Plus que ${tDaysLeft} jours !`;
+      const tHeading = `Plus que ${tDaysLeft} jours pour s'inscrire`;
 
       // 📧 Envoi INDIVIDUEL personnalisé (1 email par destinataire avec son prénom)
       // Exclut les membres déjà inscrits à ce tournoi
@@ -4846,15 +4892,11 @@ async function traiter(req: Request): Promise<Response> {
         const greetingTextT = recipient.prenom ? `Bonjour ${recipient.prenom},` : "Bonjour,";
         // Sujet personnalisé : 'Marie, inscription au tournoi X' au lieu de '🚨 Tournoi X — plus que 24H'
         const tSubject = recipient.prenom
-          ? `${recipient.prenom}, inscription au tournoi ${t.name} (${tDaysLeft === 1 ? "demain" : `dans ${tDaysLeft} jours`})`
-          : `Inscription au tournoi ${t.name} (${tDaysLeft === 1 ? "demain" : `dans ${tDaysLeft} jours`})`;
-        const plainTextT = `${greetingTextT}\n\nLa date limite d'inscription pour le tournoi "${t.name}" approche !\nDate limite : ${dateFormatted}\n${tDaysLeft === 1 ? "C'est votre dernière chance pour vous inscrire !" : `Plus que ${tDaysLeft} jours.`}\n\nVoir les tournois : https://saccb.fr/#tournois\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+          ? `${recipient.prenom}, inscription au tournoi ${t.name} (dans ${tDaysLeft} jours)`
+          : `Inscription au tournoi ${t.name} (dans ${tDaysLeft} jours)`;
+        const plainTextT = `${greetingTextT}\n\nLa date limite d'inscription pour le tournoi "${t.name}" approche !\nDate limite : ${dateFormatted}\nPlus que ${tDaysLeft} jours.\n\nVoir les tournois : https://saccb.fr/#tournois\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr${piedNouvelles("vous").texte}`;
         await sendBrevo(brevoKey, {
             from: "SACCB <contact@saccb.fr>",
-            headers: {
-              "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-            },
             to: [recipient.email],
             subject: tSubject,
             text: plainTextT,
@@ -4893,7 +4935,7 @@ async function traiter(req: Request): Promise<Response> {
                         <p style="margin: 4px 0 0; color: #94a3b8; font-size: 11px;"><a href="mailto:contact@saccb.fr" style="color: #1e3a5f; text-decoration: none;">contact@saccb.fr</a> &middot; <a href="https://saccb.fr" style="color: #1e3a5f; text-decoration: none;">saccb.fr</a></p>
                       </td>
                     </tr></table>
-                    <p style="margin: 14px 0 0; color: #cbd5e1; font-size: 10px;">Vous recevez cet email car vous avez accepté les news du SACCB.</p>
+                    ${piedNouvelles("vous").html}
                   </td></tr>
                 </table>
               </div>
@@ -4973,13 +5015,10 @@ async function traiter(req: Request): Promise<Response> {
       }
       currentData.membres = membres;
       await saveDB(currentData);
-      const resetUrl = `https://saccb.fr/?reset=${resetToken}&email=${encodeURIComponent(email)}`;
+      // 🔒 Pas d'adresse mail dans le lien (vie privée ; et les faux mails font ça, donc les filtres s'en méfient) : le jeton suffit
+      const resetUrl = `https://saccb.fr/?reset=${resetToken}`;
       await sendBrevo(brevoKey, {
           from: "SACCB <contact@saccb.fr>",
-          headers: {
-            "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          },
           to: [email],
           subject: "🔑 Réinitialiser votre code personnel SACCB",
           text: `Bonjour ${membre.nom},\n\nVous avez demandé à réinitialiser votre code personnel SACCB.\n\nCliquez sur ce lien pour choisir votre nouveau code (valable 1 heure) :\n${resetUrl}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez simplement cet email : votre code actuel reste valable.\n\nLe bureau du SACCB`,
@@ -5014,7 +5053,7 @@ async function traiter(req: Request): Promise<Response> {
                         <p style="margin: 4px 0 0; color: #94a3b8; font-size: 11px;"><a href="mailto:contact@saccb.fr" style="color: #1e3a5f; text-decoration: none;">contact@saccb.fr</a> &middot; <a href="https://saccb.fr" style="color: #1e3a5f; text-decoration: none;">saccb.fr</a></p>
                       </td>
                     </tr></table>
-                    <p style="margin: 14px 0 0; color: #cbd5e1; font-size: 10px;">Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet email.</p>
+                    <p style="margin: 14px 0 0; color: #6b7280; font-size: 12px;">Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet email.</p>
                   </td></tr>
                 </table>
               </div>
@@ -5025,7 +5064,7 @@ async function traiter(req: Request): Promise<Response> {
       // 📝 Logging dans l'historique des emails (best-effort)
       await logEmailToHistory(supabaseAdmin, {
         type: "code_forgot",
-        subject: "🔑 Votre code personnel SACCB",
+        subject: "🔑 Réinitialiser votre code personnel SACCB",
         body: `Réinitialisation du code suite à un "Code oublié ?" pour ${membre.nom}`,
         recipients: [email],
         sentBy: "system",
@@ -5092,16 +5131,12 @@ async function traiter(req: Request): Promise<Response> {
     const yearLabel = `${currentData.y1}–${currentData.y2}`;
     const inscCloseDate = String(currentData.insc_close_date || "");
     const closeFormatted = inscCloseDate
-      ? new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
+      ? dateFr(new Date(inscCloseDate))
       : "";
     const hasRib = ribAttachments.length > 0;
 
     const sendRes = await sendBrevo(brevoKey, {
       from: "SACCB <contact@saccb.fr>",
-      headers: {
-        "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-      },
       to: [email],
       subject: prenom
         ? `💳 ${prenom}, le RIB pour votre adhésion SACCB`
@@ -5196,7 +5231,7 @@ async function traiter(req: Request): Promise<Response> {
 
     const inscCloseDate = String(d.insc_close_date || "");
     const closeFormatted = inscCloseDate
-      ? new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
+      ? dateFr(new Date(inscCloseDate))
       : "";
     const prenom = extractFirstName(String(membre.nom || ""));
     const greeting = prenom ? `Bonjour ${escapeHtml(prenom)},` : "Bonjour,";
@@ -5205,14 +5240,10 @@ async function traiter(req: Request): Promise<Response> {
 
     const sendRes = await sendBrevo(brevoKey, {
       from: "SACCB <contact@saccb.fr>",
-      headers: {
-        "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-      },
       to: [email],
       subject: prenom
-        ? `🚨 URGENT — ${prenom}, finalisez votre adhésion SACCB`
-        : `🚨 URGENT — Finalisez votre adhésion SACCB`,
+        ? `⏰ ${prenom}, pensez à finaliser votre adhésion SACCB`
+        : `⏰ Pensez à finaliser votre adhésion SACCB`,
       text: `${greetingText}\n\nVotre adhésion au SACCB pour la saison ${y1}–${y2} n'a pas encore été finalisée.\n\n${inscCloseDate ? `Pour pouvoir continuer à jouer, le règlement doit être effectué avant le ${closeFormatted}.\n\n` : ""}Vous pouvez régler en ligne via HelloAsso ou par virement bancaire.\n\nSi vous n'avez plus le RIB de l'association, merci de nous le demander via la page contact (https://saccb.fr/contact) et nous vous l'enverrons.\n\nAccéder à votre espace : https://saccb.fr/?member=1\n\nSi vous avez un souci ou souhaitez en discuter, répondez simplement à cet email.\n\n--\nLe bureau du SACCB\ncontact@saccb.fr · saccb.fr`,
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
@@ -5252,7 +5283,7 @@ async function traiter(req: Request): Promise<Response> {
     if (!sendRes.ok) return json({ ok: false, reason: "Erreur d'envoi : " + sendRes.status });
     await logEmailToHistory(supabaseAdmin, {
       type: "payment_reminder",
-      subject: prenom ? `${prenom}, pensez à finaliser votre adhésion SACCB` : `Pensez à finaliser votre adhésion SACCB`,
+      subject: prenom ? `⏰ ${prenom}, pensez à finaliser votre adhésion SACCB` : `⏰ Pensez à finaliser votre adhésion SACCB`,
       body: `Rappel paiement adhésion saison ${y1}–${y2} envoyé à ${membre.nom}`,
       recipients: [email],
       sentBy: String(body.adminEmail || "").toLowerCase().trim() || "admin",
@@ -5327,10 +5358,6 @@ async function traiter(req: Request): Promise<Response> {
     // Envoi email avec le nouveau code en clair
     await sendBrevo(brevoKey, {
       from: "SACCB <contact@saccb.fr>",
-      headers: {
-        "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-      },
       to: [email],
       subject: "🔑 Votre code SACCB a été réinitialisé",
       text: `Bonjour ${membre.nom},\n\nVotre code personnel SACCB vient d'être réinitialisé par un membre du bureau.\n\nNouveau code : ${newPlainCode}\n\nUtilisez ce code avec votre email pour vous connecter à votre espace adhérent sur saccb.fr. Une fois connecté, il vous sera proposé de personnaliser ce code.\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton`,
@@ -5368,12 +5395,11 @@ async function traiter(req: Request): Promise<Response> {
   // ─── ACTION: Changer le code personnel d'un membre ───
   // ─── ACTION: Choisir un nouveau code via le lien reçu par email (« Code oublié ? ») ───
   if (action === "reset_code_token") {
-    const email = sanitize(String(body.email || "")).toLowerCase();
+    const email = sanitize(String(body.email || "")).toLowerCase(); // seulement dans les liens d'avant le 2026-12-22
     const token = String(body.token || "").trim();
     const newCode = sanitize(String(body.newCode || ""));
-    if (!email || !token) return json({ ok: false, reason: "Lien invalide." }, 400);
+    if (!/^[0-9a-f]{64}$/i.test(token)) return json({ ok: false, reason: "Lien invalide." }, 400);
     if (newCode.length < 4) return json({ ok: false, reason: "Le code doit contenir au moins 4 caractères." }, 400);
-    if (codeTropFacile(newCode, String(body.email || ""))) return json({ ok: false, reason: MSG_CODE_FACILE }, 400);
 
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
@@ -5383,13 +5409,15 @@ async function traiter(req: Request): Promise<Response> {
     const tokenHash = await sha256Hex(token);
     const now = Date.now();
     const targets = membres.filter((m) =>
-      String(m.email || "").toLowerCase() === email &&
+      (!email || String(m.email || "").toLowerCase() === email) &&
       m.resetTokenHash === tokenHash &&
       typeof m.resetTokenExpires === "number" && (m.resetTokenExpires as number) > now
     );
     if (targets.length === 0) {
       return json({ ok: false, reason: "Ce lien a expiré ou a déjà été utilisé. Refaites une demande « Code oublié ? »." });
     }
+    const adresse = String(targets[0].email || "").toLowerCase();
+    if (codeTropFacile(newCode, adresse)) return json({ ok: false, reason: MSG_CODE_FACILE }, 400); // le lien reste valable
     const hashedNew = await hashCode(newCode);
     for (const m of targets) {
       m.code = hashedNew;
@@ -5400,7 +5428,7 @@ async function traiter(req: Request): Promise<Response> {
     currentData.membres = membres;
     const { error: saveErr } = await saveDB(currentData);
     if (saveErr) return json({ ok: false, reason: "Erreur serveur." }, 500);
-    clearLoginFailures(email);
+    clearLoginFailures(adresse);
     return json({ ok: true });
   }
 
@@ -5483,7 +5511,7 @@ async function traiter(req: Request): Promise<Response> {
              <p><a href="https://saccb.fr/#inscription" style="display: inline-block; background: #1e3a5f; color: white; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-weight: 700;">Refaire mon inscription</a></p>`
           : `<p>Connecte-toi à ton <strong>espace adhérent</strong> sur saccb.fr pour choisir ta catégorie (Adulte ou Étudiant), puis régler ton adhésion.</p>
              <p><a href="https://saccb.fr/" style="display: inline-block; background: #1e3a5f; color: white; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-weight: 700;">Aller sur mon espace adhérent</a></p>`);
-      const sujet = accepter ? "✅ Tarif adulte remisé accepté — SACCB" : "Tarif adulte remisé refusé — SACCB";
+      const sujet = accepter ? "🎉 Tarif adulte remisé accepté — SACCB" : "Tarif adulte remisé refusé — SACCB";
       try {
         const res = await sendBrevo(brevoKey, {
           from: "SACCB <contact@saccb.fr>",
@@ -5659,12 +5687,8 @@ async function traiter(req: Request): Promise<Response> {
     // Helper interne : reconstruit le payload (avec ou sans PJ pour le retry)
     const buildPayload = (atts: typeof welcomeAttachments) => ({
         from: "SACCB <contact@saccb.fr>",
-        headers: {
-          "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
         to: [String(membre.email)],
-        subject: "🎉 Paiement confirmé — Bienvenue au SACCB !",
+        subject: "🎉 Votre paiement est bien reçu, bienvenue au SACCB",
         ...(atts.length > 0 ? { attachments: atts } : {}),
         html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
@@ -5789,7 +5813,7 @@ async function traiter(req: Request): Promise<Response> {
 
     await logEmailToHistory(supabaseAdmin, {
       type: "payment_confirmation",
-      subject: "🏸 Paiement confirmé — Bienvenue au SACCB !",
+      subject: "🎉 Votre paiement est bien reçu, bienvenue au SACCB",
       body: `Confirmation paiement envoyée à ${membre.nom} (${prix}€, ${membre.type})`,
       recipients: [String(membre.email)],
       sentBy: String(body.adminEmail || "").toLowerCase().trim() || "admin",
@@ -5841,10 +5865,6 @@ async function traiter(req: Request): Promise<Response> {
 
     const sendRes = await sendBrevo(brevoKey, {
         from: "SACCB Site <contact@saccb.fr>",
-        headers: {
-          "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
         to: toEmails.length > 0 ? [toEmails[0]] : ["contact@saccb.fr"],
         bcc: toEmails.length > 1 ? toEmails.slice(1) : undefined,
         reply_to: [email],
@@ -5998,12 +6018,8 @@ async function traiter(req: Request): Promise<Response> {
 
     const buildPayloadW = (atts: typeof welcomeAttachmentsB) => ({
         from: "SACCB <contact@saccb.fr>",
-        headers: {
-          "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
         to: [String(membre.email)],
-        subject: "🎉 Bienvenue au SACCB — Votre accès espace adhérent",
+        subject: "🎉 Bienvenue au SACCB : votre accès à l'espace adhérent",
         ...(atts.length > 0 ? { attachments: atts } : {}),
         html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
@@ -6100,7 +6116,7 @@ async function traiter(req: Request): Promise<Response> {
 
     await logEmailToHistory(supabaseAdmin, {
       type: "welcome",
-      subject: "🏸 Bienvenue au SACCB — Votre accès espace adhérent",
+      subject: "🎉 Bienvenue au SACCB : votre accès à l'espace adhérent",
       body: `Bienvenue + code provisoire envoyé à ${membre.nom}`,
       recipients: [String(membre.email)],
       sentBy: String(body.adminEmail || "").toLowerCase().trim() || "admin",
@@ -6176,8 +6192,8 @@ async function traiter(req: Request): Promise<Response> {
     if (!inscCloseDate) return json({ ok: true, tournoisArchives: tournoisArchives.length, skipped: true, reason: "Pas de date limite configurée." });
 
     const today = new Date().toISOString().slice(0, 10);
-    // Date limite pas encore atteinte → rien à faire
-    if (today < inscCloseDate) return json({ ok: true, tournoisArchives: tournoisArchives.length, skipped: true, reason: `Date limite ${inscCloseDate} pas encore atteinte.` });
+    // Le jour de la date limite est compris (les mails et l'espace adhérent disent « jusqu'au … ») : on retire le lendemain
+    if (today <= inscCloseDate) return json({ ok: true, tournoisArchives: tournoisArchives.length, skipped: true, reason: `Date limite ${inscCloseDate} pas encore passée.` });
 
     const membres = (d.membres || []) as Record<string, unknown>[];
     const before = membres.length;
@@ -6205,10 +6221,6 @@ async function traiter(req: Request): Promise<Response> {
     if (brevoKey) {
       await sendBrevo(brevoKey, {
           from: "SACCB <contact@saccb.fr>",
-          headers: {
-            "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          },
           to: ["gabin.binay@gmail.com", "hernancm68@hotmail.com"],
           subject: `🏸 SACCB — ${removed} adhérent(s) supprimé(s) automatiquement`,
           html: `
@@ -6224,6 +6236,44 @@ async function traiter(req: Request): Promise<Response> {
     }
 
     return json({ ok: true, tournoisArchives: tournoisArchives.length, removed, kept: kept.length });
+  }
+
+  // ─── ACTION: 🧪 Exemplaires de contrôle (arrivent-ils dans les spams ?) ───
+  // Envoyés UNIQUEMENT au propriétaire du site, sans rien écrire dans la base. Lancé par .github/workflows/mails-de-test.yml,
+  // qui fabrique les mails avec des personnes inventées (tests/outils/envoyerMailsDeTest.mjs).
+  if (action === "mails_de_test") {
+    const secretTaches = Deno.env.get("CRON_SECRET");
+    if (!secretTaches || !constantTimeEqual(String(body.secret || ""), secretTaches)) return json({ ok: false, reason: "Non autorisé." }, 401);
+    const cleBrevo = Deno.env.get("BREVO_API_KEY") || "";
+    const envoyer = async (m: Record<string, unknown>) => (await sendBrevo(m.resend === true ? "" : cleBrevo, {
+      from: "SACCB <contact@saccb.fr>",
+      to: [JOURNAL_PROPRIETAIRE],
+      subject: String(m.sujet || "").slice(0, 200),
+      html: String(m.html || ""),
+      text: String(m.texte || ""),
+    })).status;
+    const statuts: number[] = [];
+    for (const m of (Array.isArray(body.mails) ? body.mails as Record<string, unknown>[] : []).slice(0, 5)) {
+      statuts.push(await envoyer(m));
+      await sleep(EMAIL_THROTTLE_MS);
+    }
+    // 🚫 Personnes que Brevo bloque (désabonnement, adresse morte, « spam ») : elles ne reçoivent plus rien et personne ne le voit.
+    // La liste part par mail au propriétaire ; la réponse ne donne que le nombre (elle s'affiche dans GitHub, qui est public).
+    let bloques: number | undefined;
+    if (body.bloques === true) {
+      const rep = await fetch("https://api.brevo.com/v3/smtp/blockedContacts?limit=100", { headers: { "api-key": cleBrevo, accept: "application/json" } });
+      if (rep.ok) {
+        const liste = ((await rep.json()).contacts || []) as { email?: string; reason?: { code?: string }; blockedAt?: string }[];
+        bloques = liste.length;
+        const RAISONS: Record<string, string> = { unsubscribedViaEmail: "a cliqué sur « Se désabonner »", unsubscribedViaMA: "désabonné", unsubscribedViaApi: "désabonné", hardBounce: "adresse qui n'existe pas ou plus", contactFlaggedAsSpam: "a cliqué sur « Spam »", adminBlocked: "bloqué à la main dans Brevo" };
+        const lignes = liste.map((c) => `${c.email || "?"} : ${RAISONS[String(c.reason?.code || "")] || c.reason?.code || "raison inconnue"}${c.blockedAt ? ` (${new Date(c.blockedAt).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })})` : ""}`);
+        await envoyer({
+          sujet: `Contrôle des mails du site : ${bloques === 0 ? "aucune adresse bloquée" : `${bloques} adresse${bloques > 1 ? "s" : ""} bloquée${bloques > 1 ? "s" : ""}`}`,
+          html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;"><p>${bloques === 0 ? "Aucune adresse n'est bloquée chez Brevo : tout le monde peut recevoir les mails du site." : "Ces personnes ne reçoivent plus les mails du site (bloquées chez Brevo) :"}</p>${bloques ? `<ul>${lignes.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : ""}</div>`,
+        });
+      }
+    }
+    return json({ ok: statuts.every((s) => s >= 200 && s < 300), statuts, bloques });
   }
 
   // ─── ACTION: Vérifier qu'une session membre est toujours valide ───
@@ -6648,11 +6698,12 @@ async function traiter(req: Request): Promise<Response> {
         from: "SACCB <contact@saccb.fr>",
         to: [r.email],
         subject: `${r.prenom ? r.prenom + ", " : ""}un tournoi du club t'attend`,
-        text: `${salut}\n\n${lignes.join("\n\n")}\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
+        text: `${salut}\n\n${lignes.join("\n\n")}\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB${piedNouvelles("tu").texte}`,
         html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
           <p>${escapeHtml(salut)}</p>
           ${lignes.map((l) => `<p>${escapeHtml(l).replace("saccb.fr", '<a href="https://saccb.fr/?member=1" style="color:#1e3a5f;">saccb.fr</a>')}</p>`).join("")}
           <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
+          ${piedNouvelles("tu").html}
         </div>`,
       }).catch(() => null);
       if (res && res.ok) envoyes++;
@@ -7520,15 +7571,17 @@ async function traiter(req: Request): Promise<Response> {
       if (!to) continue;
       const prenom = String(o.prenom || "");
       const hello = prenom ? `Bonjour ${prenom},` : "Bonjour,";
-      const detail = `taille ${String(o.taille || "")}${o.couleur ? `, ${String(o.couleur)}` : ""}${o.nomFloque ? `, floqué « ${String(o.nomFloque)} »` : ""}`;
+      const bon = bonRetraitTshirt(o);
       const r = await sendBrevo(brevoKey, {
         from: "SACCB <contact@saccb.fr>",
         to: [to],
         subject: `${prenom ? prenom + ", " : ""}ton t-shirt du club est arrivé`,
-        text: `${hello}\n\nBonne nouvelle : ton t-shirt SACCB (${detail}) est arrivé chez ${lieu}. Tu peux passer le récupérer dès maintenant.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
+        text: `${hello}\n\nBonne nouvelle : ton t-shirt SACCB est arrivé chez ${lieu}. Tu peux passer le récupérer dès maintenant. Voici ton bon de retrait, à présenter au magasin (sur ton téléphone ou imprimé) :\n\n${bon.texte}\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
         html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
           <p>${escapeHtml(hello)}</p>
-          <p>Bonne nouvelle : ton t-shirt SACCB (${escapeHtml(detail)}) est arrivé chez <strong>${escapeHtml(lieu)}</strong>. Tu peux passer le récupérer dès maintenant.</p>
+          <p>Bonne nouvelle : ton t-shirt SACCB est arrivé chez <strong>${escapeHtml(lieu)}</strong>. Tu peux passer le récupérer dès maintenant.</p>
+          <p>Voici ton <strong>bon de retrait</strong>, à présenter au magasin (sur ton téléphone ou imprimé) :</p>
+          ${bon.html}
           <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
         </div>`,
       }).catch(() => null);
@@ -8015,10 +8068,6 @@ async function traiter(req: Request): Promise<Response> {
         for (const email of recipients) {
           await sendBrevo(brevoKey, {
             from: "SACCB <contact@saccb.fr>",
-            headers: {
-              "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-            },
             to: [email],
             subject: finalSubject,
             text: `${draftBody.replace(/<[^>]+>/g, "")}\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`,
@@ -8250,7 +8299,7 @@ async function traiter(req: Request): Promise<Response> {
     const variantConfig: Record<string, { headerBg: string; subjectPrefix: string; badge: string | null; intro: string | null }> = {
       urgent: {
         headerBg: "linear-gradient(135deg, #dc2626 0%, #991b1b 100%)",
-        subjectPrefix: "🚨 URGENT — ",
+        subjectPrefix: "📌 Important : ",
         badge: '<div style="display:inline-block;background:#fee2e2;color:#991b1b;padding:6px 14px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:14px;">⚠️ Annonce importante</div>',
         intro: null,
       },
@@ -8359,13 +8408,11 @@ async function traiter(req: Request): Promise<Response> {
       // pour éviter les doublons quand l'admin met déjà Bonjour / Bureau du SACCB.
       void prenomAdmin; // (variable conservée pour usage futur éventuel)
       // Plain text = juste le corps écrit par l'admin + footer minimal (mention asso)
-      const plainTextA = `${htmlBody.replace(/<[^>]+>/g, "")}\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+      // 🔕 Envoi à un groupe : ligne « se désabonner » en bas (pas dans un mail écrit à quelques personnes choisies)
+      const pied = targetMode !== "custom" && emailToPrenom.has(recipientEmail) ? piedNouvelles("vous") : null;
+      const plainTextA = `${texteDepuisHtml(htmlBody.replace(/\r?\n/g, "<br>"))}\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr${pied?.texte ?? ""}`;
       const sendRes = await sendBrevo(brevoKey, {
           from: "SACCB <contact@saccb.fr>",
-          headers: {
-            "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          },
           to: [recipientEmail],
           subject: finalSubject,
           text: plainTextA,
@@ -8395,6 +8442,7 @@ async function traiter(req: Request): Promise<Response> {
                     </td>
                   </tr>
                 </table>
+                ${pied?.html ?? ""}
               </div>
             </div>
           `,
@@ -8531,9 +8579,9 @@ async function traiter(req: Request): Promise<Response> {
       const greeting = recipient.prenom ? `Bonjour ${escapeHtml(recipient.prenom)},` : "Bonjour,";
       const greetingText = recipient.prenom ? `Bonjour ${recipient.prenom},` : "Bonjour,";
       const subject = recipient.prenom
-        ? `${recipient.prenom}, votre avis sur "${pollQuestion}"`
-        : `Votre avis sur "${pollQuestion}"`;
-      const plainText = `${greetingText}\n\nUn nouveau sondage est disponible sur le site de l'association :\n\n"${pollQuestion}"\n\n${optionsList}\n\nDonnez votre avis : https://saccb.fr/?member=1\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+        ? `${recipient.prenom}, ton avis sur « ${pollQuestion} »`
+        : `Ton avis sur « ${pollQuestion} »`;
+      const plainText = `${greetingText}\n\nLe bureau aimerait avoir ton avis sur cette question :\n\n« ${pollQuestion} »\n${optionsList}\n\nTu peux y répondre en te connectant à ton espace adhérent : https://saccb.fr/?member=1\n\nMerci pour ton retour,\nLe bureau du SACCB${piedNouvelles("tu").texte}`;
 
       // 📨 Design "mail perso" sobre pour éviter le classement en Promotions
       const optionsHtml = ((poll.options as string[]) || []).slice(0, 5).map((o) => `<p style="margin: 2px 0; padding-left: 18px;">— ${escapeHtml(o)}</p>`).join("");
@@ -8561,6 +8609,7 @@ async function traiter(req: Request): Promise<Response> {
                 </td>
               </tr>
             </table>
+            ${piedNouvelles("tu").html}
           </div>`,
         });
       if (sendRes.ok) sentCount++;
@@ -8634,22 +8683,22 @@ async function traiter(req: Request): Promise<Response> {
         : includeAG && includeReports
         ? "préparer la prochaine assemblée générale et consulter les derniers comptes-rendus"
         : includePolls
-        ? "donner votre avis sur les sondages en cours"
+        ? "donner ton avis sur les sondages en cours"
         : includeAG
-        ? "préparer ensemble la prochaine assemblée générale en posant vos questions et en partageant vos idées"
+        ? "préparer ensemble la prochaine assemblée générale en posant tes questions et en partageant tes idées"
         : "consulter les comptes-rendus des dernières réunions";
 
     // Bloc procuration : ajoute uniquement si l'AG est concernee
     const procurationBlockHtml = includeAG ? `
                 <div style="margin-top: 22px; padding: 16px; background: #fef3c7; border: 1px solid #fde68a; border-radius: 8px;">
                   <p style="margin: 0 0 10px; color: #92400e; font-weight: 600; font-size: 14px;">📝 Pas disponible le jour de l'AG&nbsp;?</p>
-                  <p style="margin: 0 0 12px; color: #92400e; font-size: 13px;">Vous pouvez générer votre <strong>procuration</strong> directement depuis votre espace adhérent pour vous faire représenter par un autre adhérent.</p>
+                  <p style="margin: 0 0 12px; color: #92400e; font-size: 13px;">Tu peux générer ta <strong>procuration</strong> directement depuis ton espace adhérent pour te faire représenter par un autre adhérent.</p>
                   <a href="https://saccb.fr/?member=1&procuration=1" style="display: inline-block; background: #b45309; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 13px;">
                     📝 Générer ma procuration →
                   </a>
                 </div>` : "";
     const procurationBlockText = includeAG
-      ? `\n\nPas disponible le jour de l'AG ?\nGénérez votre procuration en 1 clic depuis votre espace adhérent : https://saccb.fr/?member=1&procuration=1`
+      ? `\n\nPas disponible le jour de l'AG ?\nGénère ta procuration en 1 clic depuis ton espace adhérent : https://saccb.fr/?member=1&procuration=1`
       : "";
 
     let sentCount = 0;
@@ -8658,7 +8707,7 @@ async function traiter(req: Request): Promise<Response> {
       const greeting = recipient.prenom ? `Bonjour ${escapeHtml(recipient.prenom)},` : "Bonjour,";
       const greetingText = recipient.prenom ? `Bonjour ${recipient.prenom},` : "Bonjour,";
       const subject = recipient.prenom
-        ? `${recipient.prenom}, ${topic.toLowerCase()} au SACCB`
+        ? `${recipient.prenom}, ${topic.toLowerCase().replace(/\bag\b/, "AG")} au SACCB`
         : `${topic} au SACCB`;
       // 🎯 Phrase d'incitation adaptée : si SEULEMENT comptes-rendus (lecture seule),
       // on ne dit pas "donne ton avis" car il n'y a rien à voter / commenter.
@@ -8666,11 +8715,8 @@ async function traiter(req: Request): Promise<Response> {
       const callToAction = onlyReports
         ? "Bonne lecture !"
         : "C'est l'occasion de donner ton avis et de contribuer à la vie de l'association.";
-      const callToActionText = onlyReports
-        ? "Bonne lecture !"
-        : "C'est l'occasion de faire entendre votre voix et de contribuer à la vie de l'association.";
 
-      const plainText = `${greetingText}\n\nUne nouvelle section est disponible sur le site de l'association !\n\nVous pouvez maintenant ${topicEmail}.\n\n${callToActionText}\n\nAccéder à l'espace : https://saccb.fr/?member=1${procurationBlockText}\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+      const plainText = `${greetingText}\n\nPetit message pour t'informer qu'une nouvelle section est ouverte sur le site : tu peux maintenant ${topicEmail}.\n\n${callToAction} Tu peux y accéder en te connectant à ton espace adhérent : https://saccb.fr/?member=1${procurationBlockText}\n\nÀ bientôt,\nLe bureau du SACCB${piedNouvelles("tu").texte}`;
 
       // 📨 Design "mail perso" sobre + logo SACCB en signature
       const sendRes = await sendBrevo(brevoKey, {
@@ -8696,6 +8742,7 @@ async function traiter(req: Request): Promise<Response> {
                 </td>
               </tr>
             </table>
+            ${piedNouvelles("tu").html}
           </div>`,
         });
       if (sendRes.ok) sentCount++;
@@ -8749,7 +8796,7 @@ async function traiter(req: Request): Promise<Response> {
     const reportTitle = String(report.title || "Compte-rendu");
     const reportDate = String(report.date || "");
     const reportDateFormatted = reportDate
-      ? new Date(reportDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
+      ? dateFr(new Date(reportDate))
       : "";
     const reportContent = String(report.content || "").trim();
     const reportPdfUrl = String(report.pdfUrl || "");
@@ -8778,14 +8825,10 @@ async function traiter(req: Request): Promise<Response> {
       const subject = recipient.prenom
         ? `${recipient.prenom}, compte-rendu : ${reportTitle}`
         : `Compte-rendu : ${reportTitle}`;
-      const plainText = `${greetingText}\n\nLe bureau de l'association met à votre disposition le compte-rendu suivant :\n\n${reportTitle}${reportDateFormatted ? ` — ${reportDateFormatted}` : ""}\n\n${contentPreview || "(voir PDF joint)"}${reportPdfUrl ? `\n\nPDF complet : ${reportPdfUrl}` : ""}\n\nVous pouvez aussi retrouver ce compte-rendu et les précédents dans la section Comptes-rendus du site : https://saccb.fr/#engagement\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+      const plainText = `${greetingText}\n\nLe bureau de l'association met à votre disposition le compte-rendu suivant :\n\n${reportTitle}${reportDateFormatted ? ` — ${reportDateFormatted}` : ""}\n\n${contentPreview || "(voir PDF joint)"}${reportPdfUrl ? `\n\nPDF complet : ${reportPdfUrl}` : ""}\n\nVous pouvez aussi retrouver ce compte-rendu et les précédents dans la section Comptes-rendus du site : https://saccb.fr/#engagement\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr${piedNouvelles("vous").texte}`;
 
       const sendRes = await sendBrevo(brevoKey, {
         from: "SACCB <contact@saccb.fr>",
-        headers: {
-          "List-Unsubscribe": "<mailto:contact@saccb.fr?subject=unsubscribe>",
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
         to: [recipient.email],
         subject,
         text: plainText,
@@ -8813,6 +8856,7 @@ async function traiter(req: Request): Promise<Response> {
                   <p style="margin: 4px 0 0; color: #64748b; font-size: 12px;">Le bureau du SACCB 🏸</p>
                 </td></tr>
               </table>
+              ${piedNouvelles("vous").html}
             </div>
           </div>
         `,
@@ -8869,23 +8913,23 @@ async function traiter(req: Request): Promise<Response> {
     const sendRes = await sendBrevo(brevoKey, {
       from: "SACCB Backup <contact@saccb.fr>",
       to: [destEmail],
-      subject: `Sauvegarde SACCB — ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`,
+      subject: `Sauvegarde SACCB — ${dateFr(new Date())}`,
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 0 auto; padding: 30px 20px;">
           <div style="background: #1e3a5f; border-radius: 12px; padding: 20px 24px; text-align: center; margin-bottom: 24px;">
             <h1 style="margin: 0; color: white; font-size: 20px;">Sauvegarde SACCB</h1>
           </div>
           <p style="color: #334155; font-size: 14px; line-height: 1.6;">
-            Voici la sauvegarde complete de la base de donnees SACCB au <strong>${new Date().toLocaleDateString("fr-FR")}</strong>.
+            Voici la sauvegarde complète de la base de données SACCB au <strong>${new Date().toLocaleDateString("fr-FR")}</strong>.
           </p>
           <div style="background: #f1f5f9; border-radius: 8px; padding: 16px; margin: 16px 0;">
             <p style="margin: 0; font-size: 13px; color: #475569;">
-              <strong>${nbMembres}</strong> adherent${nbMembres > 1 ? "s" : ""} |
+              <strong>${nbMembres}</strong> adhérent${nbMembres > 1 ? "s" : ""} |
               <strong>${nbTournois}</strong> tournoi${nbTournois > 1 ? "s" : ""}
             </p>
           </div>
           <p style="color: #64748b; font-size: 12px;">
-            Le fichier JSON en piece jointe peut etre utilise pour restaurer la base via le panneau admin (bouton "Restaurer").
+            Le fichier JSON en pièce jointe peut être utilisé pour restaurer la base via le panneau admin (bouton « Restaurer »).
           </p>
         </div>
       `,
@@ -8944,7 +8988,7 @@ async function traiter(req: Request): Promise<Response> {
     const sendRes = await sendBrevo(brevoKey, {
       from: "SACCB Backup Auto <contact@saccb.fr>",
       to: [destEmail],
-      subject: `[Auto] Sauvegarde SACCB — ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`,
+      subject: `[Auto] Sauvegarde SACCB — ${dateFr(new Date())}`,
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 0 auto; padding: 30px 20px;">
           <div style="background: linear-gradient(135deg, #059669, #047857); border-radius: 12px; padding: 20px 24px; text-align: center; margin-bottom: 24px;">
@@ -8955,12 +8999,12 @@ async function traiter(req: Request): Promise<Response> {
           </p>
           <div style="background: #f1f5f9; border-radius: 8px; padding: 16px; margin: 16px 0;">
             <p style="margin: 0; font-size: 13px; color: #475569;">
-              <strong>${nbMembres}</strong> adherent${nbMembres > 1 ? "s" : ""} |
+              <strong>${nbMembres}</strong> adhérent${nbMembres > 1 ? "s" : ""} |
               <strong>${nbTournois}</strong> tournoi${nbTournois > 1 ? "s" : ""}
             </p>
           </div>
           <p style="color: #64748b; font-size: 12px;">
-            Cet email est envoye automatiquement chaque mois. Vous pouvez desactiver cette fonctionnalite dans les parametres de sauvegarde du panneau admin.
+            Cet email est envoyé automatiquement chaque mois. Vous pouvez désactiver cette fonctionnalité dans les paramètres de sauvegarde du panneau admin.
           </p>
         </div>
       `,

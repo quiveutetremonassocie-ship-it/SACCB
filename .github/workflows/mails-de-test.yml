@@ -1,0 +1,30 @@
+name: Mails de test (au propriétaire du site seulement)
+
+# Envoie un exemplaire des principaux mails, avec des personnes inventées, pour voir s'ils arrivent dans les spams.
+# Le destinataire est écrit en dur dans le serveur : personne d'autre ne peut les recevoir.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/mails-de-test.txt"
+
+jobs:
+  envoyer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Envoyer les mails de test
+        env:
+          SERVEUR: https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node tests/outils/envoyerMailsDeTest.mjs
