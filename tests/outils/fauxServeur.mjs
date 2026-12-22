@@ -23,7 +23,7 @@ export const etat = {
   ecritures: 0,
   ecrituresMembres: 0, // écritures qui ont changé la liste des adhérents
   appelsExterieurs: [], // { url, corps } : tout ce qui aurait quitté le serveur
-  mailsReussis: false, // true : le faux Brevo répond « envoyé » (le mail reste intercepté, rien ne sort)
+  mailsReussis: false, // true : le faux Brevo et le faux Resend répondent « envoyé » (le mail reste intercepté, rien ne sort)
   fichiers: {}, // faux stockage : { bucket: { chemin: Uint8Array } }
   externe: null, // (url, init) => Response | null : réponse imposée à un appel extérieur précis (ex. fausse Wikipédia) ; rien ne sort
 };
@@ -46,7 +46,7 @@ async function fauxFetch(entree, init = {}) {
     etat.appelsExterieurs.push({ url: url.href, corps: lu });
     const imposee = etat.externe ? await etat.externe(url.href, init) : null;
     if (imposee) return imposee;
-    if (etat.mailsReussis && url.hostname === "api.brevo.com") return reponseJson({ messageId: "test" }, 201);
+    if (etat.mailsReussis && /^api\.(brevo|resend)\.com$/.test(url.hostname)) return reponseJson({ messageId: "test" }, 201);
     return reponseJson({ message: "intercepté par les tests" }, 503);
   }
 

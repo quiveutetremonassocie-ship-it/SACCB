@@ -33,6 +33,7 @@ test("chaque mail est complet : vraie page HTML, version texte, rien d'illisible
     assert.ok(!/background:\s*linear-gradient/i.test(m.html), `${m.nom} : une couleur unie sous le dégradé (Outlook)`);
     assert.ok(!/font-size:\s*([0-9]|10)px/.test(m.html), `${m.nom} : pas de texte minuscule`);
     assert.ok(!/href="https?:[^"]*(@|%40)/.test(m.html), `${m.nom} : pas d'adresse mail dans un lien`);
+    assert.ok(!/gap:[^>]*>\s*<img/.test(m.html), `${m.nom} : Gmail ignore « gap » (logo collé au texte), mettre une marge à l'image`);
   }
 });
 
@@ -48,7 +49,7 @@ test("les objets gardent leurs petits emojis (souhait du bureau), sans ✅ : à 
 });
 
 test("se désabonner : lien personnel dans l'en-tête de chaque mail, et visible en bas des nouvelles du club seulement", () => {
-  for (const m of tous.filter((x) => !x.bureau)) {
+  for (const m of tous.filter((x) => !x.bureau && !x.parResend)) {
     assert.match(m.entetes["List-Unsubscribe"], /^<http[^>]+\?desabonner=[\w-]{20,}>, <mailto:/, `${m.nom} : en-tête`);
     assert.equal(m.entetes["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click", m.nom);
     const lien = /https:\/\/saccb\.fr\/desabonnement\/\?t=[\w-]{20,}/;
@@ -66,6 +67,20 @@ test("Resend (secours) : pas de bouton « se désabonner » sur un mail personne
   etat.appelsExterieurs = [];
   await appeler({ action: "notify_new_poll", ...ADM, pollId: "p1" });
   assert.match(versResend()[0].headers["List-Unsubscribe"], /desabonner=/);
+});
+
+test("code oublié : par Resend d'abord (Brevo remplacerait le lien par le sien), et par Brevo si Resend est en panne", async () => {
+  const services = () => etat.appelsExterieurs.map((a) => new URL(a.url).hostname);
+  const demander = () => appeler({ action: "forgot_code", email: ADMIN.email });
+  assert.deepEqual(tous.filter((m) => m.parResend).map((m) => m.nom), ["code oublié"], "les autres mails partent par Brevo");
+  etat.mailsReussis = true;
+  await demander();
+  assert.deepEqual(services(), ["api.resend.com"]);
+  assert.match(recus()[0].html, /href="https:\/\/saccb\.fr\/\?reset=[0-9a-f]{64}"/);
+  etat.appelsExterieurs = [];
+  etat.externe = (url) => (url.includes("resend.com") ? new Response("{}", { status: 429 }) : null);
+  await demander();
+  assert.deepEqual(services(), ["api.resend.com", "api.brevo.com"]);
 });
 
 test("version texte : un texte tapé par quelqu'un ne peut pas la faire planter", () => {
@@ -109,8 +124,8 @@ test("code oublié : le lien ne contient pas l'adresse, marche une seule fois, e
     etat.appelsExterieurs = [];
     await appeler({ action: "forgot_code", email: "marie.secrete@exemple.fr" });
     const [m] = recus();
-    assert.ok(!/marie\.secrete/.test(m.htmlContent + m.textContent), "l'adresse n'est pas dans le mail");
-    return m.textContent.match(/\?reset=([0-9a-f]{64})(?=\s)/)[1];
+    assert.ok(!/marie\.secrete/.test(m.html + m.text), "l'adresse n'est pas dans le mail");
+    return m.text.match(/\?reset=([0-9a-f]{64})(?=\s)/)[1];
   };
   const choisir = (x) => appeler({ action: "reset_code_token", ...x });
   const jeton = await demander();

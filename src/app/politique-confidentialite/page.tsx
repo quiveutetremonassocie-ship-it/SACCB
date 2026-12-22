@@ -113,7 +113,7 @@ export default function Page() {
             <strong>HelloAsso</strong> pour les paiements par carte (adhésions et t-shirts) ;
           </li>
           <li>
-            <strong>Brevo</strong> et, en secours, <strong>Resend</strong> pour l&apos;envoi des mails du club ;
+            <strong>Brevo</strong> et <strong>Resend</strong> pour l&apos;envoi des mails du club ;
           </li>
           <li>
             le magasin qui prépare les t-shirts, seulement si vous en commandez un (nom, taille, couleur et flocage).

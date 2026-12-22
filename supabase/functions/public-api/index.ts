@@ -603,6 +603,9 @@ type EmailPayload = {
   text?: string;
   headers?: Record<string, string>;
   attachments?: Array<{ filename: string; content: string }>;
+  // 🔑 Lien ou code pour se connecter : Resend d'abord, Brevo en secours. Brevo remplace chaque lien par le sien (…brevo.net, pour
+  // compter les clics) sans qu'on puisse l'en empêcher : le mail a l'air d'un faux, et Gmail le rangeait dans « Promotions » (essai du 2026-12-22).
+  resendDabord?: boolean;
 };
 
 // Conditions de fallback : on retente sur Resend dès que Brevo nous lâche pour
@@ -1257,34 +1260,27 @@ async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Respo
     payload = { ...payload, html: payload.html?.split("{{lien_desabonnement}}").join(lien), text: payload.text?.split("{{lien_desabonnement}}").join(lien) };
   }
   payload = mailPropre(payload);
-  // Essai Brevo
-  try {
-    if (!brevoKey) throw new Error("pas de clé Brevo");
-    const res = await callBrevo(brevoKey, { ...payload, headers: { ...payload.headers, ...bouton } });
-    if (res.ok) return res;
-    // Brevo a répondu mais avec une erreur — fallback uniquement sur certaines erreurs
-    if (!shouldFallback(res.status)) return res;
-    console.warn(`[email] Brevo ${res.status} → fallback Resend`);
-  } catch (err) {
-    console.warn(`[email] Brevo network error → fallback Resend:`, err);
-  }
-  // Fallback Resend si la clé est configurée, sinon on retourne une erreur Brevo factice
-  const resendKey = Deno.env.get("RESEND_API_KEY");
-  if (!resendKey) {
-    return new Response(
-      JSON.stringify({ error: "Brevo failed and RESEND_API_KEY not configured for fallback" }),
-      { status: 502, headers: { "Content-Type": "application/json" } },
-    );
-  }
-  try {
+  const resendKey = Deno.env.get("RESEND_API_KEY") || "";
+  const services = [
+    { nom: "Brevo", cle: brevoKey, envoyer: () => callBrevo(brevoKey, { ...payload, headers: { ...payload.headers, ...bouton } }) },
     // (Resend n'ajoute pas de bouton tout seul : les mails personnels partent sans)
-    return await callResend(resendKey, { ...payload, headers: nouvelles ? { ...payload.headers, ...bouton } : payload.headers });
-  } catch (err) {
-    return new Response(
-      JSON.stringify({ error: "Both Brevo and Resend failed", details: String(err) }),
-      { status: 502, headers: { "Content-Type": "application/json" } },
-    );
+    { nom: "Resend", cle: resendKey, envoyer: () => callResend(resendKey, { ...payload, headers: nouvelles ? { ...payload.headers, ...bouton } : payload.headers }) },
+  ];
+  if (payload.resendDabord) services.reverse();
+  // Le deuxième service prend le relais si le premier refuse ou ne répond pas
+  let echec: Response | null = null;
+  for (const s of services) {
+    if (!s.cle) continue;
+    try {
+      const res = await s.envoyer();
+      if (res.ok || !shouldFallback(res.status)) return res;
+      console.warn(`[email] ${s.nom} ${res.status}`);
+      echec = res;
+    } catch (err) {
+      console.warn(`[email] ${s.nom} injoignable :`, err);
+    }
   }
+  return echec ?? new Response(JSON.stringify({ error: "Aucun service de mail disponible" }), { status: 502, headers: { "Content-Type": "application/json" } });
 }
 
 // 📝 Helper de logging d'email dans emailHistory.
@@ -2750,8 +2746,8 @@ async function traiter(req: Request): Promise<Response> {
             subject: "🏸 Votre paiement est bien reçu, bienvenue au SACCB",
             html: `
               <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-                <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-                  <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+                <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+                  <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
                   <div>
                     <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
                     <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>
@@ -4156,8 +4152,8 @@ async function traiter(req: Request): Promise<Response> {
             subject: `📝 Votre renouvellement au SACCB a bien été enregistré — saison ${yearLabel}`,
             text: `${greetingText}\n\nVotre renouvellement au SACCB pour la saison ${yearLabel} a bien été enregistré. Il est actuellement en attente de paiement.\n\n${paymentBlockText}\n\nÀ très bientôt sur les terrains 🏸\nLe bureau du SACCB`,
             html: `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-              <div style="background: #1e3a5f; padding: 18px 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 14px;">
-                <img src="https://saccb.fr/logo.png" alt="SACCB" width="44" height="44" style="background: white; border-radius: 10px; padding: 4px; display: block;" />
+              <div style="background: #1e3a5f; padding: 18px 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+                <img src="https://saccb.fr/logo.png" alt="SACCB" width="44" height="44" style="background: white; border-radius: 10px; padding: 4px; display: block; margin-right: 14px;" />
                 <div><h1 style="color: white; margin: 0; font-size: 20px;">SACCB</h1><p style="color: rgba(255,255,255,0.7); margin: 2px 0 0; font-size: 12px;">Sainte-Adresse Club Compétition Badminton</p></div>
               </div>
               <div style="background: #ffffff; padding: 24px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0;">
@@ -4251,8 +4247,8 @@ async function traiter(req: Request): Promise<Response> {
         text: `${greetingText}\n\nVotre inscription au SACCB pour la saison ${yearLabel} a bien été enregistrée. Elle est actuellement en attente de paiement.\n\n${paymentBlockText}\n\nÀ très bientôt sur les terrains 🏸\nLe bureau du SACCB\n\n--\nSACCB · Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`,
         html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: #1e3a5f; padding: 18px 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 14px;">
-              <img src="https://saccb.fr/logo.png" alt="SACCB" width="44" height="44" style="background: white; border-radius: 10px; padding: 4px; display: block;" />
+            <div style="background: #1e3a5f; padding: 18px 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+              <img src="https://saccb.fr/logo.png" alt="SACCB" width="44" height="44" style="background: white; border-radius: 10px; padding: 4px; display: block; margin-right: 14px;" />
               <div>
                 <h1 style="color: white; margin: 0; font-size: 20px;">SACCB</h1>
                 <p style="color: rgba(255,255,255,0.7); margin: 2px 0 0; font-size: 12px;">Sainte-Adresse Club Compétition Badminton</p>
@@ -4517,8 +4513,8 @@ async function traiter(req: Request): Promise<Response> {
           text: plainTextN,
           html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-              <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+            <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+              <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
               <div>
                 <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
                 <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>
@@ -4623,8 +4619,8 @@ async function traiter(req: Request): Promise<Response> {
           text: plainTextS,
           html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-              <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+            <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+              <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
               <div>
                 <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
                 <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>
@@ -4764,8 +4760,8 @@ async function traiter(req: Request): Promise<Response> {
               text: plainText,
               html: `
               <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-                <div style="background: ${isUrgent ? "#b91c1c" : "#1e3a5f"}; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-                  <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+                <div style="background: ${isUrgent ? "#b91c1c" : "#1e3a5f"}; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+                  <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
                   <div>
                     <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
                     <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>
@@ -4902,8 +4898,8 @@ async function traiter(req: Request): Promise<Response> {
             text: plainTextT,
             html: `
             <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-              <div style="background: ${tIsUrgent ? "#b91c1c" : "#1e3a5f"}; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-                <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+              <div style="background: ${tIsUrgent ? "#b91c1c" : "#1e3a5f"}; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+                <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
                 <div>
                   <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
                   <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>
@@ -5020,12 +5016,13 @@ async function traiter(req: Request): Promise<Response> {
       await sendBrevo(brevoKey, {
           from: "SACCB <contact@saccb.fr>",
           to: [email],
+          resendDabord: true,
           subject: "🔑 Réinitialiser votre code personnel SACCB",
           text: `Bonjour ${membre.nom},\n\nVous avez demandé à réinitialiser votre code personnel SACCB.\n\nCliquez sur ce lien pour choisir votre nouveau code (valable 1 heure) :\n${resetUrl}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez simplement cet email : votre code actuel reste valable.\n\nLe bureau du SACCB`,
           html: `
             <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-              <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-                <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+              <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+                <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
                 <div>
                   <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
                   <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>
@@ -5144,8 +5141,8 @@ async function traiter(req: Request): Promise<Response> {
       text: `${greetingText}\n\nVous avez choisi de régler votre adhésion au SACCB par virement bancaire. Voici les informations nécessaires :\n\nMontant à régler : ${prix} €\nSaison : ${yearLabel}\n${hasRib ? "\nVous trouverez notre RIB en pièce jointe à ce mail.\n" : ""}${inscCloseDate ? `\nMerci d'effectuer votre virement avant le ${closeFormatted}.\n` : ""}\nDès réception du virement, votre adhésion sera marquée comme payée et vous pourrez accéder à votre espace adhérent sur saccb.fr avec le mot de passe que vous avez choisi lors de l'inscription.\n\nSi vous avez la moindre question, n'hésitez pas à nous écrire en répondant à ce mail.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB\n\n--\nSACCB · Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`,
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-          <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-            <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+          <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+            <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
             <div>
               <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
               <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>
@@ -5692,8 +5689,8 @@ async function traiter(req: Request): Promise<Response> {
         ...(atts.length > 0 ? { attachments: atts } : {}),
         html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-              <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+            <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+              <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
               <div>
                 <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
                 <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>
@@ -6023,8 +6020,8 @@ async function traiter(req: Request): Promise<Response> {
         ...(atts.length > 0 ? { attachments: atts } : {}),
         html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-              <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+            <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+              <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
               <div>
                 <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
                 <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>
@@ -8072,8 +8069,8 @@ async function traiter(req: Request): Promise<Response> {
             subject: finalSubject,
             text: `${draftBody.replace(/<[^>]+>/g, "")}\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`,
             html: `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-              <div style="background: ${vc.headerBg}; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-                <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+              <div style="background: ${vc.headerBg}; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+                <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
                 <div><h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1><p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p></div>
               </div>
               <div style="background: #f8fafc; padding: 24px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0;">
@@ -8418,8 +8415,8 @@ async function traiter(req: Request): Promise<Response> {
           text: plainTextA,
           html: `
             <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-              <div style="background: ${vc.headerBg}; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 16px;">
-                <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block;" />
+              <div style="background: ${vc.headerBg}; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+                <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
                 <div>
                   <h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1>
                   <p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p>

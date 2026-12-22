@@ -124,9 +124,9 @@ export async function tousLesMails(seulement = null) {
       }
       for (const brut of mailsIntercepte()) {
         const m = typeof brut === "string" ? JSON.parse(brut) : brut;
-        const a = m.to.map((d) => d.email);
+        const a = m.to.map((d) => d.email ?? d); // Brevo : objets ; Resend : adresses
         const bureau = !!cas.bureau || a.every((x) => BUREAU.includes(x)) && cas.nom !== "nouvelle saison" && cas.nom !== "code de connexion";
-        resultats.push({ nom: cas.nom, groupe: !!cas.groupe, bureau, reponse, sujet: m.subject, a, html: m.htmlContent, texte: m.textContent, entetes: m.headers || {}, piecesJointes: (m.attachment || []).map((p) => p.name) });
+        resultats.push({ nom: cas.nom, groupe: !!cas.groupe, bureau, reponse, sujet: m.subject, a, html: m.htmlContent ?? m.html, texte: m.textContent ?? m.text, parResend: !m.htmlContent, entetes: m.headers || {}, piecesJointes: (m.attachment || []).map((p) => p.name) });
       }
       if (!resultats.some((r) => r.nom === cas.nom)) resultats.push({ nom: cas.nom, manquant: true, reponse });
     }
