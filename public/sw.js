@@ -6,7 +6,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("push", (event) => {
   let m = {};
   try { m = event.data ? event.data.json() : {}; } catch (_) { m = {}; }
-  const n = Number(m.badge) || 0;
+  const n = m.badge === undefined ? null : Number(m.badge) || 0; // null : nombre inconnu, le chiffre du logo reste
   event.waitUntil((async () => {
     try {
       if (n > 0 && self.navigator.setAppBadge) await self.navigator.setAppBadge(n);

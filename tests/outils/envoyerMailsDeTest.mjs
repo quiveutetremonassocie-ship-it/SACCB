@@ -10,7 +10,8 @@ const { demarrer } = await import("./fauxServeur.mjs");
 const { tousLesMails } = await import("./tousLesMails.mjs");
 
 await demarrer();
-const tous = (await tousLesMails()).filter((m) => !m.bureau && !m.manquant);
+// (les mails du propriétaire en dernier : pour une action qui en envoie deux, c'est celui de l'adhérent qu'on veut voir)
+const tous = (await tousLesMails()).filter((m) => !m.manquant).sort((a, b) => Number(a.bureau) - Number(b.bureau));
 const lignes = fs.readFileSync(path.join(RACINE, ".github/mails-de-test.txt"), "utf8").split(/\r?\n/).map((l) => l.trim());
 const bloques = lignes.includes("Adresses bloquées");
 

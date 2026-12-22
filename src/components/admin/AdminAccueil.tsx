@@ -88,6 +88,9 @@ export default function AdminAccueil({
     agIdees > 0 ? `${agIdees} nouvelle${agIdees > 1 ? "s" : ""} idée${agIdees > 1 ? "s" : ""}` : "",
   ].filter(Boolean).join(" et ") + " d'adhérent pour l'AG";
   const questionsBureau = questionsBureauATraiter(db).length; // ❓ questions au bureau
+  const demandes = db.demandesInscription ?? []; // 🚪 personnes inconnues qui veulent s'inscrire
+  const bloques = (db.mailsBloques?.liste ?? []).filter((x) => membres.some((m) => (m.email || "").toLowerCase() === x.email)); // 📭 adresse mail morte
+  const attente = db.attenteReouverture ?? []; // 🔔 « Me prévenir à la réouverture »
   const interclubEnCours = (db.interclubs || []).find((t) => t.live && !t.live.termine);
 
   // Prochain tournoi (dates au format AAAA-MM-JJ ou JJ/MM/AAAA)
@@ -111,6 +114,7 @@ export default function AdminAccueil({
   // ✅ À faire, du plus urgent au moins urgent (urgent = rouge, à traiter = orange, à surveiller = gris)
   type Tache = { texte: string; detail?: string; section: string; niveau: "urgent" | "traiter" | "info"; visible: boolean };
   const taches: Tache[] = [
+    { texte: `${pluriel(demandes.length, "demande")} d'inscription`, detail: "À accepter ou refuser, un mail part à la personne", section: "admin-membres", niveau: "urgent", visible: demandes.length > 0 && peutVoir("membres") },
     { texte: `Tournoi inter-clubs en cours : ${interclubEnCours?.name}`, detail: "Ouvrir la table de marque", section: "admin-interclubs", niveau: "urgent", visible: !!interclubEnCours && peutVoir("tournois") },
     { texte: `${pluriel(remises.length, "demande")} de tarif adulte remisé`, detail: "À accepter ou refuser, un mail part à l'adhérent", section: "admin-membres", niveau: "urgent", visible: remises.length > 0 && peutVoir("membres") },
     { texte: `${pluriel(alertesPaiement.length, "paiement")} HelloAsso à vérifier`, detail: "Montant trop faible ou autre formulaire", section: "admin-membres", niveau: "urgent", visible: alertesPaiement.length > 0 && peutVoir("membres") },
@@ -123,6 +127,8 @@ export default function AdminAccueil({
     { texte: `${pluriel(justifManquants.length, "étudiant")} sans justificatif`, section: "admin-membres", niveau: "traiter", visible: justifManquants.length > 0 && peutVoir("membres") },
     { texte: `${pluriel(demandesTshirt.length, "demande")} de changement de t-shirt`, detail: "Commande déjà payée : dis-lui si c'est encore possible", section: "admin-tshirts", niveau: "traiter", visible: demandesTshirt.length > 0 && peutVoir("engagement") },
     { texte: `${pluriel(tshirtsNonPayes.length, "t-shirt")} pas encore payé${tshirtsNonPayes.length > 1 ? "s" : ""}`, section: "admin-tshirts", niveau: "traiter", visible: tshirtsNonPayes.length > 0 && peutVoir("engagement") },
+    { texte: `${pluriel(bloques.length, "adhérent")} ne reçoi${bloques.length > 1 ? "vent" : "t"} plus les mails du club`, detail: "Adresse mail morte ou bloquée : demande-lui la bonne, puis corrige sa fiche", section: "admin-membres", niveau: "traiter", visible: bloques.length > 0 && peutVoir("membres") },
+    { texte: `${pluriel(attente.length, "personne")} attend${attente.length > 1 ? "ent" : ""} la réouverture des inscriptions`, detail: db.insc_open ? "Les inscriptions sont ouvertes : envoie-leur le mail" : "Tu pourras leur envoyer un mail en les ouvrant", section: "admin-saison", niveau: db.insc_open ? "traiter" : "info", visible: attente.length > 0 && peutVoir("saison") },
     { texte: `${pluriel(enAttente.length, "inscription")} mise${enAttente.length > 1 ? "s" : ""} de côté à vérifier`, section: "admin-membres", niveau: "info", visible: enAttente.length > 0 && peutVoir("membres") },
     { texte: coordonnees.length > 1 ? `${coordonnees.length} adhérents ont mis à jour leurs informations` : "1 adhérent a mis à jour ses informations", detail: "Mail, téléphone, nom ou catégorie changés cette saison", section: "admin-membres", niveau: "info", visible: coordonnees.length > 0 && peutVoir("membres") },
     { texte: `${pluriel(sansSexe.length, "adhérent")} sans fille/garçon renseigné`, detail: "Utile pour les mails des tournois Dames / Hommes", section: "admin-membres", niveau: "info", visible: sansSexe.length > 0 && peutVoir("membres") },

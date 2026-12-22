@@ -204,7 +204,7 @@ export default function AdminPanel({
       const txt = await file.text();
       parsed = JSON.parse(txt);
     } catch {
-      alert("\u274c Ce fichier n'est pas un JSON valide.");
+      alert("\u274c Ce fichier n'est pas une sauvegarde du site.");
       return;
     }
 
@@ -385,13 +385,14 @@ export default function AdminPanel({
         {canSee("membres") && <AnciensAdherents db={db} />}
       </div>
     ) },
-    { id: "admin-membres", label: "Adhérents", icon: Users, groupe: "Adhérents", visible: canSee("membres"), render: () => (
+    { id: "admin-membres", label: "Adhérents", icon: Users, groupe: "Adhérents", visible: canSee("membres"), badge: db.demandesInscription?.length, render: () => (
       <>
         <MembresAdmin
                 db={db}
                 onPersist={safePersist}
                 onEdit={setEditMembre}
                 onRecu={setRecuMembre}
+                onRefresh={onRefresh}
                 adminEmail={adminEmail}
                 adminCode={adminCode}
                 readOnly={!canEdit("membres")}
@@ -490,7 +491,7 @@ export default function AdminPanel({
     ) },
     { id: "admin-saison", label: "Paramètres saison", icon: CalendarCog, groupe: "Réglages", visible: canSee("saison"), render: () => (
       <>
-        <SeasonSettings db={db} onPersist={safePersist} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("saison")} avantNouvelleSaison={<DocumentsFinDeSaison db={db} peutVoir={canSee} actions={actionsDocuments} />} />
+        <SeasonSettings peutInviter={canEdit("membres")} db={db} onPersist={safePersist} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("saison")} avantNouvelleSaison={<DocumentsFinDeSaison db={db} peutVoir={canSee} actions={actionsDocuments} />} />
       </>
     ) },
     { id: "admin-rules", label: "Règlement intérieur", icon: BookOpen, groupe: "Réglages", visible: canSee("rules"), render: () => (
@@ -540,7 +541,7 @@ export default function AdminPanel({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".json,application/json"
+                    accept=".json,.txt,application/json,text/plain"
                     onChange={handleRestoreFile}
                     className="hidden"
                   />
@@ -548,8 +549,8 @@ export default function AdminPanel({
               )}
             </div>
             <p className="text-xs text-slate-500 mt-3 leading-relaxed">
-              Sauvegarde JSON telecharge tout (utile avant un changement risque).
-              <span className="text-red-500"> <strong>Restaurer</strong> ecrase la base avec un fichier JSON (irreversible, double confirmation requise).</span>
+              « Sauvegarde JSON » télécharge tout (utile avant un changement risqué).
+              <span className="text-red-700"> <strong>Restaurer</strong> remplace toute la base par un fichier de sauvegarde, téléchargé (.json) ou reçu par mail (.txt). Double confirmation demandée.</span>
             </p>
             {/* Backup par email */}
             <BackupEmailSection db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />

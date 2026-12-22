@@ -20,3 +20,12 @@ jobs:
           echo "Réponse : $RESPONSE"
           # Échec visible dans GitHub si le serveur n'a pas répondu « ok » (l'ancien classement reste affiché, rien n'est perdu)
           echo "$RESPONSE" | grep -q '"ok":true'
+
+      - name: En cas d'échec, notification au propriétaire du site
+        if: failure()
+        run: |
+          curl -s --max-time 30 -X POST \
+            -H "Content-Type: application/json" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -d "{\"action\": \"signaler_probleme\", \"quoi\": \"classement\", \"secret\": \"${{ secrets.CRON_SECRET }}\"}" \
+            https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api

@@ -342,7 +342,9 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
   const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const filtres = lignes.filter((l) => (!qui || l.email === qui) && (!q || norm(l.actions.join(" ")).includes(norm(q))));
 
-  const derniere = db.lastBackupExport ? new Date(db.lastBackupExport) : null;
+  const noteeLe = db.sauvegardePC || db.lastBackupExport;
+  const derniere = noteeLe ? new Date(noteeLe) : null;
+  const secours = db.sauvegardeSecours;
   const heures = derniere ? (Date.now() - derniere.getTime()) / 3_600_000 : Infinity;
 
   let jourPrec = "";
@@ -350,9 +352,9 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
     <div className="space-y-4">
       <VerrouUrgence db={db} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} />
       <div className={`rounded-xl px-4 py-3 text-sm border ${heures <= 26 ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-300 text-red-800"}`}>
-        💾 <strong>Dernière sauvegarde complète téléchargée :</strong>{" "}
+        💾 <strong>Dernière sauvegarde de ton PC :</strong>{" "}
         {derniere ? derniere.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" }) : "aucune depuis la mise en place du journal"}
-        {heures > 26 && <span className="block text-xs mt-0.5">⚠️ Plus de 24 h : vérifie que la sauvegarde de nuit fonctionne toujours.</span>}
+        {heures > 26 && <span className="block mt-0.5">Plus de 24 h : vérifie que le PC est allumé et connecté. {secours?.mailLe ? `En attendant, le site t'envoie sa sauvegarde par mail chaque jour (dernier envoi : ${new Date(secours.mailLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}).` : "Le site va t'envoyer sa sauvegarde par mail."}</span>}
       </div>
 
       <FicheSite db={db} adminEmail={adminEmail} adminCode={adminCode} />

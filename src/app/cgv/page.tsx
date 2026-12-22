@@ -48,6 +48,7 @@ export default function Page() {
         <p>L'inscription s'effectue via le formulaire en ligne disponible sur saccb.fr. Elle est considérée comme définitive après :</p>
         <ul>
           <li>validation du formulaire d'inscription ;</li>
+          <li>pour un nouvel adhérent, accord du bureau, donné par email ;</li>
           <li>paiement intégral de la cotisation (par carte bancaire en ligne ou par virement) ;</li>
           <li>
             le cas échéant, fourniture des pièces justificatives demandées (certificat médical,
@@ -64,7 +65,7 @@ export default function Page() {
         <ul>
           <li>
             <strong>par carte bancaire</strong>, en ligne via notre plateforme sécurisée HelloAsso
-            au moment de l'inscription ;
+            au moment de l'inscription, ou après l'accord du bureau pour un nouvel adhérent ;
           </li>
           <li>
             <strong>par virement bancaire</strong> sur le compte de l'association. Le RIB est

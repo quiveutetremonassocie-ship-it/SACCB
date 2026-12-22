@@ -11,7 +11,7 @@ export default function Page() {
     <LegalLayout
       title="Politique de confidentialité"
       subtitle="Protection de vos données personnelles — Conforme RGPD"
-      majLe="2026-12-20"
+      majLe="2026-12-22"
     >
       <section>
         <h2>1. Responsable du traitement</h2>
@@ -38,6 +38,7 @@ export default function Page() {
           <li>Paiement de la cotisation : montant, date et moyen de paiement (jamais votre numéro de carte, que seul HelloAsso reçoit)</li>
           <li>Vos choix : droit à l&apos;image et réception des nouvelles du club</li>
           <li>Inscriptions et résultats aux tournois, commandes de t-shirts, questions au bureau et votes aux sondages</li>
+          <li>Votre adresse e-mail seule, si vous demandez à être prévenu de la réouverture des inscriptions</li>
           <li>Date à laquelle vous avez accepté les CGU, les CGV, le règlement intérieur et la présente politique</li>
           <li>Date (le jour seulement) de votre dernière visite sur l&apos;espace adhérent, pour savoir si l&apos;espace est utilisé ; elle n&apos;est visible que par le responsable du site</li>
         </ul>
@@ -85,6 +86,13 @@ export default function Page() {
           <li>
             <strong>Données d'adhésion :</strong> conservées pendant la durée de l'adhésion, puis
             archivées pour une durée de 3 ans après la fin de la saison à des fins de suivi.
+          </li>
+          <li>
+            <strong>Demande d&apos;inscription :</strong> effacée si elle est refusée, ou au bout d&apos;un an sans réponse.
+          </li>
+          <li>
+            <strong>« Me prévenir à la réouverture » :</strong> votre adresse est effacée dès que le mail est parti, au plus
+            tard au bout d&apos;un an.
           </li>
           <li>
             <strong>Données comptables :</strong> conservées 10 ans conformément aux obligations
@@ -177,6 +185,9 @@ export default function Page() {
           Seul le stockage local du navigateur (localStorage) est utilisé pour maintenir votre session
           (adhérent ou administration) active, ce qui ne nécessite pas de consentement préalable selon les
           lignes directrices de la CNIL.
+        </p>
+        <p>
+          Brevo mesure si les mails du club sont ouverts et si on clique sur leurs liens.
         </p>
       </section>
 

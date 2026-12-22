@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Pencil, Trash2, Receipt, Mail, Search, Users, CheckCircle2, Clock, Send, Bell, BellOff, UserPlus, X, Camera, CameraOff, KeyRound, AlarmClock, Landmark } from "lucide-react";
 import { DB, Membre, FormerMember, remiseSaison } from "@/lib/types";
 import { adminRemiseDecision, adminSendConfirmation, adminSendWelcome, adminResetMemberCode, adminSendPaymentReminder, adminSendVirementReminder, adminFactureFile } from "@/lib/db";
+import { DemandesInscription } from "./DemandesInscription";
 import { telechargerTableurAdherents } from "@/lib/pdfAdmin";
 import { premierDuMois } from "@/lib/premierDuMois";
 
@@ -12,11 +13,13 @@ export default function MembresAdmin({
   onPersist,
   onEdit,
   onRecu,
+  onRefresh,
   adminEmail,
   adminCode,
   readOnly,
 }: {
   db: DB;
+  onRefresh: () => Promise<void>;
   onPersist: (db: DB) => Promise<void>;
   onEdit: (m: Membre) => void;
   onRecu: (m: Membre) => void;
@@ -158,6 +161,13 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
         ✏️ modifié le {jourFr(h[0].at)}
       </span>
     );
+  }
+
+  // 📭 Adresse que Brevo bloque : cette personne ne reçoit plus aucun mail du club
+  function MailBloqueBadge({ m }: { m: Membre }) {
+    const b = db.mailsBloques?.liste.find((x) => x.email === (m.email || "").toLowerCase());
+    if (!b) return null;
+    return <span className="block w-fit text-xs font-semibold text-red-800 bg-red-100 rounded px-1.5 py-0.5 mt-0.5">📭 Ne reçoit plus les mails : {b.raison}</span>;
   }
 
   // 👫 Fille / garçon (sert aux mails des tournois Femmes / Hommes)
@@ -453,6 +463,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
 
   return (
     <div className="glass p-4 md:p-6">
+      <DemandesInscription db={db} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />
       {demandesRemise.length > 0 && (
         <div className="mb-4 rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-sm">
           <p className="font-semibold text-amber-900 mb-2">💶 {demandesRemise.length} demande{demandesRemise.length > 1 ? "s" : ""} de tarif adulte remisé</p>
@@ -740,6 +751,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
                   )}
                 </div>
                 <p className="text-xs text-slate-500 truncate">{m.email}</p>
+                <MailBloqueBadge m={m} />
                 <ModifBadge m={m} champ="email" />
                 {m.tel && <p className="text-xs text-slate-400">{m.tel}</p>}
                 <ModifBadge m={m} champ="tel" />
@@ -881,7 +893,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
               <tr key={m.id} className={`border-t border-slate-100 ${!m.ok ? "opacity-70" : ""}`}>
                 <td className="p-3"><input type="checkbox" checked={selection.has(m.id)} onChange={() => basculer(m.id)} className="w-5 h-5" aria-label={`Sélectionner ${m.nom}`} /></td>
                 <td className="p-3 text-slate-800"><button onClick={() => setFicheId(m.id)} className="font-bold text-[#0F1B26] underline decoration-[#D3DEE6] underline-offset-4 hover:decoration-[#00B0F0] text-left">{m.nom}</button><VisiteBadge m={m} /><ModifBadge m={m} champ="nom" /></td>
-                <td className="p-3 text-slate-500 break-all">{m.email}<br /><ModifBadge m={m} champ="email" /></td>
+                <td className="p-3 text-slate-500 break-all">{m.email}<br /><MailBloqueBadge m={m} /><ModifBadge m={m} champ="email" /></td>
                 <td className="p-3 text-slate-400">{m.tel || "-"}<br /><ModifBadge m={m} champ="tel" /></td>
                 <td className="p-3 text-slate-500">
                   {m.type}<RemiseBadge m={m} /><PaiementAlerteBadge m={m} /><ModifBadge m={m} champ="type" />

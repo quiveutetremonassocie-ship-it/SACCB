@@ -127,3 +127,34 @@ test("Next.js 16 : vieux téléphones toujours pris en charge, icône de l'écra
   assert.match(lire("src/app/layout.tsx"), /"apple-mobile-web-app-capable": "yes"/);
   assert.match(lire("next.config.js"), /output: 'export'/, "le site reste en pages fixes");
 });
+
+// ─── 🚪 Inscriptions : fermées, demande au bureau, réouverture (2026-12-22) ───
+test("inscriptions fermées : plus de « Plus que 1 place disponible ! » au-dessus de « Inscriptions closes », et « Me prévenir à la réouverture »", () => {
+  const i = lire("src/components/Inscription.tsx");
+  assert.ok(i.includes(`{db.insc_open && <div className="mb-6">`), "le compteur de places seulement quand on peut s'inscrire");
+  assert.ok(i.indexOf("<PrevenirReouverture />") > i.indexOf("Inscriptions closes"));
+  const p = lire("src/components/PrevenirReouverture.tsx");
+  assert.ok(p.includes("puis elle est effacée"), "on dit à quoi sert l'adresse");
+  assert.ok(p.includes(`htmlFor="mail-reouverture"`) && p.includes(`role="alert"`) && p.includes(`role="status"`), "lisible par un lecteur d'écran");
+});
+
+test("personne inconnue du club : écran « demande envoyée », jamais envoyée vers HelloAsso", () => {
+  const i = lire("src/components/Inscription.tsx");
+  const demande = i.indexOf("results.some((r) => r.demande)");
+  assert.ok(demande > 0 && demande < i.indexOf("window.location.href"), "la réponse « demande » est lue avant toute redirection vers le paiement");
+  assert.ok(i.slice(demande, demande + 420).includes("return;"));
+  assert.ok(i.includes("Rien n&apos;est à régler pour l&apos;instant."));
+  assert.ok(i.includes(`refus.connexion && <a href="/?member=1"`), "adresse déjà connue : lien vers l'espace adhérent");
+});
+
+test("règlement intérieur : replié sur téléphone seulement, le PDF reste visible", () => {
+  const r = lire("src/components/Rules.tsx");
+  assert.ok(r.includes("max-md:max-h-32") && !/[^:]max-h-32/.test(r), "jamais coupé sur ordinateur");
+  assert.ok(r.includes("aria-expanded={ouvert}") && r.includes("Lire tout le règlement"));
+  assert.ok(r.indexOf("clubRulesPdfUrl") < r.indexOf("texte-reglement"));
+});
+
+test("politique de confidentialité : mesure Brevo, demandes et adresses de réouverture", () => {
+  const p = lire("src/app/politique-confidentialite/page.tsx");
+  for (const t of ["Brevo mesure si les mails du club sont ouverts", "Demande d&apos;inscription :", "Me prévenir à la réouverture"]) assert.ok(p.includes(t), t);
+});

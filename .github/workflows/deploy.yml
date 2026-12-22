@@ -54,3 +54,17 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  prevenir:
+    needs: [build, deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: En cas d'échec, notification au propriétaire du site
+        if: failure()
+        run: |
+          curl -s --max-time 30 -X POST \
+            -H "Content-Type: application/json" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -d "{\"action\": \"signaler_probleme\", \"quoi\": \"mise-en-ligne\", \"secret\": \"${{ secrets.CRON_SECRET }}\"}" \
+            https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api

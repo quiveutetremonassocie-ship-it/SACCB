@@ -344,3 +344,29 @@ test("documents : plus aucune page « à imprimer » ni fichier Excel, sauf l'ex
   assert.ok(panneau.includes("text/csv") && panneau.includes(".json`"), "export CSV et sauvegarde JSON gardés");
   assert.ok(lire("src/lib/agenda.ts").includes(".ics"), "dates d'agenda en .ics");
 });
+
+// ─── 🚪 Demandes d'inscription, adresses mortes, alertes (2026-12-22) ───
+const source = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+test("admin : demandes d'inscription dans Adhérents, dans « À faire » et sur la pastille du menu", () => {
+  assert.ok(source("src/components/admin/MembresAdmin.tsx").includes("<DemandesInscription db={db}"));
+  assert.ok(source("src/components/admin/AdminPanel.tsx").includes("badge: db.demandesInscription?.length"));
+  const accueil = source("src/components/admin/AdminAccueil.tsx");
+  assert.match(accueil, /d'inscription`[^\n]*niveau: "urgent", visible: demandes\.length > 0 && peutVoir\("membres"\)/);
+  assert.match(accueil, /plus les mails du club`[^\n]*peutVoir\("membres"\)/);
+});
+
+test("ouvrir les inscriptions : une date limite passée est enlevée, et rien ne part à la liste d'attente sans un oui", () => {
+  const s = source("src/components/admin/SeasonSettings.tsx");
+  const t = s.slice(s.indexOf("async function toggle()"), s.indexOf("async function toggle()") + 1100);
+  assert.ok(t.includes("dateFinie ? { insc_close_date: undefined }") && t.includes("if (dateFinie && !confirm("));
+  const p = source("src/components/admin/DemandesInscription.tsx");
+  const f = p.slice(p.indexOf("export async function prevenirLaListe"));
+  assert.ok(f.indexOf("if (!confirm(") > 0 && f.indexOf("if (!confirm(") < f.indexOf(`"envoyer"`), "confirmation avant le premier envoi");
+});
+
+test("alertes : les 5 familles proposées à l'écran sont celles du serveur", () => {
+  const ecran = [...source("src/components/admin/AlertesTelephone.tsx").split("const FAMILLES = [")[1].split("] as const")[0].matchAll(/^  \["(\w+)"/gm)].map((m) => m[1]);
+  const serveur = [...source("supabase/functions/public-api/index.ts").match(/const FAMILLES_ALERTES = \[([^\]]*)\]/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ecran.sort(), serveur.sort());
+  assert.equal(ecran.length, 5);
+});

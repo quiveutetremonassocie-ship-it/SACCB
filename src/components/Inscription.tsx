@@ -6,6 +6,7 @@ import { CheckCircle2, Lock, CreditCard, Banknote, Clock, MessageCircle, Eye, Ey
 import confetti from "canvas-confetti";
 import { DB } from "@/lib/types";
 import { publicAddMembre, publicMarkPaid, publicUploadJustificatif } from "@/lib/db";
+import PrevenirReouverture from "./PrevenirReouverture";
 
 // 🎫 3 campagnes HelloAsso selon les types de personnes inscrites :
 //  - tarif-adulte    = MIXTE (adulte + étudiant dans la même inscription)
@@ -70,7 +71,7 @@ export default function Inscription({
 }) {
   const [deroule, setDeroule] = useState(!replie);
   const Titre = (titrePrincipal ? "h1" : "h2") as "h2";
-  const [done, setDone] = useState<{ personnes: Personne[]; mode: PaymentMode | "remise" | "verification" } | null>(null);
+  const [done, setDone] = useState<{ personnes: Personne[]; mode: PaymentMode | "remise" | "verification" | "demande" } | null>(null);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<PaymentMode>("online");
   const [showCode, setShowCode] = useState(false);
@@ -91,6 +92,8 @@ export default function Inscription({
   // ⚠️ Modale d'avertissement "parler au bureau" — affichée 1 fois avant 1ère validation
   const [bureauWarningOpen, setBureauWarningOpen] = useState(false);
   const [bureauWarningAccepted, setBureauWarningAccepted] = useState(false);
+  const [refus, setRefus] = useState<{ texte: string; connexion: boolean } | null>(null); // réponse négative du serveur
+  const verification = db.validationInscriptions !== false; // 🚪 le bureau répond d'abord aux nouveaux
   const whatsappEnabled = db.whatsappEnabled === true || !!db.whatsappLink;
 
   // 📜 Règlement intérieur : lisible par tous avant de s'inscrire (PDF, sinon la section « Règles » de l'accueil)
@@ -177,7 +180,7 @@ export default function Inscription({
 
     // ⚠️ Si la modale "parler au bureau" n'a pas encore été acceptée, on l'affiche.
     // Le formulaire ne sera soumis qu'après confirmation.
-    if (!bureauWarningAccepted) {
+    if (!verification && !bureauWarningAccepted) {
       setBureauWarningOpen(true);
       return;
     }
@@ -286,7 +289,9 @@ export default function Inscription({
     // Si comptes séparés : pas "grouped" car chaque email est unique
     // Si compte partagé et plusieurs personnes : "grouped" (même email)
     const isGrouped = useSharedAccount && personnes.length > 1;
-    const results: { ok: boolean; reason?: string; membreId?: string }[] = [];
+    const groupe = personnes.map((p) => ({ nom: `${p.prenom.trim()} ${p.nom.trim()}`, email: (useSharedAccount ? sharedEmail : p.email || "").trim() }));
+    const results: Awaited<ReturnType<typeof publicAddMembre>>[] = [];
+    setRefus(null);
 
     // Séquentiel pour éviter les collisions en DB
     for (const p of personnes) {
@@ -306,6 +311,7 @@ export default function Inscription({
         conditionsAcceptees: rgpdOk, // 📜 CGU + CGV + confidentialité : le serveur note la date (preuve)
         sexe: p.sexe,
         grouped: isGrouped,
+        groupe: personnes.length > 1 ? groupe : undefined,
         website: honeypot,
       });
       results.push(r);
@@ -322,7 +328,15 @@ export default function Inscription({
     const failed = results.find(r => !r.ok);
     if (failed) {
       setLoading(false);
-      alert(failed.reason || "Erreur lors de l'inscription.");
+      setRefus({ texte: failed.reason || "Erreur lors de l'inscription.", connexion: failed.connexion === true });
+      return;
+    }
+
+    // 🚪 Personne que le club ne connaît pas encore : pas de paiement avant la réponse du bureau
+    if (results.some((r) => r.demande)) {
+      setLoading(false);
+      setDone({ personnes, mode: "demande" });
+      setTimeout(() => document.getElementById("formulaire-inscription")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
       return;
     }
 
@@ -388,8 +402,8 @@ export default function Inscription({
         <motion.div
           className="glass-strong p-8 md:p-10 max-w-2xl mx-auto"
         >
-          {/* Barre de progression */}
-          <div className="mb-6">
+          {/* Barre de progression (inutile quand on ne peut pas s'inscrire) */}
+          {db.insc_open && <div className="mb-6">
             <div className="flex items-center justify-between text-sm mb-2">
               <span className="text-slate-500">Places restantes</span>
               <span className={`font-semibold ${progress >= 90 ? "text-red-500 animate-pulse" : progress >= 75 ? "text-amber-500" : "text-emerald-600"}`}>
@@ -418,18 +432,28 @@ export default function Inscription({
                 🏃 L’association se remplit vite, ne tardez pas !
               </p>
             )}
-          </div>
+          </div>}
 
           {!db.insc_open ? (
-            <div className="text-center py-10">
+            <div className="text-center py-4">
               <Lock className="w-12 h-12 text-red-400 mx-auto mb-4" />
               <h3 className="text-xl font-bold text-red-500 mb-2">Inscriptions closes</h3>
               <p className="text-slate-500 text-sm">
                 La période d&apos;inscription est terminée ou l’association est complète. À bientôt !
               </p>
+              <PrevenirReouverture />
             </div>
           ) : done ? (
-            done.mode === "remise" ? (
+            done.mode === "demande" ? (
+              <div className="text-center py-6" role="status">
+                <Clock className="w-14 h-14 text-amber-500 mx-auto mb-3" />
+                <h3 className="text-xl font-bold text-slate-800 mb-2">Demande envoyée au bureau</h3>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-left text-sm text-slate-600 space-y-2">
+                  <p>Le bureau regarde votre demande et vous répond par mail.</p>
+                  <p>Si elle est acceptée, vous recevrez {mode === "virement" ? "le RIB du club pour votre virement" : "le lien pour payer en ligne"}. <strong>Rien n&apos;est à régler pour l&apos;instant.</strong></p>
+                </div>
+              </div>
+            ) : done.mode === "remise" ? (
               <div className="text-center py-6">
                 <Clock className="w-14 h-14 text-amber-500 mx-auto mb-3" />
                 <h3 className="text-xl font-bold text-slate-800 mb-2">Demande envoyée au bureau</h3>
@@ -500,6 +524,11 @@ export default function Inscription({
             )
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
+              {verification && (
+                <p className="text-sm text-slate-700 bg-[#E8F7FD] border border-[#BFEBFB] rounded-xl px-4 py-3">
+                  <strong>Nouveau au club ?</strong> Le bureau répond d&apos;abord à votre demande, puis vous payez. <strong>Déjà adhérent ?</strong> Gardez la même adresse mail et le même mot de passe : vous payez tout de suite.
+                </p>
+              )}
               {/* 🛡️ Honeypot anti-bot — invisible pour les humains */}
               <div style={{ position: "absolute", left: "-9999px", top: "auto", width: 1, height: 1, overflow: "hidden" }} aria-hidden="true">
                 <label>Ne pas remplir : <input type="text" name="website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label>
@@ -827,11 +856,19 @@ export default function Inscription({
                 </span>
               </label>
 
+              {refus && (
+                <div role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                  <p>{refus.texte}</p>
+                  {refus.connexion && <a href="/?member=1" className="mt-2 inline-block font-semibold underline underline-offset-4">Ouvrir mon espace adhérent</a>}
+                </div>
+              )}
               <button type="submit" className="btn-primary w-full" disabled={loading}>
                 {loading
                   ? "Envoi..."
                   : avecRemise
                   ? "Envoyer ma demande au bureau"
+                  : verification
+                  ? "Valider"
                   : mode === "online"
                   ? `Continuer vers le paiement${personnes.length > 1 ? ` (${totalPrice}€)` : ""}`
                   : `Valider ${personnes.length > 1 ? "les inscriptions" : "mon inscription"}`}
@@ -840,7 +877,7 @@ export default function Inscription({
               {mode === "online" && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
                   <p className="text-xs text-slate-500">
-                    Vous serez redirigé vers HelloAsso pour finaliser le paiement.
+                    {verification ? "Le paiement se fait sur HelloAsso, tout de suite si le club vous connaît, sinon après la réponse du bureau." : "Vous serez redirigé vers HelloAsso pour finaliser le paiement."}
                     {personnes.length > 1 && (
                       <> Sélectionnez la quantité <strong>{personnes.length}</strong> sur HelloAsso.</>
                     )}

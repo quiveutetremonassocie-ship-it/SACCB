@@ -1,44 +1,52 @@
-name: Rappels inscription automatiques
+name: Tâches automatiques (rappels, sauvegarde, site)
 
 on:
   schedule:
-    # Tous les jours à 9h UTC (11h Paris été, 10h hiver)
-    - cron: '0 9 * * *'
+    # Toutes les 2 heures : GitHub a souvent du retard, ou saute un passage. Le serveur retient ce qui est déjà fait
+    # (un rappel ne part jamais deux fois) et n'écrit à personne la nuit.
+    - cron: '7 */2 * * *'
   workflow_dispatch: # permet de lancer manuellement pour tester
 
 jobs:
-  remind:
+  taches:
     runs-on: ubuntu-latest
     steps:
-      - name: Vérifier rappels J-30 / J-15 / J-5 / J-1 (saison + tournois)
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      - name: Le site s'ouvre-t-il ?
         run: |
-          set +e
-          echo "📤 Appel de check_reminders..."
-          STATUS=$(curl -s -o /tmp/body.txt -w "%{http_code}" \
-            --max-time 120 \
-            -X POST "https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api" \
+          STATUT=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 --retry 3 --retry-delay 20 --retry-all-errors https://saccb.fr/ || true)
+          echo "saccb.fr : HTTP $STATUT"
+          [ "$STATUT" = "200" ] || curl -s --max-time 30 -X POST \
             -H "Content-Type: application/json" \
             -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -d "{\"action\":\"check_reminders\",\"secret\":\"$CRON_SECRET\"}")
-          echo "HTTP $STATUS"
-          cat /tmp/body.txt
-          echo ""
+            -d "{\"action\": \"signaler_probleme\", \"quoi\": \"site\", \"secret\": \"${{ secrets.CRON_SECRET }}\"}" \
+            https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api
 
-      - name: Vérifier backup email mensuel
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      - name: Fermetures, contrôles du jour et rappels
         run: |
-          echo "📤 Appel de check_backup_email..."
-          STATUS=$(curl -s -o /tmp/backup.txt -w "%{http_code}" \
-            --max-time 60 \
-            -X POST "https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api" \
+          REPONSE=$(curl -s --max-time 160 -X POST \
             -H "Content-Type: application/json" \
             -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -d "{\"action\":\"check_backup_email\",\"secret\":\"$CRON_SECRET\"}")
-          echo "HTTP $STATUS"
-          cat /tmp/backup.txt
-          echo ""
+            -d "{\"action\": \"check_reminders\", \"secret\": \"${{ secrets.CRON_SECRET }}\"}" \
+            https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api)
+          echo "Réponse : $REPONSE"
+          echo "$REPONSE" | grep -q '"ok":true'
+
+      - name: Sauvegarde du PC (secours par mail si elle manque) et sauvegarde mensuelle
+        if: always()
+        run: |
+          REPONSE=$(curl -s --max-time 90 -X POST \
+            -H "Content-Type: application/json" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -d "{\"action\": \"check_backup_email\", \"secret\": \"${{ secrets.CRON_SECRET }}\"}" \
+            https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api)
+          echo "Réponse : $REPONSE"
+          echo "$REPONSE" | grep -q '"ok":true'
+
+      - name: En cas d'échec, notification au propriétaire du site
+        if: failure()
+        run: |
+          curl -s --max-time 30 -X POST \
+            -H "Content-Type: application/json" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -d "{\"action\": \"signaler_probleme\", \"quoi\": \"rappels\", \"secret\": \"${{ secrets.CRON_SECRET }}\"}" \
+            https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api

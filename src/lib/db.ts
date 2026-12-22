@@ -27,6 +27,7 @@ export async function fetchPublicDB(lecteur?: { email: string; membreId: string;
   const d = await res.json();
   return {
     insc_open: d.insc_open ?? true,
+    validationInscriptions: d.validationInscriptions !== false,
     y1: d.y1 ?? 2024,
     y2: d.y2 ?? 2025,
     quota: d.quota ?? 65,
@@ -372,7 +373,7 @@ export async function adminTshirtRelance(adminEmail: string, adminCode: string, 
 }
 
 // 🔔 [ADMIN] Alertes sur le téléphone (notifications + chiffre sur le logo de l'appli)
-async function appelAlertes<T>(corps: Record<string, unknown>): Promise<T & { ok: boolean; reason?: string }> {
+async function appelServeur<T>(corps: Record<string, unknown>): Promise<T & { ok: boolean; reason?: string }> {
   try {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
@@ -385,13 +386,28 @@ async function appelAlertes<T>(corps: Record<string, unknown>): Promise<T & { ok
   }
 }
 export const adminAlertesCle = (adminEmail: string, adminCode: string) =>
-  appelAlertes<{ cle?: string }>({ action: "admin_alertes_cle", adminEmail, adminCode });
+  appelServeur<{ cle?: string }>({ action: "admin_alertes_cle", adminEmail, adminCode });
 export const adminAlertesAbonner = (adminEmail: string, adminCode: string, abonnement: unknown, appareil: string) =>
-  appelAlertes<{ essai?: number }>({ action: "admin_alertes_abonner", adminEmail, adminCode, abonnement, appareil });
+  appelServeur<{ essai?: number }>({ action: "admin_alertes_abonner", adminEmail, adminCode, abonnement, appareil });
 export const adminAlertesDesabonner = (adminEmail: string, adminCode: string, endpoint: string) =>
-  appelAlertes<object>({ action: "admin_alertes_desabonner", adminEmail, adminCode, endpoint });
+  appelServeur<object>({ action: "admin_alertes_desabonner", adminEmail, adminCode, endpoint });
 export const adminAlertesEtat = (adminEmail: string, adminCode: string, endpoint: string) =>
-  appelAlertes<{ actif?: boolean }>({ action: "admin_alertes_etat", adminEmail, adminCode, endpoint });
+  appelServeur<{ actif?: boolean; coupees?: string[] }>({ action: "admin_alertes_etat", adminEmail, adminCode, endpoint });
+/** Familles d'alertes coupées sur cet appareil (propriétaire du site) */
+export const adminAlertesChoix = (adminEmail: string, adminCode: string, endpoint: string, coupees: string[]) =>
+  appelServeur<{ coupees?: string[] }>({ action: "admin_alertes_choix", adminEmail, adminCode, endpoint, coupees });
+
+// 🚪 Demandes d'inscription et réouverture
+export const publicPrevenirReouverture = (email: string, website: string) =>
+  appelServeur<{ ouvertes?: boolean }>({ action: "prevenir_reouverture", email, website });
+export const adminInscriptionDecision = (adminEmail: string, adminCode: string, ids: string[], accepter: boolean, refus: { notify: boolean; message: string }) =>
+  appelServeur<{ mailEnvoye?: boolean; dejaInscrit?: boolean }>({ action: "admin_inscription_decision", adminEmail, adminCode, ids, accepter, ...refus });
+export const adminPrevenirReouverture = (adminEmail: string, adminCode: string, op: "envoyer" | "retirer", id?: string) =>
+  appelServeur<{ envoyes?: number; reste?: number }>({ action: "admin_prevenir_reouverture", adminEmail, adminCode, op, id });
+
+// 🎫 Mon bon de retrait en PDF (le même que dans les mails)
+export const memberBonRetrait = (email: string, code: string, membreId: string) =>
+  appelServeur<{ fichier?: string; base64?: string }>({ action: "tshirt_bon", email, code, membreId });
 
 // 🔕 Désinscription des nouvelles du club (page saccb.fr/desabonnement, jeton reçu dans le mail)
 export async function desabonnerNouvelles(t: string): Promise<{ ok: boolean; reason?: string }> {
@@ -513,8 +529,9 @@ export async function publicAddMembre(membre: {
   sexe?: "F" | "H";
   grouped?: boolean; // true = inscription groupée, ne pas écraser les autres membres du même email
   remiseDemandee?: boolean; // 💶 demande de tarif adulte remisé (accord du bureau)
+  groupe?: { nom: string; email: string }[]; // toutes les personnes inscrites ensemble (un seul paiement)
   website?: string; // honeypot anti-bot (doit rester vide)
-}): Promise<{ ok: boolean; reason?: string; membreId?: string }> {
+}): Promise<{ ok: boolean; reason?: string; membreId?: string; demande?: boolean; renewed?: boolean; connexion?: boolean }> {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { ScrollText, FileDown } from "lucide-react";
 
@@ -12,6 +13,8 @@ export default function Rules({
   clubRulesPdfUrl?: string;
   clubRulesPdfName?: string;
 }) {
+  const [ouvert, setOuvert] = useState(false); // 📱 replié sur téléphone (long texte) ; toujours entier sur grand écran
+  const long = clubRules.trim().split("\n").length > 8 || clubRules.length > 500;
   const hasRules = !!clubRules.trim() || !!clubRulesPdfUrl;
 
   if (!hasRules) return null;
@@ -54,9 +57,18 @@ export default function Rules({
               )}
             </div>
             {clubRules.trim() ? (
-              <p className="text-sm md:text-base text-slate-700 whitespace-pre-wrap leading-relaxed font-sans">
-                {clubRules}
-              </p>
+              <>
+                <div id="texte-reglement" className={long && !ouvert ? "relative max-md:max-h-32 max-md:overflow-hidden max-md:after:absolute max-md:after:inset-x-0 max-md:after:bottom-0 max-md:after:h-14 max-md:after:bg-gradient-to-t max-md:after:from-white" : ""}>
+                  <p className="text-sm md:text-base text-slate-700 whitespace-pre-wrap leading-relaxed font-sans">
+                    {clubRules}
+                  </p>
+                </div>
+                {long && (
+                  <button type="button" onClick={() => setOuvert(!ouvert)} aria-expanded={ouvert} aria-controls="texte-reglement" className="md:hidden mt-3 w-full min-h-[44px] rounded-[10px] border-2 border-[#D3DEE6] font-bold text-[#0F1B26]">
+                    {ouvert ? "Replier le règlement" : "Lire tout le règlement"}
+                  </button>
+                )}
+              </>
             ) : (
               <p className="text-sm text-slate-500 italic">
                 Le règlement complet est disponible dans le PDF ci-dessus.

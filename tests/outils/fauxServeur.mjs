@@ -30,7 +30,7 @@ export const etat = {
 
 /** Mails que le serveur a essayé d'envoyer (interceptés) */
 export const mailsIntercepte = () =>
-  etat.appelsExterieurs.filter((a) => /brevo\.com|resend\.com/.test(a.url)).map((a) => a.corps);
+  etat.appelsExterieurs.filter((a) => a.corps && /brevo\.com|resend\.com/.test(a.url)).map((a) => a.corps);
 
 const reponseJson = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
 
@@ -120,6 +120,11 @@ async function fauxFetch(entree, init = {}) {
 let gestionnaire = null;
 let n = 0;
 
+// Travail continué après la réponse (mails, alertes) : `appeler` attend qu'il soit fini, pour ne pas déborder sur le test suivant
+const enCours = new Set();
+globalThis.EdgeRuntime = { waitUntil: (p) => { enCours.add(p); p.finally(() => enCours.delete(p)); } };
+const finDuTravail = async () => { while (enCours.size) await Promise.allSettled([...enCours]); };
+
 /** Charge le serveur une seule fois */
 export async function demarrer() {
   if (gestionnaire) return;
@@ -134,9 +139,10 @@ export async function demarrer() {
   for (const nom of ["bonPdfDonnees", "bonPdf"]) compiler(`supabase/functions/public-api/${nom}.ts`, `${nom}.mjs`, liens);
   const url = compiler("supabase/functions/public-api/index.ts", "serveur.mjs", (s) =>
     liens(s).replace(`import { createClient } from "https://esm.sh/@supabase/supabase-js@2";`, `import { createClient } from "@supabase/supabase-js";`)
-      + "\nexport { merge3, erreurScoreLive, lireClassementBwf, lireCalendrierBwf, actualiserClassementBwf, jetonDesabonnement, derniereAlerte, texteDepuisHtml };\n");
+      + "\nexport { merge3, erreurScoreLive, lireClassementBwf, lireCalendrierBwf, actualiserClassementBwf, jetonDesabonnement, derniereAlerte, texteDepuisHtml, problemesAnnonces, dernierProbleme, signalerProbleme, rappelsAEnvoyer, memeNom, designe };\n");
   const mod = await import(url);
   if (!gestionnaire) throw new Error("Le serveur n'a pas démarré");
+  mod.problemesAnnonces.set("mail", Infinity); // le faux Brevo refuse tout : l'alerte « un mail n'est pas parti » a son propre test
   return mod;
 }
 
@@ -146,6 +152,8 @@ export async function demarrer() {
 // Sans ça, un test pouvait recevoir la page d'un test précédent selon la vitesse de la machine.
 const maintenantReel = Date.now.bind(Date);
 let decalageHorloge = 0;
+/** Fait passer le temps pour le serveur (les compteurs « 5 essais par heure » repartent de zéro) */
+export const avancerHorloge = (ms) => { decalageHorloge += ms; };
 let derniereEmpreinte = null;
 let revManuelle = 0;
 function baseChangeeALaMain() {
@@ -169,6 +177,7 @@ export async function appeler(corps, ip, entetes = {}) {
   });
   const res = await gestionnaire(req);
   const texte = await res.text();
+  await finDuTravail();
   if (corps?.action === "fetch_public" && !corps.email && etat.base) derniereEmpreinte = JSON.stringify(etat.base);
   let json = null;
   try { json = JSON.parse(texte); } catch { /* pas du JSON */ }
@@ -183,5 +192,6 @@ export async function appelerAdresse(chemin, methode = "GET", corps = null) {
     body: corps,
   });
   const res = await gestionnaire(req);
+  await finDuTravail();
   return { status: res.status, texte: await res.text(), location: res.headers.get("location"), type: res.headers.get("content-type") };
 }

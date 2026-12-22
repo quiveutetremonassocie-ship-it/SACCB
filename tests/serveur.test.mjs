@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { demarrer, appeler, appelerAdresse, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
 import { RACINE, compiler } from "./outils/compiler.mjs";
+import { b64u, dechiffrerAlerte, deB64u, fauxTelephone, lireMessage } from "./outils/fauxTelephone.mjs";
 import { ADMIN, SECRETS, baseDeTest, chiffrer } from "./outils/donnees.mjs";
 
 let serveur;
@@ -19,7 +20,7 @@ const actionsAdmin = [...new Set([...source.matchAll(/action === "(admin_[a-z_]+
 const actionsReservees = [
   "check_reminders", "cleanup_expired", "cron_send_scheduled_drafts", "send_backup_email", "check_backup_email",
   "notify_membres", "notify_new_season", "notify_new_poll", "notify_engagement_open", "send_report_to_members",
-  "cron_classement_bwf", "sync_sheets", "mark_paid", "toggle_presentation", "clear_email_history", "delete_email_log", "interclub_save",
+  "cron_classement_bwf", "signaler_probleme", "sync_sheets", "mark_paid", "toggle_presentation", "clear_email_history", "delete_email_log", "interclub_save",
 ];
 
 function sansSecret(texte, contexte) {
@@ -143,6 +144,7 @@ test("fusion des modifications : ajouts et suppressions des deux côtés conserv
 // ─── Inscriptions et mails ───
 
 test("une inscription enregistre l'adhérent avec un code chiffré, et le mail est préparé pour lui seul (jamais envoyé)", async () => {
+  etat.base.validationInscriptions = false;
   const r = await appeler({ action: "add_membre", conditionsAcceptees: true, nom: "Nina Nouvelle", email: "nina@exemple.fr", tel: "0633445566", type: "Adulte", paymentMethod: "virement", code: "CodeNina1" });
   assert.equal(r.json?.ok, true, r.texte);
   const nina = etat.base.membres.find((m) => m.email === "nina@exemple.fr");
@@ -278,6 +280,7 @@ test("au renouvellement, un adhérent pas encore payé peut passer d'étudiant �
 const sujets = () => mailsIntercepte().map((m) => `${m.subject} → ${JSON.stringify(m.to)} :: ${m.htmlContent || m.html || ""}`);
 
 test("inscription avec demande de tarif remisé : en attente, le bureau est prévenu, puis l'accord envoie le lien pour payer", async () => {
+  etat.base.validationInscriptions = false;
   const r = await appeler({ action: "add_membre", conditionsAcceptees: true, nom: "Rémi Remise", email: "remi@exemple.fr", tel: "0644556677", type: "Adulte", paymentMethod: "online", code: "CodeRemi1", remiseDemandee: true });
   assert.equal(r.json?.ok, true, r.texte);
   const remi = etat.base.membres.find((m) => m.email === "remi@exemple.fr");
@@ -300,6 +303,7 @@ test("inscription avec demande de tarif remisé : en attente, le bureau est pré
 });
 
 test("refus du tarif remisé : un nouvel inscrit doit refaire son inscription, un ancien adhérent choisit dans son espace", async () => {
+  etat.base.validationInscriptions = false;
   await appeler({ action: "add_membre", conditionsAcceptees: true, nom: "Nouveau Refus", email: "nouveau@exemple.fr", tel: "0655667788", type: "Adulte", code: "CodeNouv1", remiseDemandee: true });
   const nouveau = etat.base.membres.find((m) => m.email === "nouveau@exemple.fr");
   etat.appelsExterieurs = [];
@@ -320,6 +324,7 @@ test("refus du tarif remisé : un nouvel inscrit doit refaire son inscription, u
 // ─── 📜 CGU + CGV + confidentialité : acceptées et prouvées ───
 
 test("inscription : refusée sans accepter CGU, CGV et confidentialité ; sinon la date est notée pour la saison", async () => {
+  etat.base.validationInscriptions = false;
   const fiche = { action: "add_membre", nom: "Nina Nouvelle", email: "nina@exemple.fr", tel: "0633445566", type: "Adulte", paymentMethod: "virement", code: "CodeNina1" };
   const avant = etat.base.membres.length;
   for (const v of [undefined, false, "oui"]) {
@@ -425,7 +430,7 @@ test("rappels tournois : un seul mail, 5 jours avant la date limite (rien à 30,
   const dans = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   etat.base.membres.find((m) => m.id === "m-marie").newsOptIn = true;
   etat.base.config_tournois = [30, 15, 5, 1].map((n) => ({ id: "t" + n, name: "Tournoi J-" + n, dateLimit: dans(n) }));
-  const r = await appeler({ action: "check_reminders", secret: "secret-taches-test" });
+  const r = await appeler({ action: "check_reminders", heure: 10, secret: "secret-taches-test" });
   assert.notEqual(r.status, 401, r.texte);
   const sujetsT = [...new Set(mailsIntercepte().map((m) => String(m.subject)).filter((s) => s.includes("Tournoi J-")))];
   assert.deepEqual([...new Set(sujetsT.map((s) => s.match(/Tournoi J-\d+/)[0]))], ["Tournoi J-5"], sujetsT.join(" | "));
@@ -1262,40 +1267,6 @@ test("questions AG : la question d'un adhérent arrive « à traiter » dans l'a
 
 // ─── 🔔 Alertes sur le téléphone des admins (Web Push) ───
 
-const b64u = (o) => Buffer.from(o).toString("base64url");
-const deB64u = (s) => new Uint8Array(Buffer.from(s, "base64url"));
-const concatO = (...p) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { o.set(x, i); i += x.length; } return o; };
-
-/** Déchiffre comme le ferait le téléphone (RFC 8291, aes128gcm) */
-async function dechiffrerAlerte(corps, uaPrivee, uaPublique, auth) {
-  const o = new Uint8Array(corps);
-  const sel = o.slice(0, 16);
-  const idlen = o[20];
-  const asPub = o.slice(21, 21 + idlen);
-  const chiffre = o.slice(21 + idlen);
-  const hk = async (salt, ikm, info, n) => new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]), n * 8));
-  const t = new TextEncoder();
-  const asCle = await crypto.subtle.importKey("raw", asPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const partage = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: asCle }, uaPrivee, 256));
-  const ikm = await hk(auth, partage, concatO(t.encode("WebPush: info\0"), uaPublique, asPub), 32);
-  const cek = await hk(sel, ikm, t.encode("Content-Encoding: aes128gcm\0"), 16);
-  const nonce = await hk(sel, ikm, t.encode("Content-Encoding: nonce\0"), 12);
-  const clair = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["decrypt"]), chiffre));
-  let fin = clair.length - 1;
-  while (fin >= 0 && clair[fin] === 0) fin--;
-  assert.equal(clair[fin], 2, "délimiteur de fin du dernier bloc");
-  return new TextDecoder().decode(clair.slice(0, fin));
-}
-
-/** Un faux téléphone : ses clés et son adresse d'envoi */
-async function fauxTelephone(endpoint) {
-  const paire = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
-  const publique = new Uint8Array(await crypto.subtle.exportKey("raw", paire.publicKey));
-  const auth = crypto.getRandomValues(new Uint8Array(16));
-  return { paire, publique, auth, abonnement: { endpoint, expirationTime: null, keys: { p256dh: b64u(publique), auth: b64u(auth) } } };
-}
-const lireMessage = (tel, appel) => dechiffrerAlerte(appel.body, tel.paire.privateKey, tel.publique, tel.auth).then(JSON.parse);
-
 test("alertes : le déchiffrement du test suit bien la norme (exemple officiel de la RFC 8291)", async () => {
   const uaPub = deB64u("BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4");
   const uaPriv = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", d: "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94", x: b64u(uaPub.slice(1, 33)), y: b64u(uaPub.slice(33, 65)) }, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
@@ -1782,8 +1753,8 @@ test("date limite passée (tâche de nuit) : les « en attente » restent, les r
     { id: "m-att", nom: "Paul Attente", email: "paul@exemple.fr", type: "Adulte", ok: false, enAttente: true, code: "h$x" },
     { id: "m-part", nom: "Zoé Partie", email: "zoe@exemple.fr", tel: "0611223344", sexe: "F", type: "Etudiant", ok: false, code: "h$seltest$abc", justificatif: { path: "j/zoe.pdf", name: "carte.pdf", type: "application/pdf", uploadedAt: "2026-09-01", saison: "2026-2027" } },
   );
-  const r = await appeler({ action: "check_reminders", secret: "secret-taches-test" });
-  assert.notEqual(r.status, 401, r.texte);
+  const r = await appeler({ action: "cleanup_expired", secret: "secret-taches-test" });
+  assert.equal(r.json?.ok, true, r.texte);
   assert.ok(etat.base.membres.some((m) => m.id === "m-att"), "la personne en attente n'est pas supprimée");
   assert.ok(!etat.base.membres.some((m) => m.id === "m-part"), "la non-payée est retirée");
   const zoe = etat.base.formerMembers.find((m) => m.email === "zoe@exemple.fr");

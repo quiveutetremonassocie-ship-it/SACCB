@@ -43,18 +43,26 @@ const mailBureau = (variant, targetMode = "news") => ({
   htmlBody: "Bonjour à tous,\n\nJeudi, on joue au <strong>gymnase du bas</strong>.\nPlus d'infos : <a href=\"https://saccb.fr/#planning\">le planning</a>\n\nLe bureau",
 });
 
+const demande = (plus = {}) => (b) => { b.demandesInscription = [{ id: "d-lou", nom: "Lou Nouveau", email: "lou@exemple.fr", tel: "0644556677", type: "Adulte", paymentMethod: "online", code: chiffrer("CodeLou12"), demandeLe: "2026-12-01T10:00:00Z", ...plus }]; };
+const sansAccord = (b) => { b.validationInscriptions = false; }; // les nouveaux s'inscrivent directement
+
 // groupe : envoyé à tous les adhérents (« nouvelles du club ») → en-tête ET lien visible de désinscription
 // bureau : reçu seulement par le bureau
 const CAS = [
-  { nom: "inscription", action: { action: "add_membre", conditionsAcceptees: true, nom: "Lou Nouveau", email: "lou@exemple.fr", tel: "0644556677", type: "Adulte", paymentMethod: "online", code: "CodeLou12", remiseDemandee: true } },
-  { nom: "inscription (virement)", action: { action: "add_membre", conditionsAcceptees: true, nom: "Max Virement", email: "max@exemple.fr", tel: "0644556678", type: "Etudiant", paymentMethod: "virement", code: "CodeMax12" } },
-  { nom: "renouvellement", action: { action: "add_membre", conditionsAcceptees: true, nom: "Sacha Essai", email: "sacha@exemple.fr", tel: "0622334455", type: "Adulte", paymentMethod: "virement", code: "CodeSacha2" } },
+  { nom: "inscription", avant: sansAccord, action: { action: "add_membre", conditionsAcceptees: true, nom: "Lou Nouveau", email: "lou@exemple.fr", tel: "0644556677", type: "Adulte", paymentMethod: "online", code: "CodeLou12", remiseDemandee: true } },
+  { nom: "demande d'inscription", action: { action: "add_membre", conditionsAcceptees: true, nom: "Lou Nouveau", email: "lou@exemple.fr", tel: "0644556677", type: "Adulte", paymentMethod: "online", code: "CodeLou12" } },
+  { nom: "demande acceptée", avant: demande(), action: { action: "admin_inscription_decision", ...ADM, ids: ["d-lou"], accepter: true } },
+  { nom: "demande acceptée (virement)", avant: demande({ paymentMethod: "virement" }), action: { action: "admin_inscription_decision", ...ADM, ids: ["d-lou"], accepter: true } },
+  { nom: "demande refusée", avant: demande(), action: { action: "admin_inscription_decision", ...ADM, ids: ["d-lou"], accepter: false, message: "Le club est complet cette saison." } },
+  { nom: "réouverture des inscriptions", avant: (b) => { b.attenteReouverture = [{ id: "r1", email: "lou@exemple.fr", le: "2026-12-01T10:00:00Z" }]; }, action: { action: "admin_prevenir_reouverture", ...ADM, op: "envoyer" } },
+  { nom: "inscription (virement)", avant: sansAccord, action: { action: "add_membre", conditionsAcceptees: true, nom: "Max Virement", email: "max@exemple.fr", tel: "0644556678", type: "Etudiant", paymentMethod: "virement", code: "CodeMax12" } },
+  { nom: "renouvellement", action: { action: "add_membre", conditionsAcceptees: true, nom: "Sacha Essai", email: "sacha@exemple.fr", tel: "0622334455", type: "Adulte", paymentMethod: "virement", code: "CodeSacha" } },
   { nom: "paiement confirmé (HelloAsso)", action: { eventType: "Order", data: { payer: { email: "sacha@exemple.fr" }, amount: { total: 5000 }, formSlug: "adulte" } }, entetes: { "x-helloasso-secret": "secret-helloasso-test" } },
   { nom: "paiement confirmé (bureau)", action: { action: "send_confirmation", ...ADM, membreId: "m-camille" } },
   { nom: "bienvenue", action: { action: "send_welcome", ...ADM, membreId: "m-camille" } },
   { nom: "RIB", action: { action: "admin_send_virement_reminder", ...ADM, membreId: "m-sacha" } },
   { nom: "relance cotisation (bouton)", action: { action: "admin_send_payment_reminder", ...ADM, membreId: "m-sacha" } },
-  ...[30, 15, 5, 1].map((n) => ({ nom: `rappel cotisation J-${n}`, avant: (b) => { b.insc_close_date = jour(n); b.config_tournois = []; }, action: { action: "check_reminders", ...CRON } })),
+  ...[30, 15, 5, 1].map((n) => ({ nom: `rappel cotisation J-${n}`, avant: (b) => { b.insc_close_date = jour(n); b.config_tournois = []; }, action: { action: "check_reminders", heure: 10, ...CRON } })),
   { nom: "tarif remisé accepté", avant: (b) => { b.membres[2].remise = { saison: "2026-2027", statut: "demandee", demandeLe: "2026-12-01T10:00:00Z", origine: "inscription" }; }, action: { action: "admin_remise_decision", ...ADM, membreId: "m-sacha", accepter: true } },
   { nom: "tarif remisé refusé", avant: (b) => { b.membres[2].remise = { saison: "2026-2027", statut: "demandee", demandeLe: "2026-12-01T10:00:00Z", origine: "inscription" }; }, action: { action: "admin_remise_decision", ...ADM, membreId: "m-sacha", accepter: false } },
   { nom: "code oublié", action: { action: "forgot_code", email: "camille@exemple.fr" } },
@@ -69,7 +77,7 @@ const CAS = [
 
   { nom: "t-shirts ouverts", groupe: true, avant: (b) => { b.tshirtDateLimite = jour(15); b.tshirtPaymentUrl = "https://www.helloasso.com/exemple"; }, action: { action: "admin_set_tshirt", ...ADM, open: true, notify: true } },
   { nom: "nouveau tournoi", groupe: true, action: { action: "notify_membres", ...ADM, tournoiId: "t1", tournoiName: "Tournoi de Noël" } },
-  { nom: "rappel tournoi", groupe: true, action: { action: "check_reminders", ...CRON } },
+  { nom: "rappel tournoi", groupe: true, action: { action: "check_reminders", heure: 10, ...CRON } },
   { nom: "tournoi du club", groupe: true, action: { action: "admin_interne_notifier", ...ADM, tournoiId: "int1" } },
   { nom: "nouvelle saison", groupe: true, action: { action: "notify_new_season", ...ADM } },
   { nom: "sondage", groupe: true, action: { action: "notify_new_poll", ...ADM, pollId: "p1" } },
@@ -90,6 +98,8 @@ const CAS = [
   { nom: "nettoyage automatique", bureau: true, avant: (b) => { b.insc_close_date = jour(-2); }, action: { action: "cleanup_expired", ...CRON } },
   { nom: "sauvegarde du tournoi", bureau: true, action: { action: "admin_interclub_sauvegarde_mail", ...ADM, tournoiId: "int1", pdf: PDF } },
   { nom: "sauvegarde (bouton)", bureau: true, action: { action: "send_backup_email", ...ADM } },
+  { nom: "sauvegarde de secours (PC en panne)", bureau: true, avant: (b) => { b.sauvegardePC = new Date(Date.now() - 40 * 3_600_000).toISOString(); }, action: { action: "check_backup_email", heure: 10, ...CRON } },
+  { nom: "problème du site", bureau: true, action: { action: "signaler_probleme", quoi: "site", ...CRON } },
   { nom: "sauvegarde automatique", bureau: true, avant: (b) => { b.backupEmailConfig = { enabled: true, email: ADMIN.email }; }, action: { action: "check_backup_email", ...CRON } },
 ];
 

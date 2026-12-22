@@ -432,6 +432,20 @@ export type AgendaEvent = {
   description?: string;
 };
 
+/** 🚪 Demande d'inscription d'une personne que le club ne connaît pas encore (action add_membre) */
+export interface DemandeInscription {
+  id: string;
+  nom: string;
+  email: string;
+  tel: string;
+  type: "Adulte" | "Etudiant";
+  paymentMethod?: "online" | "virement";
+  demandeLe: string;
+  dejaVenu?: string; // saison où cette personne était adhérente
+  justificatif?: { path: string; name: string };
+  paiement?: { le: string; montant?: number }; // a payé avant la réponse
+}
+
 export type DB = {
   membres: Membre[];
   factures: Facture[];
@@ -446,6 +460,14 @@ export type DB = {
   quota?: number;
   whatsappLink?: string; // lien d'invitation groupe WhatsApp (admin uniquement — jamais public)
   whatsappEnabled?: boolean; // public : un groupe WhatsApp existe (le lien est réservé aux adhérents payés)
+  // 🚪 Qui peut s'inscrire : une personne inconnue envoie une demande, le bureau répond (false = vérification coupée)
+  validationInscriptions?: boolean;
+  invitesInscription?: { id: string; nom: string; ajouteLe?: string }[]; // notées d'avance : inscription directe
+  demandesInscription?: DemandeInscription[]; // tenu par le serveur
+  attenteReouverture?: { id: string; email: string; le: string }[]; // « Me prévenir à la réouverture » (tenu par le serveur)
+  mailsBloques?: { le: string; liste: { email: string; raison: string; le?: string }[] }; // 📭 adhérents que Brevo bloque (relevé chaque jour)
+  sauvegardePC?: string; // 🌙 dernière sauvegarde faite par le PC du propriétaire
+  sauvegardeSecours?: { mailLe?: string; mails?: number; alerteLe?: string }; // le PC ne répond plus : sauvegardes envoyées par mail
   insc_close_date?: string; // date de fermeture des inscriptions (YYYY-MM-DD) pour les rappels
   archives?: SeasonArchive[]; // historique des saisons précédentes
   adminEmails?: { email: string; readOnly?: boolean; permissions?: string[] }[]; // emails ayant accès au panneau admin via l'espace membre

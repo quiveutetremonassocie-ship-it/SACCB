@@ -107,6 +107,7 @@ function isAccountLocked(email: string): { locked: boolean; minutesLeft?: number
   return { locked: false };
 }
 
+const comptesBloques = new Set<string>(); // comptes qui viennent d'être bloqués (🔔 annoncé au propriétaire si c'est un admin)
 function recordLoginFailure(email: string): void {
   const now = Date.now();
   const e = accountLockMap.get(email);
@@ -118,6 +119,7 @@ function recordLoginFailure(email: string): void {
   e.fails++;
   if (e.fails >= 5) {
     e.lockUntil = now + 1_800_000; // bloqué 30 min
+    comptesBloques.add(email);
   }
 }
 
@@ -185,21 +187,19 @@ function delete2FAEntry(currentData: Record<string, unknown>, email: string): vo
   currentData.twoFAPending = get2FAList(currentData).filter((e) => e.email !== email);
 }
 
-// Rate limiting inscription adhérent + inscription tournoi (max 3 par 12h par IP)
-// Plus strict que la version précédente (5/h) : on suppose que personne n'a besoin
-// de plus de 3 inscriptions sur une demi-journée depuis la même connexion. Protège
-// contre les bots et les trolls qui tenteraient de spammer.
+// Inscriptions (adhésion, tournoi) : compteur par connexion sur 12 h, contre les robots.
+// Assez large pour une famille de 5 ou plusieurs personnes sur le wifi du gymnase (avant : 3, tous mélangés).
 const registrationLimitMap = new Map<string, { count: number; reset: number }>();
 
-function isRegistrationRateLimited(ip: string): boolean {
+function isRegistrationRateLimited(cle: string, max: number): boolean {
   const now = Date.now();
-  const entry = registrationLimitMap.get(ip);
+  const entry = registrationLimitMap.get(cle);
   if (!entry || now > entry.reset) {
-    registrationLimitMap.set(ip, { count: 1, reset: now + 12 * 3_600_000 }); // 12 heures
+    registrationLimitMap.set(cle, { count: 1, reset: now + 12 * 3_600_000 }); // 12 heures
     return false;
   }
   entry.count++;
-  return entry.count > 3;
+  return entry.count > max;
 }
 
 // 🏆 Pages inter-clubs : 3000 requêtes / 10 min par IP (anti-devinette des liens)
@@ -312,6 +312,7 @@ const REGLAGES_JOURNAL: Record<string, string> = {
   pollsOpen: "sondages ouverts", agOpen: "questions AG ouvertes", require2FA: "double authentification", clubConfig: "paramètres du club (tarifs, horaires…)",
   clubRules: "règlement intérieur", bureauMembers: "membres du bureau", presidentName: "nom du président", emailSignature: "signature des mails",
   agendaEvents: "événements de l'agenda", agendaMasques: "tournois retirés de l'agenda",
+  validationInscriptions: "accord du bureau pour les nouveaux", invitesInscription: "personnes notées d'avance",
 };
 const ABSENT = "__absent__";
 const SAUVEGARDES_TOURNOI = new Map<string, number>(); // 💾 dernière sauvegarde par mail de chaque tournoi
@@ -843,6 +844,7 @@ async function appliquerDesabonnement(jeton: string, ip: string): Promise<{ ok: 
     d.adminJournal = noterJournal(d.adminJournal, String(concernes[0].email || "").toLowerCase(), ip, [`🔕 ${String(concernes[0].nom || "Un adhérent")} s'est désabonné des nouvelles du club (lien du mail)`]);
     const { error } = await acces.saveDB(d);
     if (error) return { ok: false, trouve: true };
+    alerterProprietaire(d, "adherents", "🔕 Désabonnement", `${String(concernes[0].nom || "Un adhérent")} ne veut plus recevoir les nouvelles du club (lien du mail).`, `news-${concernes[0].id}`);
   }
   return { ok: true, trouve: true };
 }
@@ -855,7 +857,11 @@ async function appliquerDesabonnement(jeton: string, ip: string): Promise<{ ok: 
 const COFFRE = "serveur";
 const COFFRE_CLES = "alertes/cles-vapid.json";
 const COFFRE_ABONNEMENTS = "alertes/abonnements.json";
-type AbonnementAlerte = { email: string; endpoint: string; p256dh: string; auth: string; appareil?: string; le: string };
+const COFFRE_PROBLEMES = "alertes/problemes.json"; // quand chaque problème a été annoncé (pas deux fois de suite)
+type AbonnementAlerte = { email: string; endpoint: string; p256dh: string; auth: string; appareil?: string; le: string; coupees?: string[] };
+// Le propriétaire reçoit tout et peut couper une famille, appareil par appareil (coupees). Les autres admins ne reçoivent
+// que ce qu'il faut traiter dans leurs rubriques (questions, messages, changements de t-shirt, demandes d'inscription).
+const FAMILLES_ALERTES = ["problemes", "adherents", "tournois", "tshirts", "messages"];
 
 const b64u = (o: Uint8Array): string => {
   let s = "";
@@ -991,6 +997,7 @@ function pastillesAdminServeur(d: Record<string, unknown>, email: string): numbe
     n += ((d.tshirtOrders || []) as Record<string, unknown>[]).filter((o) => (o.demande as Record<string, unknown> | undefined)?.statut === "en_attente").length;
   }
   if (voit("emailing")) n += ((d.contactMessages || []) as Record<string, unknown>[]).filter((m) => !m.archived && !m.respondedBy).length;
+  if (voit("membres")) n += demandesInscription(d).length;
   return n;
 }
 
@@ -1001,7 +1008,7 @@ function estAdminSite(d: Record<string, unknown>, email: string): boolean {
     || ((d.adminCredentials || []) as { email?: string }[]).some((c) => String(c.email || "").toLowerCase() === e);
 }
 
-async function envoyerAlerte(ab: AbonnementAlerte, cles: { publique: string; privee: CryptoKey }, message: { titre: string; corps: string; badge: number; url: string; tag?: string }): Promise<number> {
+async function envoyerAlerte(ab: AbonnementAlerte, cles: { publique: string; privee: CryptoKey }, message: { titre: string; corps: string; badge?: number; url: string; tag?: string }): Promise<number> {
   const corps = await chiffrerAlerte(ab.p256dh, ab.auth, new TextEncoder().encode(JSON.stringify(message)));
   const res = await fetch(ab.endpoint, {
     method: "POST",
@@ -1017,29 +1024,30 @@ async function envoyerAlerte(ab: AbonnementAlerte, cles: { publique: string; pri
   return res.status;
 }
 
+/** Travail continué après la réponse : la personne n'attend pas, et le serveur n'est pas coupé en cours de route */
+function enTacheDeFond(tache: Promise<unknown>) {
+  (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(tache);
+}
+
 let derniereAlerte: Promise<number> = Promise.resolve(0); // (pour les tests : attendre la fin de l'envoi en tâche de fond)
 /**
- * Prévient sur leur téléphone les admins qui ont activé les alertes ET qui voient la rubrique concernée.
- * En tâche de fond : la personne qui a écrit (adhérent, visiteur) n'attend jamais.
- * Les abonnements expirés (téléphone changé, alertes coupées) sont retirés tout seuls.
+ * Envoie une alerte aux appareils des admins choisis (pourQui), sauf ceux où cette famille est coupée.
+ * Les abonnements expirés (téléphone changé, alertes coupées) sont retirés tout seuls. Renvoie le nombre d'appareils prévenus.
  */
-function alerterAdmins(d: Record<string, unknown>, section: string, titre: string, corps: string, tag: string): Promise<number> {
+function diffuserAlerte(d: Record<string, unknown> | null, famille: string, pourQui: (email: string) => boolean, titre: string, corps: string, tag: string): Promise<number> {
   const tache = (async () => {
     let envoyes = 0;
     try {
       const sb = clientCoffre();
-      const abonnements = (await lireCoffre<AbonnementAlerte[]>(sb, COFFRE_ABONNEMENTS)) ?? [];
+      const abonnements = ((await lireCoffre<AbonnementAlerte[]>(sb, COFFRE_ABONNEMENTS)) ?? [])
+        .filter((ab) => pourQui(ab.email) && !ab.coupees?.includes(famille));
       if (abonnements.length === 0) return 0;
       const cles = await clesVapid(sb);
       if (!cles) return 0;
       const expires: string[] = [];
       for (const ab of abonnements) {
-        if (!estAdminSite(d, ab.email)) continue; // n'est plus admin
-        const s = droitsAdmin(d, ab.email).sections;
-        if (s !== undefined && !s.includes(section)) continue; // n'a pas accès à cette rubrique
-        if (verrouAdminActif(d) && ab.email !== JOURNAL_PROPRIETAIRE) continue; // 🚨 verrou d'urgence
         try {
-          const statut = await envoyerAlerte(ab, cles, { titre, corps: corps.slice(0, 180), badge: pastillesAdminServeur(d, ab.email), url: "/admin/", tag });
+          const statut = await envoyerAlerte(ab, cles, { titre, corps: corps.slice(0, 180), badge: d ? pastillesAdminServeur(d, ab.email) : undefined, url: "/admin/", tag });
           if (statut === 404 || statut === 410) expires.push(ab.endpoint);
           else if (statut >= 200 && statut < 300) envoyes++;
         } catch { /* réseau : tant pis pour cette alerte, la pastille reste dans l'admin */ }
@@ -1051,9 +1059,83 @@ function alerterAdmins(d: Record<string, unknown>, section: string, titre: strin
     } catch (e) { console.error("[alertes] envoi", e); }
     return envoyes;
   })();
-  (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(tache);
+  enTacheDeFond(tache);
   derniereAlerte = tache;
   return tache;
+}
+
+/** Quelque chose à traiter : prévient les admins qui voient la rubrique concernée */
+function alerterAdmins(d: Record<string, unknown>, section: string, titre: string, corps: string, tag: string): Promise<number> {
+  return diffuserAlerte(d, section === "membres" ? "adherents" : tag === "tshirt" ? "tshirts" : "messages", (email) => {
+    if (!estAdminSite(d, email)) return false; // n'est plus admin
+    if (verrouAdminActif(d) && email !== JOURNAL_PROPRIETAIRE) return false; // 🚨 verrou d'urgence
+    const s = droitsAdmin(d, email).sections;
+    return s === undefined || s.includes(section);
+  }, titre, corps, tag);
+}
+
+/** Ce qui se passe sur le site (inscription, paiement, commande…) : prévient le propriétaire seul, sauf si c'est lui qui l'a fait (par) */
+function alerterProprietaire(d: Record<string, unknown> | null, famille: string, titre: string, corps: string, tag: string, par = ""): Promise<number> {
+  if (par.toLowerCase() === JOURNAL_PROPRIETAIRE) return Promise.resolve(0);
+  return diffuserAlerte(d, famille, (email) => email === JOURNAL_PROPRIETAIRE, titre, corps, tag);
+}
+
+// ⚠️ PROBLÈMES DU SITE (mail pas parti, erreur, sauvegarde manquante…) : notés au journal et annoncés au propriétaire,
+// sur ses appareils, sinon par mail. Le même problème (cle) n'est pas répété avant quelques heures.
+const problemesAnnonces = new Map<string, number>(); // évite de relire le stockage à chaque requête
+let dernierProbleme: Promise<boolean> = Promise.resolve(false); // (pour les tests)
+function signalerProbleme(cle: string, titre: string, corps: string, options: { heures?: number; sansMail?: boolean } = {}): Promise<boolean> {
+  const delai = (options.heures ?? 6) * 3_600_000;
+  const recent = (quand: number | undefined) => quand !== undefined && Date.now() - quand < delai;
+  if (recent(problemesAnnonces.get(cle))) return Promise.resolve(false);
+  problemesAnnonces.set(cle, Date.now());
+  const tache = (async () => {
+    try {
+      const sb = clientCoffre();
+      const annonces = (await lireCoffre<Record<string, number>>(sb, COFFRE_PROBLEMES)) ?? {};
+      if (recent(annonces[cle])) return false;
+      const gardes = Object.entries(annonces).filter(([, quand]) => Date.now() - quand < 30 * 86_400_000);
+      await ecrireCoffre(sb, COFFRE_PROBLEMES, { ...Object.fromEntries(gardes), [cle]: Date.now() });
+      const acces = createDbAccess(sb);
+      const d = ((await acces.loadDB()).data?.data ?? null) as Record<string, unknown> | null;
+      const prevenus = await alerterProprietaire(d, "problemes", titre, corps, `probleme-${cle}`);
+      if (prevenus === 0 && !options.sansMail) await mailProbleme(titre, corps);
+      if (d) {
+        d.adminJournal = noterJournal(d.adminJournal, "automatique", "", [`${titre} : ${corps}`]);
+        await acces.saveDB(d);
+      }
+      return true;
+    } catch (e) { console.error("[problème]", cle, e); return false; }
+  })();
+  enTacheDeFond(tache);
+  dernierProbleme = tache;
+  return tache;
+}
+
+/** Problèmes signalés par les contrôles automatiques de GitHub (action signaler_probleme) */
+const PROBLEMES_EXTERIEURS = new Map([
+  ["site", ["🔴 saccb.fr ne répond pas", "Le contrôle automatique n'arrive pas à ouvrir le site."]],
+  ["mise-en-ligne", ["⚠️ Mise en ligne ratée", "La dernière modification du site n'est pas passée. L'ancienne version reste en ligne."]],
+  ["mise-en-ligne-serveur", ["⚠️ Mise en ligne ratée (serveur)", "La dernière modification du serveur n'est pas passée. L'ancienne version continue de marcher."]],
+  ["rappels", ["⚠️ Tâche automatique ratée", "Les rappels et le contrôle de la sauvegarde n'ont pas pu se faire. Nouvel essai dans 2 heures."]],
+  ["nettoyage", ["⚠️ Tâche automatique ratée", "Le rangement de nuit (tournois passés, date limite) n'a pas pu se faire. Nouvel essai demain."]],
+  ["classement", ["⚠️ Classement mondial pas à jour", "La mise à jour du jour a échoué. L'ancien classement reste affiché."]],
+]);
+
+/** Aucun appareil prévenu : le problème part par mail au propriétaire */
+async function mailProbleme(titre: string, corps: string): Promise<void> {
+  const brevoKey = Deno.env.get("BREVO_API_KEY");
+  if (!brevoKey) return;
+  await sendBrevo(brevoKey, {
+    from: "SACCB <contact@saccb.fr>",
+    to: [JOURNAL_PROPRIETAIRE],
+    subject: `${titre} (saccb.fr)`,
+    html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
+      <p><strong>${escapeHtml(titre)}</strong></p>
+      <p>${escapeHtml(corps)}</p>
+      <p style="font-size: 13px; color: #64748b;">Tu reçois ce mail parce qu'aucun de tes appareils n'a pu être prévenu. Pour recevoir une notification à la place : <a href="https://saccb.fr/admin/">administration</a>, « Alertes sur ton téléphone ».</p>
+    </div>`,
+  });
 }
 
 // 📅 AGENDA DU CLUB DANS LE TÉLÉPHONE DES ADHÉRENTS (abonnement : les dates se mettent à jour toutes seules)
@@ -1281,6 +1363,8 @@ async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Respo
       console.warn(`[email] ${s.nom} injoignable :`, err);
     }
   }
+  // (les codes à usage unique qui sont dans certains objets ne sont jamais recopiés)
+  signalerProbleme("mail", "⚠️ Un mail n'est pas parti", `Brevo et Resend l'ont refusé tous les deux : « ${String(payload.subject || "").replace(/\d{4,}/g, "…").slice(0, 90)} ».`, { sansMail: true });
   return echec ?? new Response(JSON.stringify({ error: "Aucun service de mail disponible" }), { status: 502, headers: { "Content-Type": "application/json" } });
 }
 
@@ -1523,6 +1607,131 @@ function nettoyerContactBloques(brut: unknown): string[] {
   return [...new Set(ok)].slice(0, 200);
 }
 
+// 💾 Sauvegarde de la base par mail (bouton, envoi mensuel, secours quand le PC n'a pas sauvegardé).
+// Pièce jointe .txt (les services de mail refusent les .json) : « Restaurer » de l'admin la lit telle quelle.
+// Les photos et les PDF n'y sont pas (trop lourds pour un mail).
+function envoyerSauvegardeMail(brevoKey: string, d: Record<string, unknown>, to: string, m: { fichier: string; sujet: string; titre: string; intro: string; note: string }): Promise<Response> {
+  const n = (x: unknown) => (Array.isArray(x) ? x.length : 0);
+  const membres = n(d.membres), tournois = n(d.config_tournois);
+  const { twoFAPending: _codes, tfaTrusted: _appareils, ...copie } = d; // (connexions admin en cours : inutiles dans une sauvegarde)
+  return sendBrevo(brevoKey, {
+    from: "SACCB <contact@saccb.fr>",
+    to: [to],
+    subject: m.sujet,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 30px 20px;">
+        <div style="background: #1e3a5f; border-radius: 12px; padding: 20px 24px; text-align: center; margin-bottom: 24px;">
+          <h1 style="margin: 0; color: white; font-size: 20px;">${m.titre}</h1>
+        </div>
+        <p style="color: #334155; font-size: 14px; line-height: 1.6;">${m.intro}</p>
+        <div style="background: #f1f5f9; border-radius: 8px; padding: 16px; margin: 16px 0;">
+          <p style="margin: 0; font-size: 13px; color: #475569;"><strong>${membres}</strong> adhérent${membres > 1 ? "s" : ""} | <strong>${tournois}</strong> tournoi${tournois > 1 ? "s" : ""}</p>
+        </div>
+        <p style="color: #64748b; font-size: 12px; line-height: 1.6;">${m.note}</p>
+      </div>`,
+    attachments: [{ filename: `${m.fichier}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.txt`, content: octetsEnBase64(new TextEncoder().encode(JSON.stringify(copie))) }],
+  });
+}
+const NOTE_RESTAURER = "Pour remettre cette sauvegarde : administration, « Sauvegarde &amp; export », bouton « Restaurer », puis choisis le fichier joint. Les photos et les PDF n'y sont pas : trop lourds pour un mail, ils sont toujours sur le serveur du site.";
+
+// 🚫 Adresses qui ne reçoivent plus AUCUN mail : Brevo les bloque (adresse morte, désabonnement, « spam ») sans prévenir personne.
+// Relevées chaque jour, seulement pour les adhérents actuels ; affichées dans l'admin, jamais publiques.
+const RAISONS_BLOCAGE: Record<string, string> = {
+  hardBounce: "adresse qui n'existe pas ou plus", adminBlocked: "bloquée dans Brevo",
+  unsubscribedViaEmail: "a cliqué sur « Se désabonner »", unsubscribedViaMA: "désabonné", unsubscribedViaApi: "désabonné",
+  contactFlaggedAsSpam: "a cliqué sur « Spam »",
+};
+type AdresseBloquee = { email: string; raison: string; le?: string };
+async function lireAdressesBloquees(cleBrevo: string): Promise<AdresseBloquee[] | null> {
+  const liste: AdresseBloquee[] = [];
+  try {
+    for (let debut = 0; debut < 1000; debut += 100) {
+      const rep = await fetch(`https://api.brevo.com/v3/smtp/blockedContacts?limit=100&offset=${debut}`, { headers: { "api-key": cleBrevo, accept: "application/json" } });
+      if (!rep.ok) return null;
+      const page = ((await rep.json()).contacts || []) as { email?: string; reason?: { code?: string }; blockedAt?: string }[];
+      for (const c of page) if (c.email) liste.push({ email: c.email.toLowerCase(), raison: RAISONS_BLOCAGE[String(c.reason?.code || "")] || String(c.reason?.code || "raison inconnue"), le: c.blockedAt });
+      if (page.length < 100) break;
+    }
+    return liste;
+  } catch { return null; }
+}
+
+const FICHIERS_MAX = 1_000_000_000; // place offerte par Supabase pour les fichiers
+const JOURS_POUR_PAYER = 15; // après l'accord du bureau, avant que le nettoyage retire un non-payé
+const GARDE_MOIS = 12; // demandes d'inscription et adresses « me prévenir » : effacées après un an
+/** Contrôles faits une fois par jour par la tâche automatique (modifie d, n'enregistre pas) */
+async function controlesDuJour(d: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const bilan: Record<string, unknown> = {};
+  const membres = (d.membres || []) as Record<string, unknown>[];
+
+  const cleBrevo = Deno.env.get("BREVO_API_KEY");
+  const bloquees = cleBrevo ? await lireAdressesBloquees(cleBrevo) : null;
+  if (bloquees) { // (Brevo muet : on garde la liste d'hier)
+    const connues = new Set(((d.mailsBloques as { liste?: AdresseBloquee[] } | undefined)?.liste || []).map((x) => x.email));
+    const nos = new Set(membres.map((m) => String(m.email || "").toLowerCase()));
+    const liste = bloquees.filter((x) => nos.has(x.email));
+    for (const x of liste.filter((y) => !connues.has(y.email))) {
+      const noms = membres.filter((m) => String(m.email || "").toLowerCase() === x.email).map((m) => String(m.nom || "")).join(", ");
+      alerterProprietaire(d, "problemes", "📭 Un adhérent ne reçoit plus les mails", `${noms} (${x.email}) : ${x.raison}.`, `bloque-${x.email}`);
+    }
+    d.mailsBloques = { le: new Date().toISOString(), liste };
+    bilan.adresses_bloquees = liste.length;
+  }
+
+  let octets = 0;
+  const sb = clientCoffre();
+  for (const bucket of BUCKETS_SAUVEGARDE) octets += (await listerFichiers(sb, bucket)).reduce((s, f) => s + f.taille, 0);
+  bilan.place = `${Math.round((octets / FICHIERS_MAX) * 100)} %`;
+  if (octets > FICHIERS_MAX * 0.8) signalerProbleme("place", "📦 Le site est presque plein", `Les photos et les PDF prennent ${bilan.place} de la place gratuite. Fais de la place dans le Journal, « Place sur le serveur ».`, { heures: 24 * 7 });
+
+  const limite = new Date(Date.now() - GARDE_MOIS * 30.4 * 86_400_000).toISOString();
+  for (const [cle, date] of [["demandesInscription", "demandeLe"], ["attenteReouverture", "le"]]) {
+    if (Array.isArray(d[cle])) d[cle] = (d[cle] as Record<string, unknown>[]).filter((x) => String(x[date] || "") >= limite);
+  }
+  return bilan;
+}
+
+// 🌙 Le PC du propriétaire sauvegarde tout le site chaque nuit. S'il est éteint ou en panne, personne ne le saurait :
+// passé ce délai sans sauvegarde, le serveur prévient le propriétaire et lui envoie la base par mail, une fois par jour,
+// jusqu'à ce que le PC reprenne.
+const SAUVEGARDE_PC_HEURES = 26;
+async function surveillerSauvegardePC(d: Record<string, unknown>, enregistrer: () => Promise<{ error: unknown }>, heure: number): Promise<string> {
+  const derniere = String(d.sauvegardePC || d.lastBackupExport || "");
+  const age = Date.now() - Date.parse(derniere);
+  if (!derniere || Number.isNaN(age)) return "aucune sauvegarde connue";
+  const secours = isPlainObject(d.sauvegardeSecours) ? d.sauvegardeSecours as { mailLe?: string; mails?: number; alerteLe?: string } : null;
+  if (age <= SAUVEGARDE_PC_HEURES * 3_600_000) {
+    if (!secours) return "à jour";
+    delete d.sauvegardeSecours;
+    if (secours.alerteLe || secours.mailLe) alerterProprietaire(d, "problemes", "✅ La sauvegarde de ton PC refonctionne", "Elle a repris toute seule. Les mails de secours s'arrêtent.", "sauvegarde");
+    await enregistrer();
+    return "le PC a repris";
+  }
+
+  const depuis = new Date(derniere).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+  const etat = { ...(secours ?? {}) };
+  let fait = "secours déjà envoyé aujourd'hui";
+  const brevoKey = Deno.env.get("BREVO_API_KEY");
+  if (brevoKey && (!etat.mailLe || Date.now() - Date.parse(etat.mailLe) > 23 * 3_600_000)) {
+    const res = await envoyerSauvegardeMail(brevoKey, d, JOURNAL_PROPRIETAIRE, {
+      fichier: "saccb_secours", sujet: `💾 Sauvegarde de secours du site, ${dateFr(new Date())}`, titre: "Sauvegarde de secours",
+      intro: `Ton PC n'a pas sauvegardé le site depuis <strong>${depuis}</strong>. Voici la sauvegarde du jour, faite par le serveur : tu ne perds rien.<br/><br/>À vérifier : le PC est allumé, connecté à Internet, et la tâche de nuit est toujours active. Tu recevras un mail comme celui-ci chaque jour jusqu'à ce qu'il reprenne.`,
+      note: NOTE_RESTAURER,
+    });
+    if (res.ok) { etat.mailLe = new Date(Date.now()).toISOString(); etat.mails = (etat.mails ?? 0) + 1; fait = "secours envoyé"; }
+    else fait = "secours impossible (mail refusé)";
+  }
+  // 🔔 Une notification par jour, pas la nuit
+  const jour = aujourdhuiParis(new Date(Date.now()));
+  if (etat.alerteLe !== jour && heure >= 7 && heure < 22) {
+    etat.alerteLe = jour;
+    alerterProprietaire(d, "problemes", "💾 Ton PC n'a pas sauvegardé le site", `Dernière sauvegarde : ${depuis}.${etat.mailLe ? " Je t'ai envoyé la sauvegarde du jour par mail." : " Le mail de secours n'est pas parti non plus."}`, "sauvegarde");
+  }
+  d.sauvegardeSecours = etat;
+  await enregistrer();
+  return fait;
+}
+
 // 🔔 Alerte au propriétaire à chaque connexion admin réussie sur SON compte (envoyée à lui seul).
 // Pas d'enregistrement dans l'historique des mails (visible par les autres admins) : ses heures de connexion restent privées.
 // Best-effort : une panne d'envoi ne doit jamais empêcher la connexion.
@@ -1604,7 +1813,7 @@ async function checkAdminAuth(
 const ACTIONS_ADMIN_LECTURE = new Set([
   "admin_fetch", "admin_faq_pending_list", "admin_list_locked_accounts", "admin_drafts_list",
   "admin_espace", "admin_espace_analyse",
-  "admin_alertes_cle", "admin_alertes_abonner", "admin_alertes_desabonner", "admin_alertes_etat", // 🔔 ses propres appareils
+  "admin_alertes_cle", "admin_alertes_abonner", "admin_alertes_desabonner", "admin_alertes_etat", "admin_alertes_choix", // 🔔 ses propres appareils
 ]);
 
 /** 🔒 Sections autorisées d'un admin (undefined = toutes) et lecture seule — même règle que l'écran admin */
@@ -1618,6 +1827,14 @@ function droitsAdmin(d: Record<string, unknown>, email: string): { lectureSeule:
     sections: cred?.permissions ?? entree?.permissions ?? undefined,
   };
 }
+/** Refus si cet admin n'a pas accès à la rubrique (null : accès permis) */
+function sectionInterdite(d: Record<string, unknown>, email: string, section: string): Response | null {
+  const s = droitsAdmin(d, email).sections;
+  return s === undefined || s.includes(section) ? null : json({ ok: false, reason: "Ton compte admin n'a pas accès à cette partie." }, 403);
+}
+// 🔒 Tenu par le serveur seul : un admin ne peut ni l'effacer ni l'inventer, et une vieille sauvegarde ne le remplace pas
+const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "lastBackupExport", "sauvegardePC", "sauvegardeSecours"];
+const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
 // Données sensibles et section d'admin requise pour les modifier
 const SECTION_DE_LA_CLE: Record<string, string> = {
   membres: "membres", formerMembers: "membres",
@@ -1625,6 +1842,7 @@ const SECTION_DE_LA_CLE: Record<string, string> = {
   adminEmails: "saison", adminCredentials: "saison", clubConfig: "saison", y1: "saison", y2: "saison",
   quota: "saison", insc_open: "saison", insc_close_date: "saison", maintenanceMode: "saison", sectionsVisible: "saison",
   backupEmailConfig: "saison", contactEmails: "saison", contactBloques: "emailing",
+  validationInscriptions: "saison", invitesInscription: "membres",
 };
 
 // ─── 🔒 Écritures concurrentes : fusion à 3 voies ───
@@ -1702,6 +1920,44 @@ function tournoiConcerne(t: Record<string, unknown>, m: { sexe?: unknown }): boo
   if (t.type === "Femmes") return m.sexe === "F";
   if (t.type === "Hommes") return m.sexe === "H";
   return true;
+}
+
+// ⏰ RAPPELS AUTOMATIQUES : cotisation à J-30, J-15, J-5 et J-1 ; tournoi à J-5 seulement (un seul mail par tournoi).
+// GitHub lance la tâche quand il peut (souvent des heures en retard, parfois un jour sauté) : elle passe donc toutes les
+// 2 heures, et la base retient le dernier jour traité (jour) et les rappels encore à envoyer (file).
+// → un jour sauté est rattrapé, un jour n'est jamais compté deux fois, et personne ne reçoit de mail la nuit.
+type Rappel = { type: "saison" | "tournoi"; id?: string; limite: string };
+const RAPPELS_SAISON = [30, 15, 5, 1];
+const RAPPEL_TOURNOI = 5;
+const RAPPELS_HEURES = { debut: 9, fin: 20 }; // heure de Paris
+const joursEntre = (de: string, a: string) => Math.round((Date.parse(a) - Date.parse(de)) / 86_400_000);
+const limiteTournoi = (t: Record<string, unknown>) => dateAgendaISO(t.dateLimit || t.date);
+function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
+  const out: Rappel[] = [];
+  const saison = dateAgendaISO(d.insc_close_date);
+  if (saison && d.seasonRemindersDisabled !== true && RAPPELS_SAISON.includes(joursEntre(jour, saison))) out.push({ type: "saison", limite: saison });
+  for (const t of (d.config_tournois || []) as Record<string, unknown>[]) {
+    const limite = limiteTournoi(t);
+    if (limite && joursEntre(jour, limite) === RAPPEL_TOURNOI) out.push({ type: "tournoi", id: String(t.id), limite });
+  }
+  return out;
+}
+/** Rappels dus : ceux d'aujourd'hui, ceux des jours où la tâche n'a pas tourné (3 au plus) et ceux pas encore partis */
+function rappelsAEnvoyer(d: Record<string, unknown>, jour: string): { jour: string; file: Rappel[] } {
+  const r = (isPlainObject(d.rappels) ? d.rappels : {}) as { jour?: string; file?: Rappel[] };
+  const plus = (n: number) => new Date(Date.parse(jour) + n * 86_400_000).toISOString().slice(0, 10);
+  const dernier = r.jour || plus(-1);
+  const file = [...(r.file || [])];
+  for (const j of [plus(-3), plus(-2), plus(-1), jour].filter((x) => x > dernier)) {
+    for (const x of rappelsDuJour(d, j)) if (!file.some((y) => y.type === x.type && y.id === x.id)) file.push(x);
+  }
+  return { jour: jour > dernier ? jour : dernier, file };
+}
+/** « Marie », « Marie S. » et « SECRÈTE Marie » désignent Marie Secrète ; « Marie Martin » non */
+function designe(joueur: string, nom: string): boolean {
+  const mots = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const n = mots(nom), j = mots(joueur);
+  return j.length > 0 && j.every((m) => n.some((x) => x.startsWith(m)));
 }
 
 // 🗃️ Tournois passés : rangés tout seuls dans l'archive de la saison, avec leurs binômes et leurs résultats,
@@ -1792,10 +2048,10 @@ function demanderRemise(d: Record<string, unknown>, m: Record<string, unknown>, 
   m.remise = { statut: "demandee", saison: saisonCle(d), origine, demandeLe: new Date().toISOString() };
 }
 async function notifierDemandeRemise(d: Record<string, unknown>, m: Record<string, unknown>) {
+  alerterAdmins(d, "membres", "💶 Demande de tarif réduit", `${m.nom} : accepte ou refuse dans l'admin.`, `remise-${m.id}`);
   const brevoKey = Deno.env.get("BREVO_API_KEY");
   if (!brevoKey) return;
-  const contacts = (d.contactEmails || []) as string[];
-  const to = contacts.length > 0 ? contacts : ["gabin.binay@gmail.com", "hernancm68@hotmail.com"];
+  const to = mailsDuBureau(d);
   const nom = String(m.nom || "");
   try {
     await sendBrevo(brevoKey, {
@@ -1812,6 +2068,211 @@ async function notifierDemandeRemise(d: Record<string, unknown>, m: Record<strin
         </div></div>`,
     });
   } catch (e) { console.error("[remise] notif admin", e); }
+}
+
+// 🚪 QUI PEUT S'INSCRIRE (réglage validationInscriptions, actif tant que le bureau ne le coupe pas) :
+//  - un adhérent déjà dans la liste, ou une personne notée d'avance par le bureau (prénom + nom) → paie tout de suite ;
+//  - toute autre personne → sa demande attend HORS de la liste des adhérents (aucune place prise, aucun accès) :
+//    acceptée, elle reçoit le lien de paiement par mail ; refusée, ses informations sont effacées.
+const DEMANDES_MAX = 100; // un robot ne peut pas remplir la base
+const listeDe = (d: Record<string, unknown>, cle: string) => (Array.isArray(d[cle]) ? d[cle] : []) as Record<string, unknown>[];
+const demandesInscription = (d: Record<string, unknown>) => listeDe(d, "demandesInscription");
+/** Même personne, quels que soient l'ordre, les accents, les majuscules, les espaces et les tirets */
+function memeNom(a: unknown, b: unknown): boolean {
+  const lettres = (s: unknown) => [...String(s || "").toLowerCase().normalize("NFD").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[^a-z]/g, "")].sort().join("");
+  return lettres(a) !== "" && lettres(a) === lettres(b);
+}
+/** Personne notée d'avance : l'invitation a servi, on la retire */
+function retirerInvitation(d: Record<string, unknown>, nom: unknown) {
+  if (Array.isArray(d.invitesInscription)) d.invitesInscription = listeDe(d, "invitesInscription").filter((i) => !memeNom(i.nom, nom));
+}
+/** 💳 Page HelloAsso selon les personnes à payer ensemble (même choix que le formulaire d'inscription) */
+function lienCotisation(d: Record<string, unknown>, personnes: Record<string, unknown>[]): string {
+  const u = (((d.clubConfig || {}) as Record<string, unknown>).helloassoUrls || {}) as Record<string, unknown>;
+  const page = (cle: string, nom: string) => String(u[cle] || URL_HELLOASSO_ETUDIANT.replace("tarif-etudiant", nom));
+  const etudiants = personnes.filter((p) => p.type === "Etudiant").length;
+  return etudiants === 0 ? page("adulte", "tarif-adulte-1") : etudiants === personnes.length ? page("etudiant", "tarif-etudiant") : page("mixte", "tarif-adulte");
+}
+/** 📎 RIB du club à joindre à un mail (liste vide s'il n'y en a pas) */
+async function pieceJointeRib(d: Record<string, unknown>): Promise<{ filename: string; content: string }[]> {
+  if (!d.ribPdfUrl) return [];
+  try {
+    const res = await fetch(String(d.ribPdfUrl));
+    if (!res.ok) return [];
+    const nom = String(d.ribPdfName || "RIB-SACCB.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
+    return [{ filename: nom.toLowerCase().endsWith(".pdf") ? nom : `${nom}.pdf`, content: octetsEnBase64(new Uint8Array(await res.arrayBuffer())) }];
+  } catch (e) { console.warn("[RIB] pièce jointe", e); return []; }
+}
+
+// 📝 MAILS D'INSCRIPTION (vouvoiement) : tous dans le même cadre
+const BUREAU_PAR_DEFAUT = ["gabin.binay@gmail.com", "hernancm68@hotmail.com"];
+const mailsDuBureau = (d: Record<string, unknown>) => { const l = (d.contactEmails || []) as string[]; return l.length > 0 ? l : BUREAU_PAR_DEFAUT; };
+const bonjourMail = (nom: unknown) => { const p = extractFirstName(String(nom || "")); return p ? `Bonjour ${p},` : "Bonjour,"; };
+const boutonMail = (lien: string, texte: string) =>
+  `<p style="margin: 20px 0;"><a href="${escapeHtml(lien)}" style="display: inline-block; background: #1e3a5f; color: white; padding: 13px 24px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 15px;">${texte}</a></p>`;
+function cadreMail(contenu: string): string {
+  return `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
+    <div style="background: #1e3a5f; padding: 18px 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
+      <img src="https://saccb.fr/logo.png" alt="SACCB" width="44" height="44" style="background: white; border-radius: 10px; padding: 4px; display: block; margin-right: 14px;" />
+      <div><h1 style="color: white; margin: 0; font-size: 20px;">SACCB</h1><p style="color: rgba(255,255,255,0.7); margin: 2px 0 0; font-size: 12px;">Sainte-Adresse Club Compétition Badminton</p></div>
+    </div>
+    <div style="background: #ffffff; padding: 24px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0; color: #475569; line-height: 1.6;">
+      ${contenu}
+    </div>
+  </div>`;
+}
+const AVIS_DON_HELLOASSO = `<div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px; margin: 12px 0;">
+        <p style="margin: 0 0 6px; color: #92400e; font-size: 13px;"><strong>⚠️ Attention au don pré-coché par HelloAsso</strong></p>
+        <p style="margin: 0; color: #92400e; font-size: 13px; line-height: 1.5;">À la fin du paiement, HelloAsso propose une « contribution au fonctionnement » qui leur revient (et pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à <strong>0&nbsp;€</strong> si vous voulez juste régler votre cotisation.</p>
+      </div>`;
+/** Envoi en tâche de fond, noté dans l'historique des mails */
+function envoyerMailInscription(sb: unknown, type: string, a: string[], mail: { subject: string; html: string; attachments?: { filename: string; content: string }[] }): Promise<boolean> {
+  const brevoKey = Deno.env.get("BREVO_API_KEY");
+  if (!brevoKey) return Promise.resolve(false);
+  const tache = (async () => {
+    try {
+      const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: a, ...mail });
+      await logEmailToHistory(sb, { type, subject: mail.subject, recipients: a, status: res.ok ? "sent" : "failed" });
+      return res.ok;
+    } catch (e) { console.error("[mail inscription]", type, e); return false; }
+  })();
+  enTacheDeFond(tache);
+  return tache;
+}
+
+/** « Bien enregistrée, en attente de paiement » : la personne peut payer tout de suite */
+function mailInscriptionEnregistree(d: Record<string, unknown>, m: Record<string, unknown>, renouvellement: boolean) {
+  const saison = `${d.y1}–${d.y2}`;
+  const enLigne = m.paymentMethod === "online";
+  return {
+    subject: renouvellement ? `📝 Votre renouvellement au SACCB a bien été enregistré — saison ${saison}` : `📝 Votre inscription au SACCB a bien été enregistrée — saison ${saison}`,
+    html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(m.nom))}</p>
+      <p>${renouvellement ? "Votre renouvellement d'adhésion" : "Votre inscription"} au SACCB pour la saison <strong>${saison}</strong> a bien été enregistré${renouvellement ? "" : "e"} 🎉</p>
+      <p>${renouvellement ? "Il" : "Elle"} est actuellement <strong>en attente de paiement</strong>.</p>
+      ${enLigne
+        ? `<p style="margin: 16px 0 8px;">Vous avez choisi le <strong>paiement en ligne (HelloAsso)</strong>.</p>
+      ${AVIS_DON_HELLOASSO}
+      <p>${renouvellement
+          ? "Une fois votre paiement validé, vous recevrez automatiquement votre confirmation par email."
+          : "Une fois votre paiement validé, vous recevrez automatiquement un email de bienvenue et vous pourrez accéder à votre espace adhérent sur saccb.fr avec le mot de passe que vous avez choisi à l'inscription."}</p>`
+        : `<p style="margin: 16px 0 8px;">Vous avez choisi le <strong>paiement par virement</strong>.</p>
+      <p>${renouvellement
+          ? "Le bureau regarde d'abord votre demande. Une fois acceptée, vous recevrez un email avec le <strong>RIB de l'association</strong>, puis votre confirmation dès que le virement sera reçu."
+          : "Le bureau regarde d'abord votre inscription. Une fois acceptée, vous recevrez un email avec le <strong>RIB de l'association</strong> pour faire votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace adhérent avec le mot de passe que vous avez choisi à l'inscription."}</p>`}
+      <p style="color: #94a3b8; font-size: 12px; margin-top: 22px; border-top: 1px solid #e2e8f0; padding-top: 14px;">Si vous n'êtes pas à l'origine de cette ${renouvellement ? "demande" : "inscription"}, vous pouvez ignorer cet email.</p>`),
+  };
+}
+
+/** Au bureau : une personne connue vient de s'inscrire */
+function mailBureauInscription(d: Record<string, unknown>, m: Record<string, unknown>) {
+  const ligne = (nom: string, valeur: string) => `<tr><td style="padding: 8px 0; color: #64748b; font-size: 13px; width: 140px;">${nom}</td><td style="padding: 8px 0; color: #1e293b;">${valeur}</td></tr>`;
+  const ouiNon = (v: unknown) => (v ? "✅ Oui" : "❌ Non");
+  return {
+    subject: `🔔 Nouvelle inscription : ${m.nom} (${m.type})`,
+    html: `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
+      <div style="background: #059669; padding: 20px 24px; border-radius: 12px 12px 0 0;">
+        <h1 style="color: white; margin: 0; font-size: 20px;">🎉 Nouvelle inscription !</h1>
+        <p style="color: rgba(255,255,255,0.8); margin: 4px 0 0; font-size: 13px;">Saison ${d.y1}–${d.y2}</p>
+      </div>
+      <div style="background: #f8fafc; padding: 24px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0;">
+        <table cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse;">
+          ${ligne("👤 Nom", `<strong>${escapeHtml(String(m.nom))}</strong>`)}
+          ${ligne("📧 Email", `<a href="mailto:${escapeHtml(String(m.email))}" style="color: #1e3a5f;">${escapeHtml(String(m.email))}</a>`)}
+          ${ligne("📱 Téléphone", escapeHtml(String(m.tel || "(non renseigné)")))}
+          ${ligne("🏷️ Type", escapeHtml(String(m.type)))}
+          ${ligne("💰 Paiement", m.paymentMethod === "online" ? "💳 Paiement en ligne (HelloAsso)" : "🏦 Paiement par virement")}
+          ${ligne("📰 News", ouiNon(m.newsOptIn))}
+          ${ligne("📸 Droit à l'image", ouiNon(m.photoConsent))}
+        </table>
+        <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid #e2e8f0;">
+          <a href="https://saccb.fr/admin/" style="display: inline-block; background: #1e3a5f; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px;">🔑 Accéder à l'admin →</a>
+        </div>
+        <p style="color: #94a3b8; font-size: 12px; margin-top: 18px; margin-bottom: 0;">Vous recevez cet email parce que vous êtes membre du bureau et que vos coordonnées sont dans la liste « Emails de contact » des paramètres.</p>
+      </div>
+    </div>`,
+  };
+}
+
+/** À la personne : sa demande est bien arrivée, rien à payer pour l'instant (noms : tout le groupe) */
+function mailDemandeRecue(d: Record<string, unknown>, m: Record<string, unknown>, noms: string[]) {
+  return {
+    subject: "📝 Votre demande d'inscription au SACCB est bien reçue",
+    html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(m.nom))}</p>
+      <p>Votre demande d'inscription au SACCB pour la saison <strong>${d.y1}–${d.y2}</strong> est bien reçue${noms.length > 1 ? `, pour ${escapeHtml(noms.join(", "))}` : ""}.</p>
+      <p>Le bureau la regarde et vous répond par mail. Si elle est acceptée, vous recevrez ${m.paymentMethod === "virement" ? "le RIB du club pour votre virement" : "le lien pour payer votre cotisation"}. <strong>Rien n'est à régler pour l'instant.</strong></p>
+      <p>Une question ? Répondez simplement à ce mail.</p>
+      <p style="color: #94a3b8; font-size: 12px; margin-top: 22px; border-top: 1px solid #e2e8f0; padding-top: 14px;">Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet email.</p>`),
+  };
+}
+
+/** Au bureau : une personne inconnue demande à s'inscrire */
+function mailBureauDemande(d: Record<string, unknown>, m: Record<string, unknown>, noms: string[]) {
+  return {
+    subject: `🔔 Demande d'inscription : ${noms.join(", ")}`,
+    html: cadreMail(`<p><strong>${escapeHtml(noms.join(", "))}</strong> demande à s'inscrire au SACCB pour la saison ${d.y1}–${d.y2}.${m.dejaVenu ? ` Ancien adhérent (saison ${escapeHtml(String(m.dejaVenu))}).` : ""}</p>
+      <p>Mail : <a href="mailto:${escapeHtml(String(m.email))}" style="color: #1e3a5f;">${escapeHtml(String(m.email))}</a><br/>Téléphone : ${escapeHtml(String(m.tel || "non renseigné"))}</p>
+      <p>Tant que tu n'as pas répondu, rien n'est payé et aucune place n'est prise.</p>
+      ${boutonMail("https://saccb.fr/admin/", "Accepter ou refuser")}`),
+  };
+}
+
+/** Demande acceptée : ce qu'il reste à payer pour cette adresse (un paiement HelloAsso valide toutes ses fiches) */
+async function mailDemandeAcceptee(d: Record<string, unknown>, acceptees: Record<string, unknown>[]) {
+  const email = String(acceptees[0].email || "").toLowerCase();
+  const enEtude = (m: Record<string, unknown>) => remiseSaison(d, m)?.statut === "demandee";
+  const aPayer = listeDe(d, "membres").filter((m) => String(m.email || "").toLowerCase() === email && m.ok !== true && !enEtude(m));
+  const total = aPayer.reduce((s, m) => s + prixAdhesion(d, m), 0);
+  const virement = acceptees.some((m) => m.paymentMethod === "virement");
+  const rib = aPayer.length > 0 && virement ? await pieceJointeRib(d) : [];
+  const fin = dateAgendaISO(d.insc_close_date);
+  const limite = fin >= aujourdhuiParis(new Date(Date.now())) ? fin : ""; // (déjà passée : on n'en parle pas)
+  const cotisation = `<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin: 16px 0;">
+        <p style="margin: 0; color: #1e293b; font-size: 18px; font-weight: 700;">Cotisation à régler : ${total}&nbsp;€</p>
+        ${aPayer.length > 1 ? `<p style="margin: 6px 0 0; font-size: 14px;">${aPayer.map((m) => `${escapeHtml(String(m.nom))} : ${prixAdhesion(d, m)}&nbsp;€`).join("<br/>")}</p>` : ""}
+        ${limite ? `<p style="margin: 6px 0 0; font-size: 14px;">À régler avant le ${dateFr(new Date(limite))}.</p>` : ""}
+      </div>`;
+  const paiement = aPayer.length === 0 ? ""
+    : virement
+      ? `${cotisation}<p>${rib.length ? "Le <strong>RIB du club est joint à ce mail</strong> (PDF)." : "Pour recevoir le RIB du club, répondez simplement à ce mail."} Votre adhésion est validée dès que le virement est reçu.</p>`
+      : `${cotisation}${boutonMail(lienCotisation(d, aPayer), "Payer ma cotisation")}
+      <p>${aPayer.length > 1 ? `Sur HelloAsso, choisissez la quantité <strong>${aPayer.length}</strong> et indiquez cette même adresse mail` : "Sur HelloAsso, indiquez cette même adresse mail"} : c'est elle qui valide votre adhésion.</p>
+      ${AVIS_DON_HELLOASSO}`;
+  return {
+    subject: `🏸 Votre inscription au SACCB est acceptée`,
+    html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(acceptees[0].nom))}</p>
+      <p>Bonne nouvelle : le bureau a accepté ${acceptees.length > 1 ? `les inscriptions de ${escapeHtml(acceptees.map((m) => String(m.nom)).join(", "))}` : "votre inscription"} au SACCB pour la saison <strong>${d.y1}–${d.y2}</strong>.</p>
+      ${acceptees.some((m) => m.ok === true) ? "<p><strong>Votre paiement est déjà bien reçu</strong> : votre adhésion est validée.</p>" : ""}
+      ${paiement}
+      ${acceptees.some(enEtude) ? "<p>Votre demande de <strong>tarif réduit</strong> est encore à l'étude : vous recevrez un autre mail avec la réponse et le lien pour payer.</p>" : ""}
+      <p>Votre espace adhérent est sur <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">saccb.fr</a>, avec le mot de passe choisi à l'inscription.</p>
+      <p>À très bientôt sur les terrains,<br/>Le bureau du SACCB</p>`),
+    ...(rib.length ? { attachments: rib } : {}),
+  };
+}
+
+/** Demande refusée (message : mot du bureau, facultatif) */
+function mailDemandeRefusee(d: Record<string, unknown>, nom: unknown, message: string) {
+  return {
+    subject: "Votre demande d'inscription au SACCB",
+    html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(nom))}</p>
+      <p>Le bureau du SACCB n'a pas pu accepter votre demande d'inscription pour la saison ${d.y1}–${d.y2}.</p>
+      ${message ? `<p style="border-left: 3px solid #cbd5e1; padding-left: 14px;">${escapeHtml(message).replace(/\n/g, "<br/>")}</p>` : ""}
+      <p>Les informations que vous aviez données sont effacées, et rien n'est à régler.</p>
+      <p>Une question ? Répondez simplement à ce mail.</p>
+      <p>Le bureau du SACCB</p>`),
+  };
+}
+
+/** Les inscriptions rouvrent : à ceux qui ont laissé leur adresse (effacée juste après l'envoi) */
+function mailReouverture(d: Record<string, unknown>) {
+  return {
+    subject: "🏸 Les inscriptions du SACCB sont ouvertes",
+    html: cadreMail(`<p style="margin: 0 0 14px;">Bonjour,</p>
+      <p>Vous nous aviez demandé de vous prévenir : les inscriptions du SACCB pour la saison <strong>${d.y1}–${d.y2}</strong> sont ouvertes.</p>
+      ${boutonMail("https://saccb.fr/inscription/", "M'inscrire")}
+      <p>À très bientôt,<br/>Le bureau du SACCB</p>
+      <p style="color: #94a3b8; font-size: 12px; margin-top: 22px; border-top: 1px solid #e2e8f0; padding-top: 14px;">Vous recevez ce mail parce que vous avez laissé votre adresse sur saccb.fr. Elle est maintenant effacée : vous n'aurez pas d'autre mail.</p>`),
+  };
 }
 
 function tshirtSlugOf(url: unknown): string {
@@ -1880,6 +2341,10 @@ const TSHIRT_SIZES_ALL = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
 // 📅 Date limite des commandes t-shirt (AAAA-MM-JJ, comprise : on peut commander jusqu'à 23 h 59, heure de Paris)
 function aujourdhuiParis(maintenant = new Date()): string {
   return maintenant.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+}
+/** Heure à Paris (0 à 23) */
+function heureParis(): number {
+  return Number(new Date(Date.now()).toLocaleString("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hour12: false })) % 24;
 }
 function tshirtDateLimiteOf(d: Record<string, unknown>): string | null {
   const v = d.tshirtDateLimite;
@@ -2019,8 +2484,7 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
         status: envoyes === paidMembres.length ? "sent" : envoyes > 0 ? "partial" : "failed",
       });
     })();
-    // waitUntil : le serveur ne coupe pas l'envoi en cours de route
-    (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(tache);
+    enTacheDeFond(tache);
   }
 }
 
@@ -2111,11 +2575,27 @@ function noterBlocage(ip: string, action: string, motif: string) {
   if (e) { e.n++; e.fin = now; }
   else if (blocagesEnAttente.size < 200) blocagesEnAttente.set(cle, { ip: ipMasquee(ip), action, motif, n: 1, debut: now, fin: now });
 }
+/** 🚨 5 mauvais codes de suite sur un compte ADMIN : le propriétaire est prévenu (pour un adhérent, c'est un code oublié) */
+async function signalerComptesBloques() {
+  const emails = [...comptesBloques];
+  comptesBloques.clear();
+  try {
+    const { data } = await createDbAccess(clientCoffre()).loadDB();
+    const d = data?.data as Record<string, unknown> | undefined;
+    if (!d) return;
+    for (const email of emails.filter((e) => estAdminSite(d, e))) {
+      await signalerProbleme(`compte-${email}`, "🚨 Compte admin bloqué", `5 mauvais codes de suite pour ${email}. Le compte est bloqué 30 minutes. Si ce n'est pas un oubli, verrouille l'administration depuis le Journal.`, { heures: 1 });
+    }
+  } catch (e) { console.error("[comptes bloqués]", e); }
+}
+const BLOCAGES_ALERTE = 200; // requêtes bloquées en 10 minutes : plus qu'un visiteur pressé
 async function ecrireBlocages() {
   if (!blocagesEnAttente.size || Date.now() - blocagesEcritsA < 10 * 60_000) return;
   blocagesEcritsA = Date.now();
   const lot = [...blocagesEnAttente.values()];
   blocagesEnAttente.clear();
+  const nombre = lot.reduce((s, b) => s + b.n, 0);
+  if (nombre >= BLOCAGES_ALERTE) signalerProbleme("attaque", "🚨 Beaucoup de requêtes bloquées", `${nombre} requêtes refusées en quelques minutes. Le site se protège tout seul ; le détail est dans le Journal.`);
   try {
     const acces = createDbAccess(createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!));
     const { data } = await acces.loadDB();
@@ -2527,7 +3007,14 @@ Deno.serve(async (req) => {
     }
     if (frais) return avecOrigine(req, new Response(cachePublic.corps, { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }));
   }
-  const res = await traiter(req);
+  let res: Response;
+  try {
+    res = await traiter(req);
+  } catch (e) {
+    console.error("[serveur]", action, e);
+    res = json({ ok: false, reason: "Erreur serveur." }, 500);
+  }
+  if (res.status >= 500) signalerProbleme(`erreur-${action || "autre"}`, "⚠️ Erreur sur le site", `Une action n'a pas abouti (${action || "appel extérieur"}). Si ça continue, le site a un problème.`);
   if (res.status === 429) {
     let motif = "";
     try { const j = await res.clone().json(); motif = String(j.reason || j.error || "").slice(0, 120); } catch { /* ignore */ }
@@ -2543,8 +3030,8 @@ Deno.serve(async (req) => {
     } catch { /* pas de mémoire cette fois */ }
   }
   // en tâche de fond, ne ralentit pas la réponse
-  const tache = ecrireBlocages();
-  (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(tache);
+  enTacheDeFond(ecrireBlocages());
+  if (comptesBloques.size) enTacheDeFond(signalerComptesBloques());
   return avecOrigine(req, res);
 });
 
@@ -2674,29 +3161,52 @@ async function traiter(req: Request): Promise<Response> {
     // HelloAsso envoie toutes les campagnes de l'asso au même webhook : on reconnaît la
     // campagne t-shirts grâce au lien enregistré dans l'admin (dernier segment = formSlug).
     const order = paymentData?.order as Record<string, unknown> | undefined;
+    const recu = Number(body.eventType === "Payment" ? paymentData?.amount : (paymentData?.amount as Record<string, unknown> | undefined)?.total) / 100;
+    const montant = Number.isFinite(recu) && recu > 0 ? `${String(recu).replace(".", ",")} €` : "un paiement";
     const formSlug = String(paymentData?.formSlug || order?.formSlug || "").toLowerCase();
     const tshirtSlug = tshirtSlugOf(currentData.tshirtPaymentUrl);
     if (formSlug && tshirtSlug && formSlug === tshirtSlug) {
       const orders = (currentData.tshirtOrders || []) as Record<string, unknown>[];
       const membresDuPayeur = new Set(membres.filter((m) => String(m.email || "").toLowerCase() === payerEmail).map((m) => String(m.id)));
-      let aMarquer = orders.filter((o) => o.paid !== true && membresDuPayeur.has(String(o.membreId)));
+      const duPayeur = orders.filter((o) => membresDuPayeur.has(String(o.membreId)));
+      let aMarquer = duPayeur.filter((o) => o.paid !== true);
       if (aMarquer.length === 0) {
         // Repli : payé avec une autre adresse → on compare les nom/prénom des participants HelloAsso
         const norm = (s: unknown) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
         const items = ((paymentData?.items || order?.items || []) as Record<string, unknown>[]);
         const noms = new Set(items.map((it) => { const u = it.user as Record<string, unknown> | undefined; return `${norm(u?.firstName)} ${norm(u?.lastName)}`; }));
         noms.add(`${norm(payer?.firstName)} ${norm(payer?.lastName)}`);
-        aMarquer = orders.filter((o) => o.paid !== true && noms.has(`${norm(o.prenom)} ${norm(o.nom)}`));
+        const memesNoms = orders.filter((o) => noms.has(`${norm(o.prenom)} ${norm(o.nom)}`));
+        aMarquer = memesNoms.filter((o) => o.paid !== true);
+        // (HelloAsso prévient deux fois : une commande déjà marquée payée est normale)
+        if (duPayeur.length === 0 && memesNoms.length === 0) signalerProbleme(`tshirt-${payerEmail}`, "💳 T-shirt payé sans commande", `HelloAsso a reçu ${montant} de ${payerEmail} pour un t-shirt, mais cette personne n'a pas de commande sur le site.`, { heures: 72 });
       }
       if (aMarquer.length === 0) {
-        console.warn("[HelloAsso webhook] paiement t-shirt sans commande correspondante pour", payerEmail);
+        console.warn("[HelloAsso webhook] paiement t-shirt sans commande à marquer");
         return json({ ok: true, tshirt: true, matched: 0 });
       }
       for (const o of aMarquer) { o.paid = true; o.paidAt = new Date().toISOString(); o.paidVia = "helloasso"; }
       await saveDB(currentData);
       const brevoKeyT = Deno.env.get("BREVO_API_KEY");
+      alerterProprietaire(currentData, "tshirts", "👕 T-shirt payé", `${aMarquer.map((o) => `${o.prenom || ""} ${o.nom || ""}`.trim()).join(", ")} : ${montant} par HelloAsso.`, `tshirt-${aMarquer[0].id}`);
       if (brevoKeyT) for (const o of aMarquer) await sendTshirtPaidMail(brevoKeyT, payerEmail, o, currentData);
       return json({ ok: true, tshirt: true, matched: aMarquer.length });
+    }
+
+    // 💳 Payé, mais personne n'a cette adresse dans la liste des adhérents
+    if (!membres.some((m) => String(m.email || "").toLowerCase() === payerEmail)) {
+      const siennes = demandesInscription(currentData).filter((x) => String(x.email || "").toLowerCase() === payerEmail);
+      if (siennes.length > 0) {
+        // Sa demande attend encore la réponse du bureau : le paiement est noté dessus, et comptera quand elle sera acceptée
+        if (siennes.some((x) => !x.paiement)) {
+          for (const x of siennes) x.paiement ??= { le: new Date().toISOString(), ...(Number.isFinite(recu) ? { montant: recu } : {}) };
+          await saveDB(currentData);
+          alerterAdmins(currentData, "membres", "💳 Demande d'inscription déjà payée", `${siennes.map((x) => x.nom).join(", ")} : ${montant} par HelloAsso. Il ne manque que ta réponse.`, `demande-${siennes[0].id}`);
+        }
+      } else {
+        signalerProbleme(`paiement-${payerEmail}`, "💳 Paiement sans adhérent", `HelloAsso a reçu ${montant} de ${payerEmail}, mais aucun adhérent n'a cette adresse. Retrouve la personne et valide-la à la main dans l'admin.`, { heures: 72 });
+      }
+      return json({ ok: true, matched: false });
     }
 
     // Chercher le membre par email
@@ -2718,8 +3228,6 @@ async function traiter(req: Request): Promise<Response> {
     // (on ne bloque pas un adhérent), mais l'admin voit une alerte s'il manque de l'argent ou si le
     // paiement vient d'un autre formulaire (don, autre campagne, lien étudiant utilisé par un adulte…).
     if (valides.length > 0) {
-      const brut = body.eventType === "Payment" ? paymentData?.amount : (paymentData?.amount as Record<string, unknown> | undefined)?.total;
-      const recu = Number(brut) / 100;
       const attendu = valides.reduce((s, m) => s + prixAdhesion(currentData, m), 0);
       const urls = (((currentData.clubConfig || {}) as Record<string, unknown>).helloassoUrls || {}) as Record<string, unknown>;
       const slugsAdhesion = new Set(["tarif-adulte", "tarif-adulte-1", "tarif-etudiant",
@@ -2732,6 +3240,9 @@ async function traiter(req: Request): Promise<Response> {
         }
         console.warn("[HelloAsso webhook] paiement à vérifier", payerEmail, { recu, attendu, formSlug });
       }
+      const qui = valides.map((m) => m.nom).join(", ");
+      if (montantFaible || formulaireInconnu) alerterProprietaire(currentData, "problemes", "⚠️ Paiement à vérifier", `${qui} : ${montant} reçus, ${attendu} € attendus${formulaireInconnu ? ` (formulaire « ${formSlug} »)` : ""}.`, `paiement-${valides[0].id}`);
+      else alerterProprietaire(currentData, "adherents", "💳 Cotisation payée", `${qui} : ${montant} par HelloAsso.`, `paiement-${valides[0].id}`);
       if (valides.length === 1 && Number.isFinite(recu) && recu > 0 && typeof valides[0].montantPaye !== "number" && montantFaible) valides[0].montantPaye = recu;
     }
 
@@ -3062,6 +3573,7 @@ async function traiter(req: Request): Promise<Response> {
       // Visiteur : nombre d'éléments réservés (affiche « Espace réservé aux adhérents »)
       nbEngagementReserve: adherent ? undefined : polls.length + agItems.length + reunionReports.length,
       insc_open: d.insc_open ?? true,
+      validationInscriptions: d.validationInscriptions !== false, // 🚪 les nouveaux attendent la réponse du bureau
       y1: d.y1 ?? 2024,
       y2: d.y2 ?? 2025,
       quota: d.quota ?? 65,
@@ -3242,6 +3754,7 @@ async function traiter(req: Request): Promise<Response> {
     const currentSeasonKey = `${d.y1}-${d.y2}`;
     if (skip) {
       membres[idx] = { ...membres[idx], renewalSkippedFor: currentSeasonKey };
+      alerterProprietaire(d, "adherents", "🚪 Ne renouvelle pas", `${membre.nom} a indiqué ne pas renouveler cette saison.`, `renouvellement-${membre.id}`, email);
     } else {
       const next = { ...membres[idx] };
       delete next.renewalSkippedFor;
@@ -3314,6 +3827,7 @@ async function traiter(req: Request): Promise<Response> {
     d.faqPending = pending;
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    alerterAdmins(d, "engagement", "❓ Question pour la FAQ", `${extractFirstName(String(membre.nom || "")) || "Un adhérent"} : ${question.trim()}`, "faq"); // 🔔
 
     // 📧 Notification aux admins (fire and forget)
     const brevoKey = Deno.env.get("BREVO_API_KEY");
@@ -3595,6 +4109,7 @@ async function traiter(req: Request): Promise<Response> {
       } catch { /* best-effort */ }
       // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte (après le code mail s'il est demandé)
       if (email === JOURNAL_PROPRIETAIRE) await alerteConnexionProprietaire(ip, req.headers.get("user-agent") || "");
+      alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, email);
       // 👤 Admins = adhérents : si une fiche adhérent existe avec cet email, la session
       // prend son identité (nom, type, statut payé) — sinon identité « admin » minimale.
       const ficheAdmin = membres.filter((m) => String(m.email || "").toLowerCase() === email);
@@ -3615,6 +4130,12 @@ async function traiter(req: Request): Promise<Response> {
     const membre = await findMembreOuAdmin(membres, email, code);
 
     if (!membre) {
+      // 🚪 Demande d'inscription sans réponse : on le dit, mais seulement avec le bon mot de passe
+      for (const x of demandesInscription(currentData)) {
+        if (String(x.email || "").toLowerCase() !== email || !(await verifyCode(String(x.code || ""), code))) continue;
+        clearLoginFailures(email);
+        return json({ ok: false, reason: "Votre demande d'inscription attend encore la réponse du bureau. Vous la recevrez par mail." });
+      }
       // (échec déjà compté par findMembreOuAdmin)
       return json({ ok: false, reason: "Email ou code incorrect." });
     }
@@ -3649,6 +4170,7 @@ async function traiter(req: Request): Promise<Response> {
     }
     // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte à l'administration
     if (isAdmin && email === JOURNAL_PROPRIETAIRE) await alerteConnexionProprietaire(ip, req.headers.get("user-agent") || "");
+    if (isAdmin) alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, email);
 
     // Si le flag est levé, on le retire en base : la popup ne s'affichera qu'une fois après reset
     if (codeJustReset) {
@@ -3709,6 +4231,7 @@ async function traiter(req: Request): Promise<Response> {
     d.membres = membres;
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    if (!newsOptIn) alerterProprietaire(d, "adherents", "🔕 Désabonnement", `${membres[idx].nom} ne veut plus recevoir les nouvelles du club.`, `news-${membreId}`, email);
     return json({ ok: true });
   }
 
@@ -3768,6 +4291,7 @@ async function traiter(req: Request): Promise<Response> {
       // 🕵️ Le journal des actions admin n'est envoyé qu'au propriétaire du site
       ...(email === JOURNAL_PROPRIETAIRE ? { adminJournal: d.adminJournal ?? [], securiteBlocages: d.securiteBlocages ?? [] } : {}),
       adminEmails: adminEmailEntries,
+      ...(d.demandesInscription ? { demandesInscription: demandesInscription(d).map(({ code: _code, ...x }) => x) } : {}),
       membres: maskedMembres,
       adminCredentials: maskedAdminCreds,
     };
@@ -3818,7 +4342,9 @@ async function traiter(req: Request): Promise<Response> {
     const noterSauvegarde = async () => {
       try {
         currentData.adminJournal = noterJournal(currentData.adminJournal, qui, ip, ["💾 Sauvegarde complète téléchargée"]);
-        currentData.lastBackupExport = new Date().toISOString();
+        currentData.lastBackupExport = new Date(Date.now()).toISOString();
+        // 🌙 Sauvegarde de nuit du PC : c'est un script, pas un navigateur (aucun en-tête « Origin »)
+        if (!req.headers.get("origin")) currentData.sauvegardePC = currentData.lastBackupExport;
         await saveDB(currentData);
       } catch { /* la sauvegarde passe avant tout */ }
     };
@@ -3898,8 +4424,13 @@ async function traiter(req: Request): Promise<Response> {
       return json({ ok: false, reason: "Flag de confirmation manquant." }, 400);
     }
 
-    // 🚨 Une restauration ne doit pas lever le verrou d'urgence (ni le poser à cause d'une vieille sauvegarde)
-    if (currentData.verrouAdmin === undefined) delete newData.verrouAdmin; else newData.verrouAdmin = currentData.verrouAdmin;
+    // 🚨 Une restauration ne lève pas le verrou d'urgence, et ne fait pas repartir des rappels déjà envoyés
+    for (const cle of CLES_DU_SERVEUR) if (currentData[cle] === undefined) delete newData[cle]; else newData[cle] = currentData[cle];
+    for (const cle of LISTES_DU_SERVEUR) {
+      const sauvees = listeDe(newData, cle);
+      const reunies = [...sauvees, ...listeDe(currentData, cle).filter((x) => !sauvees.some((y) => String(y.id) === String(x.id)))];
+      if (reunies.length > 0) newData[cle] = reunies;
+    }
     // 🕵️ Une restauration ne doit pas effacer le journal : on garde l'actuel et on la note
     newData.adminJournal = noterJournal(currentData.adminJournal, sanitize(String(body.email || "")).toLowerCase(), ip, ["♻️ Base restaurée depuis une sauvegarde"]);
     const { error: updateError } = await saveDB(newData);
@@ -4013,18 +4544,17 @@ async function traiter(req: Request): Promise<Response> {
       }
     }
 
-    // 🚨 Le verrou d'urgence est tenu par le serveur seul : un client ne peut ni le poser ni le retirer ici
-    if (d.verrouAdmin === undefined) delete newData.verrouAdmin; else newData.verrouAdmin = d.verrouAdmin;
+    for (const cle of [...CLES_DU_SERVEUR, ...LISTES_DU_SERVEUR]) if (d[cle] === undefined) delete newData[cle]; else newData[cle] = d[cle];
     // 🚫 Expéditeurs bloqués : format vérifié côté serveur (jamais un domaine de messagerie très répandu)
     if (newData.contactBloques !== undefined) newData.contactBloques = nettoyerContactBloques(newData.contactBloques);
 
     // 🕵️ Journal : ce que cet admin vient de changer (le journal lui-même n'est jamais modifiable par le client)
     const changements = resumeChangements(d, newData);
     newData.adminJournal = noterJournal(d.adminJournal, email, ip, changements, donneesAnnulation(d, newData));
-    newData.securiteBlocages = d.securiteBlocages; // 🚨 tenu par le serveur seul
 
     // 🚨 Alerte au propriétaire quand un AUTRE admin supprime quelque chose
     const suppressions = changements.filter((c) => c.startsWith("🗑"));
+    if (suppressions.length > 0) alerterProprietaire(d, "problemes", `🗑 ${email} a supprimé ${suppressions.length > 1 ? `${suppressions.length} éléments` : "un élément"}`, suppressions.map((c) => c.replace(/^🗑\s*/, "")).join(", "), "suppression", email);
     const brevoAlerte = Deno.env.get("BREVO_API_KEY");
     if (suppressions.length > 0 && email !== JOURNAL_PROPRIETAIRE && brevoAlerte) {
       const liste = suppressions.slice(0, 20);
@@ -4059,7 +4589,7 @@ async function traiter(req: Request): Promise<Response> {
     return json({ ok: true });
   }
 
-  // ─── ACTION: Inscription publique ───
+  // ─── ACTION: Inscription publique (nouvelle personne ou renouvellement : voir « QUI PEUT S'INSCRIRE ») ───
   if (action === "add_membre") {
     // 🛡️ Honeypot anti-bot
     if (body.website || body.hp_url) {
@@ -4068,8 +4598,8 @@ async function traiter(req: Request): Promise<Response> {
     // 📜 Vérifié avant les compteurs : un refus ici ne consomme pas d'essai
     if (body.conditionsAcceptees !== true) return json({ ok: false, reason: MSG_CONDITIONS }, 400);
     // 🔒 SÉCURITÉ : rate limit pour empêcher le spam d'inscriptions automatiques
-    if (isRegistrationRateLimited(ip)) {
-      return json({ ok: false, reason: "Trop de tentatives d'inscription. Réessayez dans une heure." }, 429);
+    if (isRegistrationRateLimited(`adhesion:${ip}`, 12)) {
+      return json({ ok: false, reason: "Trop d'inscriptions depuis cette connexion aujourd'hui. Réessayez plus tard ou écrivez-nous depuis la page Contact." }, 429);
     }
     const nom = sanitize(String(body.nom || ""));
     const email = sanitize(String(body.email || "")).toLowerCase();
@@ -4080,7 +4610,7 @@ async function traiter(req: Request): Promise<Response> {
     const newsOptIn = body.newsOptIn === true || body.newsOptIn === "true";
     const photoConsent = body.photoConsent === true || body.photoConsent === "true";
     const sexe = body.sexe === "F" || body.sexe === "H" ? body.sexe : undefined; // F = fille/femme, H = garçon/homme
-    const grouped = body.grouped === true; // inscription groupée = ne pas écraser les autres membres du même email
+    const grouped = body.grouped === true; // plusieurs personnes inscrites ensemble avec la même adresse
     const remiseDemandee = body.remiseDemandee === true && type === "Adulte"; // 💶 demande de tarif adulte remisé
 
     // Validation
@@ -4094,250 +4624,225 @@ async function traiter(req: Request): Promise<Response> {
     }
     if (codeTropFacile(code, email)) return json({ ok: false, reason: MSG_CODE_FACILE }, 400);
 
-    // Lire les données actuelles
     const { data, error } = await loadDB();
-
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    // 🔒 Vérifié aussi ici : cacher le formulaire ne suffit pas
+    if (d.insc_open === false) return json({ ok: false, reason: "Les inscriptions sont fermées pour le moment." }, 403);
 
-    const currentData = data.data as Record<string, unknown>;
-    const membres = (currentData.membres || []) as Record<string, unknown>[];
+    const membres = listeDe(d, "membres");
+    const demandes = demandesInscription(d);
+    const cetteAdresse = (x: Record<string, unknown>) => String(x.email || "").toLowerCase() === email;
+    const fiches = membres.filter(cetteAdresse);
+    const fiche = fiches.find((m) => memeNom(m.nom, nom)); // déjà dans la liste : renouvellement
 
-    // 🔒 SÉCURITÉ : hasher le code avant stockage
-    const hashedCode = await hashCode(code);
+    if (fiche?.ok === true || (!grouped && !fiche && fiches.some((m) => m.ok === true))) {
+      // 🔒 Message volontairement neutre (anti-énumération d'emails) tout en restant compréhensible pour un vrai adhérent
+      return json({ ok: false, connexion: true, reason: grouped ? `${nom} est déjà inscrit(e) avec une adhésion active !` : "Une adhésion active existe déjà pour ces informations. Connectez-vous à votre espace adhérent ou contactez l'association." });
+    }
 
-    // Renouvellement uniquement si inscription individuelle (pas groupée)
-    if (!grouped) {
-      const existingIdx = membres.findIndex((m) => String(m.email || "").toLowerCase() === email);
-      if (existingIdx !== -1) {
-        if (membres[existingIdx].ok === true) {
-          // 🔒 Message volontairement neutre (anti-énumération d'emails) tout en restant compréhensible pour un vrai adhérent
-          return json({ ok: false, reason: "Une adhésion active existe déjà pour ces informations. Connectez-vous à votre espace adhérent ou contactez l'association." });
-        }
-        // Renouvellement : on met à jour l'entrée existante
-        const existing = membres[existingIdx];
-        membres[existingIdx] = {
-          ...existing,
-          nom,
-          tel: tel || existing.tel,
-          type,
-          paymentMethod,
-          code: code ? hashedCode : existing.code,
-          newsOptIn,
-          photoConsent,
-          ok: false,
-        };
-        noterConditions(currentData, membres[existingIdx], "renouvellement");
-        if (remiseDemandee) demanderRemise(currentData, membres[existingIdx], "inscription");
-        else delete membres[existingIdx].remise;
-        currentData.membres = membres;
-        const { error: renewError } = await saveDB(currentData);
-        if (renewError) return json({ ok: false, reason: "Erreur serveur." }, 500);
-        if (remiseDemandee) await notifierDemandeRemise(currentData, membres[existingIdx]);
-
-        // 📧 Mail de confirmation pour un renouvellement aussi (en attente de paiement)
-        const brevoKeyRenew = Deno.env.get("BREVO_API_KEY");
-        if (brevoKeyRenew) {
-          const prenom = extractFirstName(nom);
-          const greeting = prenom ? `Bonjour ${escapeHtml(prenom)},` : "Bonjour,";
-          const greetingText = prenom ? `Bonjour ${prenom},` : "Bonjour,";
-          const yearLabel = `${currentData.y1}–${currentData.y2}`;
-          const isOnline = paymentMethod === "online";
-          const paymentBlockHtml = isOnline
-            ? `<p style="color: #475569; margin: 16px 0 8px;">Vous avez choisi le <strong>paiement en ligne (HelloAsso)</strong>.</p>
-               <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px; margin: 12px 0;"><p style="margin: 0 0 6px; color: #92400e; font-size: 13px;"><strong>⚠️ Attention au don pré-coché par HelloAsso</strong></p><p style="margin: 0; color: #92400e; font-size: 13px; line-height: 1.5;">À la fin du paiement, HelloAsso propose une « contribution au fonctionnement » qui leur revient (et pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à <strong>0&nbsp;€</strong> si vous voulez juste régler votre cotisation.</p></div>
-               <p style="color: #475569;">Une fois votre paiement validé, vous recevrez automatiquement votre confirmation par email.</p>`
-            : `<p style="color: #475569; margin: 16px 0 8px;">Vous avez choisi le <strong>paiement par virement</strong>.</p>
-               <p style="color: #475569;">Le bureau regarde d'abord votre demande. Une fois acceptée, vous recevrez un email avec le <strong>RIB de l'association</strong>, puis votre confirmation dès que le virement sera reçu.</p>`;
-          const paymentBlockText = isOnline
-            ? `Vous avez choisi le paiement en ligne (HelloAsso).\n\nATTENTION : à la fin du paiement, HelloAsso propose une contribution au fonctionnement qui leur est versée (pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à 0 € si vous voulez juste régler votre cotisation.`
-            : `Vous avez choisi le paiement par virement. Le bureau regarde d'abord votre demande. Une fois acceptée, vous recevrez un email avec le RIB de l'association pour faire votre virement.`;
-          sendBrevo(brevoKeyRenew, {
-            from: "SACCB <contact@saccb.fr>",
-            to: [email],
-            subject: `📝 Votre renouvellement au SACCB a bien été enregistré — saison ${yearLabel}`,
-            text: `${greetingText}\n\nVotre renouvellement au SACCB pour la saison ${yearLabel} a bien été enregistré. Il est actuellement en attente de paiement.\n\n${paymentBlockText}\n\nÀ très bientôt sur les terrains 🏸\nLe bureau du SACCB`,
-            html: `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-              <div style="background: #1e3a5f; padding: 18px 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
-                <img src="https://saccb.fr/logo.png" alt="SACCB" width="44" height="44" style="background: white; border-radius: 10px; padding: 4px; display: block; margin-right: 14px;" />
-                <div><h1 style="color: white; margin: 0; font-size: 20px;">SACCB</h1><p style="color: rgba(255,255,255,0.7); margin: 2px 0 0; font-size: 12px;">Sainte-Adresse Club Compétition Badminton</p></div>
-              </div>
-              <div style="background: #ffffff; padding: 24px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0;">
-                <p style="color: #475569; margin: 0 0 14px;">${greeting}</p>
-                <p style="color: #475569; line-height: 1.6;">Votre renouvellement d'adhésion au SACCB pour la saison <strong>${yearLabel}</strong> a bien été enregistré 🎉</p>
-                <p style="color: #475569; line-height: 1.6;">Il est actuellement <strong>en attente de paiement</strong>.</p>
-                ${paymentBlockHtml}
-              </div>
-            </div>`,
-          }).then(async (res) => {
-            await logEmailToHistory(supabaseAdmin, {
-              type: "registration_pending",
-              subject: `Renouvellement enregistré — saison ${yearLabel}`,
-              recipients: [email],
-              status: res.ok ? "sent" : "failed",
-            });
-          }).catch(() => {});
-        }
-
-        return json({ ok: true, membreId: String(existing.id), renewed: true });
+    // 🔒 Adresse déjà connue : il faut son mot de passe. Sinon un inconnu pourrait changer le nom et le mot de passe d'un
+    // adhérent pas encore à jour, ou se greffer sur son compte (un paiement valide toutes les fiches de la même adresse).
+    const aProuver = fiche ? [fiche] : [...fiches, ...demandes.filter(cetteAdresse)];
+    if (aProuver.length > 0) {
+      const verrou = isAccountLocked(email);
+      if (verrou.locked) return json({ ok: false, reason: `Compte temporairement bloqué après plusieurs tentatives. Réessayez dans ${verrou.minutesLeft} min.` }, 429);
+      let bonCode = !!(await findAdminCredByCredentials(listeDe(d, "adminCredentials") as { email: string; code: string }[], email, code));
+      for (const x of aProuver) bonCode ||= await verifyCode(String(x.code || ""), code);
+      if (!bonCode) {
+        recordLoginFailure(email);
+        return json(fiches.length > 0
+          ? { ok: false, connexion: true, reason: "Une fiche existe déjà avec cette adresse mail. Connectez-vous à votre espace adhérent pour renouveler (« Code oublié ? » si besoin)." }
+          : { ok: false, reason: "Une demande est déjà en attente avec cette adresse mail. Le bureau vous répondra par mail." });
       }
-    } else {
-      // Inscription groupée : vérifier qu'aucune adhésion active n'existe déjà pour ce nom+email
-      const alreadyActive = membres.find(
-        (m) => String(m.email || "").toLowerCase() === email && String(m.nom || "").toLowerCase() === nom.toLowerCase() && m.ok === true
-      );
-      if (alreadyActive) {
-        return json({ ok: false, reason: `${nom} est déjà inscrit(e) avec une adhésion active !` });
-      }
+    }
+    if (fiches.length > 0 && !fiche && !grouped) { // bon mot de passe, autre nom : on n'écrase jamais la fiche de quelqu'un
+      return json({ ok: false, connexion: true, reason: `Cette adresse mail est déjà celle de ${extractFirstName(String(fiches[0].nom || "")) || "quelqu'un"}. Vous avez changé de nom ? Corrigez-le dans votre espace adhérent. Vous inscrivez quelqu'un d'autre ? Écrivez-nous depuis la page Contact.` });
+    }
+
+    const versSheets = () => { // Webhook Google Sheets (fire and forget)
+      const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
+      if (sheetsWebhook) fetch(sheetsWebhook, { method: "POST", body: JSON.stringify(d) }).catch(() => {});
+    };
+    const resume = `${nom} (${remiseDemandee ? "tarif réduit demandé" : type}), ${paymentMethod === "online" ? "paiement en ligne" : "virement"}.`;
+
+    // ── Renouvellement : sa fiche est mise à jour ──
+    if (fiche) {
+      Object.assign(fiche, { tel, type, paymentMethod, newsOptIn, photoConsent, ...(sexe ? { sexe } : {}) });
+      noterConditions(d, fiche, "renouvellement");
+      if (remiseDemandee) demanderRemise(d, fiche, "inscription");
+      else delete fiche.remise;
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+      if (remiseDemandee) await notifierDemandeRemise(d, fiche);
+      envoyerMailInscription(supabaseAdmin, "registration_pending", [email], mailInscriptionEnregistree(d, fiche, true));
+      alerterProprietaire(d, "adherents", "🔁 Renouvellement", resume, `inscription-${fiche.id}`);
+      versSheets();
+      return json({ ok: true, membreId: String(fiche.id), renewed: true });
     }
 
     // Vérifier quota (dynamique, 65 par défaut)
-    const quota = (currentData.quota as number) || 65;
-    if (membres.length >= quota) {
-      return json({ ok: false, reason: "L'association est complète !" });
-    }
+    if (membres.length >= ((d.quota as number) || 65)) return json({ ok: false, reason: "L'association est complète !" });
 
-    const newMembre = {
+    const nouveau: Record<string, unknown> = {
       id: Date.now().toString(),
-      nom,
-      email,
-      tel,
-      type,
+      nom, email, tel, type,
       ok: false,
       paymentMethod,
-      code: hashedCode, // 🔒 Code hashé en base
-      newsOptIn,
-      photoConsent,
+      code: await hashCode(code), // 🔒 Code hashé en base
+      newsOptIn, photoConsent,
       ...(sexe ? { sexe } : {}),
     };
+    noterConditions(d, nouveau, "inscription");
+    if (remiseDemandee) demanderRemise(d, nouveau, "inscription");
 
-    noterConditions(currentData, newMembre as Record<string, unknown>, "inscription");
-    if (remiseDemandee) demanderRemise(currentData, newMembre as Record<string, unknown>, "inscription");
-    membres.push(newMembre);
-    currentData.membres = membres;
-
-    const { error: updateError } = await saveDB(currentData);
-
-    if (updateError) return json({ ok: false, reason: "Erreur serveur." }, 500);
-    if (remiseDemandee) await notifierDemandeRemise(currentData, newMembre as Record<string, unknown>);
-
-    // 📧 Envoi du mail de confirmation d'inscription (avant paiement) — fire and forget
-    const brevoKeyConfirm = Deno.env.get("BREVO_API_KEY");
-    if (brevoKeyConfirm) {
-      const prenom = extractFirstName(nom);
-      const greeting = prenom ? `Bonjour ${escapeHtml(prenom)},` : "Bonjour,";
-      const greetingText = prenom ? `Bonjour ${prenom},` : "Bonjour,";
-      const yearLabel = `${currentData.y1}–${currentData.y2}`;
-      const isOnline = paymentMethod === "online";
-      const paymentBlockHtml = isOnline
-        ? `
-          <p style="color: #475569; margin: 16px 0 8px;">Vous avez choisi le <strong>paiement en ligne (HelloAsso)</strong>.</p>
-          <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px; margin: 12px 0;">
-            <p style="margin: 0 0 6px; color: #92400e; font-size: 13px;"><strong>⚠️ Attention au don pré-coché par HelloAsso</strong></p>
-            <p style="margin: 0; color: #92400e; font-size: 13px; line-height: 1.5;">À la fin du paiement, HelloAsso propose une « contribution au fonctionnement » qui leur revient (et pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à <strong>0&nbsp;€</strong> si vous voulez juste régler votre cotisation.</p>
-          </div>
-          <p style="color: #475569;">Une fois votre paiement validé, vous recevrez automatiquement un email de bienvenue et vous pourrez accéder à votre espace adhérent sur saccb.fr avec le mot de passe que vous avez choisi à l'inscription.</p>
-        `
-        : `
-          <p style="color: #475569; margin: 16px 0 8px;">Vous avez choisi le <strong>paiement par virement</strong>.</p>
-          <p style="color: #475569;">Le bureau regarde d'abord votre inscription. Une fois acceptée, vous recevrez un email avec le <strong>RIB de l'association</strong> pour faire votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace adhérent avec le mot de passe que vous avez choisi à l'inscription.</p>
-        `;
-      const paymentBlockText = isOnline
-        ? `Vous avez choisi le paiement en ligne (HelloAsso).\n\nATTENTION : à la fin du paiement, HelloAsso propose une contribution au fonctionnement qui leur est versée (pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à 0 € si vous voulez juste régler votre cotisation.\n\nUne fois votre paiement validé, vous pourrez accéder à votre espace adhérent sur saccb.fr avec le mot de passe que vous avez choisi à l'inscription.`
-        : `Vous avez choisi le paiement par virement.\n\nLe bureau regarde d'abord votre inscription. Une fois acceptée, vous recevrez un email avec le RIB de l'association pour faire votre virement. Dès réception de votre paiement, votre adhésion sera activée et vous pourrez accéder à votre espace adhérent avec le mot de passe que vous avez choisi à l'inscription.`;
-
-      sendBrevo(brevoKeyConfirm, {
-        from: "SACCB <contact@saccb.fr>",
-        to: [email],
-        subject: `📝 Votre inscription au SACCB a bien été enregistrée — saison ${yearLabel}`,
-        text: `${greetingText}\n\nVotre inscription au SACCB pour la saison ${yearLabel} a bien été enregistrée. Elle est actuellement en attente de paiement.\n\n${paymentBlockText}\n\nÀ très bientôt sur les terrains 🏸\nLe bureau du SACCB\n\n--\nSACCB · Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: #1e3a5f; padding: 18px 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
-              <img src="https://saccb.fr/logo.png" alt="SACCB" width="44" height="44" style="background: white; border-radius: 10px; padding: 4px; display: block; margin-right: 14px;" />
-              <div>
-                <h1 style="color: white; margin: 0; font-size: 20px;">SACCB</h1>
-                <p style="color: rgba(255,255,255,0.7); margin: 2px 0 0; font-size: 12px;">Sainte-Adresse Club Compétition Badminton</p>
-              </div>
-            </div>
-            <div style="background: #ffffff; padding: 24px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0;">
-              <p style="color: #475569; margin: 0 0 14px;">${greeting}</p>
-              <p style="color: #475569; line-height: 1.6;">Votre inscription au SACCB pour la saison <strong>${yearLabel}</strong> a bien été enregistrée 🎉</p>
-              <p style="color: #475569; line-height: 1.6;">Elle est actuellement <strong>en attente de paiement</strong>.</p>
-              ${paymentBlockHtml}
-              <p style="color: #94a3b8; font-size: 12px; margin-top: 22px; border-top: 1px solid #e2e8f0; padding-top: 14px;">
-                Si vous n'êtes pas à l'origine de cette inscription, vous pouvez ignorer cet email.
-              </p>
-            </div>
-          </div>
-        `,
-      }).then(async (res) => {
-        await logEmailToHistory(supabaseAdmin, {
-          type: "registration_pending",
-          subject: `Inscription enregistrée — saison ${yearLabel}`,
-          recipients: [email],
-          status: res.ok ? "sent" : "failed",
-        });
-      }).catch(() => {});
-
-      // 🔔 Notification au bureau qu'une nouvelle personne s'est inscrite.
-      // Envoyée à contactEmails (configurés dans Paramètres saison), fallback
-      // sur les super-admins par défaut. Fire-and-forget, n'empêche pas le retour OK.
-      const adminContactEmails = ((currentData.contactEmails || []) as string[]);
-      const adminToEmails = adminContactEmails.length > 0
-        ? adminContactEmails
-        : ["gabin.binay@gmail.com", "hernancm68@hotmail.com"];
-      const paymentLabel = isOnline ? "💳 Paiement en ligne (HelloAsso)" : "🏦 Paiement par virement";
-      const newsLabel = newsOptIn ? "✅ Oui" : "❌ Non";
-      const photoLabel = photoConsent ? "✅ Oui" : "❌ Non";
-      const adminNotifText = `Nouvelle inscription au SACCB !\n\nNom : ${nom}\nEmail : ${email}\nTéléphone : ${tel || "(non renseigné)"}\nType : ${type}\nMode de paiement : ${paymentLabel}\nAccepte les news : ${newsLabel}\nDroit à l'image : ${photoLabel}\n\nSaison : ${yearLabel}\n\nConnectez-vous à l'admin pour valider le paiement : https://saccb.fr/?admin=1\n\n--\nSACCB · Notification automatique`;
-      sendBrevo(brevoKeyConfirm, {
-        from: "SACCB <contact@saccb.fr>",
-        to: adminToEmails,
-        subject: `🔔 Nouvelle inscription : ${nom} (${type})`,
-        text: adminNotifText,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 20px 24px; border-radius: 12px 12px 0 0;">
-              <h1 style="color: white; margin: 0; font-size: 20px;">🎉 Nouvelle inscription !</h1>
-              <p style="color: rgba(255,255,255,0.8); margin: 4px 0 0; font-size: 13px;">Saison ${yearLabel}</p>
-            </div>
-            <div style="background: #f8fafc; padding: 24px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0;">
-              <table cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse;">
-                <tr><td style="padding: 8px 0; color: #64748b; font-size: 13px; width: 140px;">👤 Nom</td><td style="padding: 8px 0; color: #1e293b; font-weight: 600;">${escapeHtml(nom)}</td></tr>
-                <tr><td style="padding: 8px 0; color: #64748b; font-size: 13px;">📧 Email</td><td style="padding: 8px 0; color: #1e293b;"><a href="mailto:${escapeHtml(email)}" style="color: #1e3a5f;">${escapeHtml(email)}</a></td></tr>
-                <tr><td style="padding: 8px 0; color: #64748b; font-size: 13px;">📱 Téléphone</td><td style="padding: 8px 0; color: #1e293b;">${escapeHtml(tel || "(non renseigné)")}</td></tr>
-                <tr><td style="padding: 8px 0; color: #64748b; font-size: 13px;">🏷️ Type</td><td style="padding: 8px 0; color: #1e293b;">${escapeHtml(type)}</td></tr>
-                <tr><td style="padding: 8px 0; color: #64748b; font-size: 13px;">💰 Paiement</td><td style="padding: 8px 0; color: #1e293b;">${paymentLabel}</td></tr>
-                <tr><td style="padding: 8px 0; color: #64748b; font-size: 13px;">📰 News</td><td style="padding: 8px 0; color: #1e293b;">${newsLabel}</td></tr>
-                <tr><td style="padding: 8px 0; color: #64748b; font-size: 13px;">📸 Droit à l'image</td><td style="padding: 8px 0; color: #1e293b;">${photoLabel}</td></tr>
-              </table>
-              <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid #e2e8f0;">
-                <a href="https://saccb.fr/?admin=1" style="display: inline-block; background: #1e3a5f; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px;">🔑 Accéder à l'admin →</a>
-              </div>
-              <p style="color: #94a3b8; font-size: 12px; margin-top: 18px; margin-bottom: 0;">Vous recevez cet email parce que vous êtes membre du bureau et que vos coordonnées sont dans la liste « Emails de contact » des paramètres.</p>
-            </div>
-          </div>
-        `,
-      }).then(async (res) => {
-        await logEmailToHistory(supabaseAdmin, {
-          type: "admin_new_registration_notif",
-          subject: `Nouvelle inscription : ${nom}`,
-          recipients: adminToEmails,
-          status: res.ok ? "sent" : "failed",
-        });
-      }).catch(() => {});
+    // ── Personne inconnue : sa demande attend la réponse du bureau ──
+    // En groupe (un seul paiement pour tous), une personne inconnue suffit : toutes les nouvelles attendent.
+    const groupe = (Array.isArray(body.groupe) ? body.groupe : []).filter(isPlainObject).slice(0, 5)
+      .map((p) => ({ nom: sanitize(String(p.nom || "")), email: sanitize(String(p.email || "")).toLowerCase() }));
+    const dejaDansLaListe = (p: { nom: string; email: string }) => membres.some((m) => String(m.email || "").toLowerCase() === p.email && memeNom(m.nom, p.nom));
+    const connue = (p: { nom: string; email: string }) => dejaDansLaListe(p) || listeDe(d, "invitesInscription").some((i) => memeNom(i.nom, p.nom));
+    if (d.validationInscriptions !== false && ![{ nom, email }, ...groupe].every(connue)) {
+      const ancienne = demandes.find((x) => cetteAdresse(x) && memeNom(x.nom, nom)); // elle redemande : sa dernière version compte
+      if (!ancienne && demandes.length >= DEMANDES_MAX) return json({ ok: false, reason: "Trop de demandes sont déjà en attente. Écrivez-nous depuis la page Contact." }, 429);
+      const partie = listeDe(d, "formerMembers").filter((m) => cetteAdresse(m) || memeNom(m.nom, nom)).pop();
+      const { ok: _ok, ...infos } = nouveau;
+      const demande: Record<string, unknown> = {
+        ...infos, demandeLe: new Date(Date.now()).toISOString(),
+        ...(partie ? { dejaVenu: String(partie.saison || "précédente") } : {}),
+        ...(ancienne ? { id: ancienne.id, justificatif: ancienne.justificatif, paiement: ancienne.paiement } : {}),
+      };
+      d.demandesInscription = [...demandes.filter((x) => x !== ancienne), demande];
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+      // Un seul mail (et une seule alerte) pour tout le groupe : à la première personne nouvelle
+      const ensemble = groupe.filter((p) => p.email === email && !dejaDansLaListe(p)).map((p) => p.nom);
+      if (ensemble.length === 0 || memeNom(ensemble[0], nom)) {
+        const noms = ensemble.length > 1 ? ensemble : [nom];
+        envoyerMailInscription(supabaseAdmin, "demande_inscription", [email], mailDemandeRecue(d, demande, noms));
+        envoyerMailInscription(supabaseAdmin, "admin_demande_inscription", mailsDuBureau(d), mailBureauDemande(d, demande, noms));
+        alerterAdmins(d, "membres", "📝 Demande d'inscription", `${noms.join(", ")} : accepte ou refuse dans l'admin.`, `demande-${demande.id}`);
+      }
+      return json({ ok: true, demande: true, membreId: String(demande.id) });
     }
 
-    // Webhook Google Sheets (fire and forget)
-    const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
-    if (sheetsWebhook) {
-      fetch(sheetsWebhook, {
-        method: "POST",
-        body: JSON.stringify(currentData),
-      }).catch(() => {});
-    }
+    // ── Personne connue (ou validation coupée) : inscrite, elle peut payer ──
+    d.membres = [...membres, nouveau];
+    retirerInvitation(d, nom);
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    if (remiseDemandee) await notifierDemandeRemise(d, nouveau);
+    envoyerMailInscription(supabaseAdmin, "registration_pending", [email], mailInscriptionEnregistree(d, nouveau, false));
+    // 🔔 Au bureau (liste « Emails de contact » des réglages, sinon les super-admins)
+    envoyerMailInscription(supabaseAdmin, "admin_new_registration_notif", mailsDuBureau(d), mailBureauInscription(d, nouveau));
+    alerterProprietaire(d, "adherents", "🎉 Nouvelle inscription", resume, `inscription-${nouveau.id}`);
+    versSheets();
+    return json({ ok: true, membreId: String(nouveau.id) });
+  }
 
-    return json({ ok: true, membreId: newMembre.id });
+  // ─── ACTION: 🔔 Inscriptions fermées : « Me prévenir à la réouverture » ───
+  if (action === "prevenir_reouverture") {
+    if (body.website) return json({ ok: true }); // 🛡️ robot : faux succès
+    const email = sanitize(String(body.email || "")).toLowerCase();
+    if (!isValidEmail(email)) return json({ ok: false, reason: "Adresse mail invalide." }, 400);
+    if (isRegistrationRateLimited(`reouverture:${ip}`, 5)) return json({ ok: false, reason: "Trop d'essais. Réessayez plus tard." }, 429);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    if (d.insc_open !== false) return json({ ok: true, ouvertes: true });
+    const liste = listeDe(d, "attenteReouverture");
+    if (liste.some((x) => x.email === email)) return json({ ok: true }); // déjà notée
+    if (liste.length >= 300) return json({ ok: false, reason: "La liste est pleine. Écrivez-nous depuis la page Contact." }, 429);
+    d.attenteReouverture = [...liste, { id: crypto.randomUUID(), email, le: new Date(Date.now()).toISOString() }];
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    alerterProprietaire(d, "adherents", "🔔 Quelqu'un attend la réouverture", `${email} veut être prévenu quand les inscriptions rouvriront (${liste.length + 1} en attente).`, "reouverture");
+    return json({ ok: true });
+  }
+
+  // ─── ACTION: 🔔 [ADMIN] Prévenir ceux qui attendent (op "envoyer", 20 par appel) ou retirer une adresse (op "retirer") ───
+  if (action === "admin_prevenir_reouverture") {
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    const refusSection = sectionInterdite(d, qui, "saison");
+    if (refusSection) return refusSection;
+    const liste = listeDe(d, "attenteReouverture");
+    let partis: Record<string, unknown>[] = [];
+    if (body.op === "retirer") partis = liste.filter((x) => String(x.id) === String(body.id || ""));
+    else {
+      const brevoKey = Deno.env.get("BREVO_API_KEY");
+      if (d.insc_open === false) return json({ ok: false, reason: "Ouvre d'abord les inscriptions." });
+      if (!brevoKey) return json({ ok: false, reason: "Service email non configuré." });
+      const mail = mailReouverture(d);
+      for (const x of liste.slice(0, 20)) {
+        const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [String(x.email)], ...mail }).catch(() => null);
+        if (res?.ok) partis.push(x);
+        await sleep(EMAIL_THROTTLE_MS);
+      }
+    }
+    // L'adresse ne servait qu'à ce mail : effacée dès qu'il est parti
+    d.attenteReouverture = liste.filter((x) => !partis.includes(x));
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    if (body.op !== "retirer" && partis.length > 0) {
+      await logEmailToHistory(supabaseAdmin, { type: "reouverture", subject: mailReouverture(d).subject, recipients: partis.map(() => "(adresse effacée)"), sentBy: qui });
+    }
+    return json({ ok: true, envoyes: body.op === "retirer" ? 0 : partis.length, reste: listeDe(d, "attenteReouverture").length });
+  }
+
+  // ─── ACTION: ⚠️ Problème vu par un contrôle automatique extérieur (GitHub) : site injoignable, mise en ligne ou tâche ratée ───
+  // Les textes sont fixés ici : l'appel dit seulement lequel.
+  if (action === "signaler_probleme") {
+    const secretTaches = Deno.env.get("CRON_SECRET");
+    if (!secretTaches || !constantTimeEqual(String(body.secret || ""), secretTaches)) return json({ ok: false, reason: "Non autorisé." }, 401);
+    const quoi = String(body.quoi || "");
+    const probleme = PROBLEMES_EXTERIEURS.get(quoi);
+    if (!probleme) return json({ ok: false, reason: "Problème inconnu." }, 400);
+    return json({ ok: true, annonce: await signalerProbleme(quoi, probleme[0], probleme[1]) });
+  }
+
+  // ─── ACTION: 🚪 [ADMIN] Accepter ou refuser une demande d'inscription (ids : les personnes d'une même adresse) ───
+  if (action === "admin_inscription_decision") {
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    const refusSection = sectionInterdite(d, qui, "membres");
+    if (refusSection) return refusSection;
+
+    const ids = (Array.isArray(body.ids) ? body.ids : []).map(String);
+    const demandes = demandesInscription(d);
+    const choisies = demandes.filter((x) => ids.includes(String(x.id)));
+    const email = String(choisies[0]?.email || "").toLowerCase();
+    if (!email || choisies.some((x) => String(x.email || "").toLowerCase() !== email)) return json({ ok: false, reason: "Demande introuvable : elle a peut-être déjà reçu une réponse." }, 404);
+    const accepter = body.accepter === true;
+    const membres = listeDe(d, "membres");
+    // Ajoutée entre-temps à la main par le bureau : pas de double fiche
+    const nouvelles = choisies.filter((x) => !membres.some((m) => String(m.email || "").toLowerCase() === email && memeNom(m.nom, x.nom)));
+    const acceptees: Record<string, unknown>[] = [];
+    if (accepter) {
+      const places = ((d.quota as number) || 65) - membres.length;
+      if (nouvelles.length > places) return json({ ok: false, reason: places <= 0 ? "Le club est complet : augmente le nombre de places dans « Saison & réglages » pour accepter cette demande." : `Il ne reste que ${places} place${places > 1 ? "s" : ""} : augmente le nombre de places dans « Saison & réglages ».` });
+      for (const { demandeLe: _le, dejaVenu: _deja, paiement, ...infos } of nouvelles) {
+        const paye = isPlainObject(paiement) ? paiement : null; // a payé avant la réponse du bureau
+        acceptees.push({ ...infos, accepteLe: new Date(Date.now()).toISOString(), ok: !!paye, ...(paye ? { paymentDate: paye.le, paymentMethod: "online" } : {}) });
+        retirerInvitation(d, infos.nom);
+      }
+      d.membres = [...membres, ...acceptees];
+    }
+    d.demandesInscription = demandes.filter((x) => !choisies.includes(x));
+    d.adminJournal = noterJournal(d.adminJournal, qui, ip, choisies.map((x) => `${accepter ? "✅ Inscription acceptée" : "🚫 Inscription refusée"} : ${x.nom}`));
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+
+    if (!accepter) { // refusée : son justificatif de scolarité est effacé avec le reste
+      const fichiers = choisies.map((x) => (x.justificatif as { path?: string } | undefined)?.path).filter((p): p is string => !!p);
+      if (fichiers.length) await supabaseAdmin.storage.from("justificatifs").remove(fichiers).catch(() => {});
+    }
+    const aEcrire = accepter ? acceptees.length > 0 : body.notify !== false;
+    const mailEnvoye = aEcrire && await envoyerMailInscription(supabaseAdmin, accepter ? "demande_acceptee" : "demande_refusee", [email],
+      accepter ? await mailDemandeAcceptee(d, acceptees) : mailDemandeRefusee(d, choisies[0].nom, String(body.message || "").replace(/[<>]/g, "").trim().slice(0, 1000)));
+    return json({ ok: true, mailEnvoye, dejaInscrit: accepter && acceptees.length === 0 });
   }
 
   // ─── ACTION: Vérifier le statut de paiement d'un membre (retour HelloAsso) ───
@@ -4386,8 +4891,8 @@ async function traiter(req: Request): Promise<Response> {
   // ─── ACTION: Inscription tournoi ───
   if (action === "register_tournoi") {
     // 🔒 SÉCURITÉ : rate limit pour empêcher le spam d'inscriptions tournoi
-    if (isRegistrationRateLimited(ip)) {
-      return json({ ok: false, reason: "Trop de tentatives d'inscription. Réessayez dans une heure." }, 429);
+    if (isRegistrationRateLimited(`tournoi:${ip}`, 30)) {
+      return json({ ok: false, reason: "Trop d'inscriptions depuis cette connexion aujourd'hui. Réessayez plus tard ou contactez le bureau." }, 429);
     }
     const tournoiId = sanitize(String(body.tournoiId || ""));
     const p1 = sanitize(String(body.p1 || ""));
@@ -4447,6 +4952,7 @@ async function traiter(req: Request): Promise<Response> {
     const { error: updateError } = await saveDB(currentData);
 
     if (updateError) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    alerterProprietaire(currentData, "tournois", `🏸 ${tournoi.name}`, `${p1} / ${p2} : inscrits (${tournoiInscrits.length + 1}${tournoi.quota ? ` sur ${tournoi.quota}` : ""}).`, `tournoi-${newInscrit.id}`, memberEmail);
 
     const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
     if (sheetsWebhook) {
@@ -4690,8 +5196,9 @@ async function traiter(req: Request): Promise<Response> {
     return json({ ok: true, sent: sentCountSeason, total: emails.length });
   }
 
-  // ─── ACTION: Rappels automatiques d'inscription (J-30 et J-15) ───
+  // ─── ACTION: Tâche automatique, toutes les 2 heures : fermetures, contrôles du jour, rappels ───
   if (action === "check_reminders") {
+    const debutTache = Date.now();
     // 🔒 Tâche planifiée uniquement (GitHub Actions) : sinon n'importe qui pourrait
     // déclencher des vagues de mails vers les adhérents
     const cronOk = Deno.env.get("CRON_SECRET");
@@ -4704,12 +5211,37 @@ async function traiter(req: Request): Promise<Response> {
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
 
     const d = data.data as Record<string, unknown>;
-    const inscCloseDate = String(d.insc_close_date || "");
-    // ⚠️ Ne pas return ici : même sans date de fermeture saison, les rappels tournois doivent partir
-    const todayTs = new Date(new Date().toISOString().slice(0, 10)).getTime();
-    const parsedClose = inscCloseDate ? parseFlexibleDate(inscCloseDate) : null;
-    const closeTs = parsedClose ? parsedClose.getTime() : NaN;
-    const daysLeft = !isNaN(closeTs) ? Math.round((closeTs - todayTs) / (1000 * 60 * 60 * 24)) : NaN;
+    const jour = aujourdhuiParis(new Date(debutTache));
+    const heure = typeof body.heure === "number" ? body.heure : heureParis(); // (imposée par les tests)
+    const results: Record<string, unknown> = {};
+
+    // ── Fermetures : le jour de la date limite est compris, on ferme le lendemain dès minuit ──
+    // (les personnes non payées sont retirées par cleanup_expired, qui prévient le bureau)
+    const limiteSaison = dateAgendaISO(d.insc_close_date);
+    if (limiteSaison && jour > limiteSaison && d.insc_open === true) {
+      d.insc_open = false;
+      if (d.seasonRemindersDisabled === true) d.seasonRemindersDisabled = false; // fin d'une réouverture temporaire
+      results.inscriptions_fermees = true;
+      alerterProprietaire(d, "adherents", "🔒 Inscriptions fermées", `La date limite (${dateFr(new Date(limiteSaison))}) est passée : les inscriptions se sont fermées toutes seules.`, "inscriptions");
+    }
+    const tournois = (d.config_tournois || []) as Record<string, unknown>[];
+    const fermes = tournois.filter((t) => !t.closed && limiteTournoi(t) && jour > limiteTournoi(t));
+    for (const t of fermes) t.closed = true;
+    if (fermes.length > 0) results.tournois_closed = fermes.map((t) => t.name);
+
+    // ── Contrôles, une fois par jour ──
+    const taches = (isPlainObject(d.taches) ? d.taches : {}) as { vu?: string; controle?: string };
+    if (taches.controle !== jour) {
+      results.controles = await controlesDuJour(d);
+      taches.controle = jour;
+    }
+    taches.vu = new Date(debutTache).toISOString();
+    d.taches = taches;
+
+    // ── Rappels : rangés dans la base AVANT le premier envoi ──
+    const rappels = rappelsAEnvoyer(d, jour);
+    d.rappels = rappels;
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
 
     const membres = (d.membres || []) as Record<string, unknown>[];
 
@@ -4720,7 +5252,6 @@ async function traiter(req: Request): Promise<Response> {
       .filter((m) => m.ok !== true && m.enAttente !== true && String(m.renewalSkippedFor || "") !== currentSeasonKey)
       .map((m) => ({ email: String(m.email || ""), prenom: extractFirstName(String(m.nom || "")) }))
       .filter((r) => r.email);
-    const unpaidEmails = unpaidRecipients.map((r) => r.email);
 
     // Membres payés ayant accepté les news — destinataires des rappels tournois
     // On garde aussi l'id et la liste des tournois ignorés pour pouvoir filtrer
@@ -4729,36 +5260,31 @@ async function traiter(req: Request): Promise<Response> {
       .filter((m) => m.ok === true && m.newsOptIn !== false)
       .map((m) => ({
         email: String(m.email || ""),
+        nom: String(m.nom || ""),
         prenom: extractFirstName(String(m.nom || "")),
-        membreId: String(m.id || ""),
         sexe: m.sexe,
         tournoisIgnored: Array.isArray(m.tournoisIgnored) ? (m.tournoisIgnored as string[]) : [],
       }))
       .filter((r) => r.email);
-    const newsEmails = newsRecipients.map((r) => r.email);
 
-    const results: Record<string, unknown> = {};
-
-    // ── Rappels fermeture des inscriptions saison (J-30 / J-15 / J-5 / J-1) ──
-    // → envoyé aux membres NON PAYÉS pour les inciter à régler avant la date limite
-    // (skippé si pas de date de fermeture configurée OU si seasonRemindersDisabled)
-    const remindersDisabled = d.seasonRemindersDisabled === true;
-    if (!remindersDisabled && !isNaN(daysLeft) && (daysLeft === 30 || daysLeft === 15 || daysLeft === 5 || daysLeft === 1)) {
-      if (unpaidEmails.length > 0) {
-        const closeFormatted = parsedClose ? dateFr(parsedClose) : inscCloseDate;
+    // ── Rappel de cotisation, envoyé aux membres NON PAYÉS (daysLeft : jours restants AUJOURD'HUI, 0 = dernier jour) ──
+    const rappelSaison = async (limite: string, daysLeft: number) => {
+        const closeFormatted = dateFr(new Date(limite));
         const isUrgent = daysLeft <= 5;
+        const dernierDelai = daysLeft <= 1;
+        let envoyes = 0;
         // Sujets sobres et personnels (= moins classés en Promotions par Gmail)
-        const headingLabel = daysLeft === 1 ? "⏰ Il vous reste jusqu'à demain" : `⏰ Il vous reste ${daysLeft} jours`;
+        const headingLabel = daysLeft === 0 ? "⏰ Il vous reste jusqu'à ce soir" : daysLeft === 1 ? "⏰ Il vous reste jusqu'à demain" : `⏰ Il vous reste ${daysLeft} jours`;
         // 📧 Envoi INDIVIDUEL personnalisé (1 email par destinataire avec son prénom)
         for (const recipient of unpaidRecipients) {
           const greeting = recipient.prenom ? `Bonjour ${escapeHtml(recipient.prenom)},` : "Bonjour,";
           const greetingText = recipient.prenom ? `Bonjour ${recipient.prenom},` : "Bonjour,";
           // Objet sobre : « URGENT », sirènes et « dernière chance » attirent les filtres anti-spam
-          const echeance = daysLeft === 1 ? "avant demain soir" : `d'ici le ${closeFormatted.replace(/ \d{4}$/, "")}`;
+          const echeance = daysLeft === 0 ? "avant ce soir" : daysLeft === 1 ? "avant demain soir" : `d'ici le ${closeFormatted.replace(/ \d{4}$/, "")}`;
           const subjectLabel = `${isUrgent ? "⏰" : "📢"} ${recipient.prenom ? `${recipient.prenom}, votre` : "Votre"} adhésion SACCB est à régler ${echeance}`;
           const closeFormattedSafe = closeFormatted;
-          const plainText = `${greetingText}\n\nVotre adhésion au SACCB pour la saison ${d.y1}-${d.y2} n'est pas encore finalisée.\nLa date limite de paiement est le ${closeFormattedSafe}.\n\n${daysLeft === 1 ? "Pensez à régler votre cotisation dès aujourd'hui." : "Vous pouvez régler en ligne via HelloAsso ou par virement bancaire. Si vous n'avez plus le RIB de l'association, merci de nous le demander via la page contact (https://saccb.fr/contact) et nous vous l'enverrons."}\n\nFinaliser mon adhésion : https://saccb.fr/?member=1\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
-          await sendBrevo(brevoKey, {
+          const plainText = `${greetingText}\n\nVotre adhésion au SACCB pour la saison ${d.y1}-${d.y2} n'est pas encore finalisée.\nLa date limite de paiement est le ${closeFormattedSafe}.\n\n${dernierDelai ? "Pensez à régler votre cotisation dès aujourd'hui." : "Vous pouvez régler en ligne via HelloAsso ou par virement bancaire. Si vous n'avez plus le RIB de l'association, merci de nous le demander via la page contact (https://saccb.fr/contact) et nous vous l'enverrons."}\n\nFinaliser mon adhésion : https://saccb.fr/?member=1\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`;
+          const res = await sendBrevo(brevoKey, {
               from: "SACCB <contact@saccb.fr>",
               to: [recipient.email],
               subject: subjectLabel,
@@ -4780,7 +5306,7 @@ async function traiter(req: Request): Promise<Response> {
                   <h2 style="color: ${isUrgent ? "#b91c1c" : "#1e3a5f"}; margin-top: 0;">${headingLabel}</h2>
                   <p style="color: #475569;">Votre adhésion au SACCB pour la saison ${d.y1}–${d.y2} n'est pas encore finalisée.</p>
                   <p style="color: #475569;">La date limite de paiement est le <strong>${closeFormatted}</strong>. Passé cette date, votre inscription sera annulée automatiquement.</p>
-                  ${daysLeft === 1
+                  ${dernierDelai
                     ? `<p style="color: #b91c1c; font-weight: bold;">Pensez à régler votre cotisation dès aujourd'hui.</p>`
                     : `<p style="color: #475569;">Vous pouvez régler en ligne via <strong>HelloAsso</strong> ou par <strong>virement bancaire</strong>.</p>
                        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 14px; margin: 12px 0;"><p style="margin: 0; color: #1e40af; font-size: 13px;">💡 Si vous n'avez plus le <strong>RIB de l'association</strong>, merci de nous le demander via la <a href="https://saccb.fr/contact" style="color: #1e40af; font-weight: 600;">page contact</a> et nous vous l'enverrons.</p></div>`
@@ -4808,83 +5334,37 @@ async function traiter(req: Request): Promise<Response> {
                 </div>
               </div>
             `,
-            }).catch(() => {});
+            }).catch(() => null);
+          if (res?.ok) envoyes++;
           await sleep(EMAIL_THROTTLE_MS);
         }
-        results.season_reminder = { sent: unpaidEmails.length, daysLeft };
-      }
-    }
+        await logEmailToHistory(supabaseAdmin, {
+          type: "rappel_saison", subject: `Rappel de cotisation (date limite : ${closeFormatted})`, recipients: unpaidRecipients.map((r) => r.email),
+          sentCount: envoyes, status: envoyes === unpaidRecipients.length ? "sent" : envoyes > 0 ? "partial" : "failed",
+        });
+        results.season_reminder = { sent: envoyes, daysLeft };
+    };
 
-    // ── Suppression des non-payés après fermeture ──
-    // (skippé si réouverture temporaire — sinon on supprimerait des adhérents existants
-    //  qui n'avaient rien demandé)
-    if (!remindersDisabled && !isNaN(daysLeft) && daysLeft < 0) {
-      const before = membres.length;
-      // Les personnes mises « en attente » par le bureau ne sont jamais supprimées automatiquement (comme le bouton manuel)
-      const kept = membres.filter((m) => m.ok === true || m.enAttente === true);
-      const removed = membres.filter((m) => m.ok !== true && m.enAttente !== true);
-      if (removed.length > 0) {
-        // Sauvegarder les anciens membres avant suppression
-        const formerMembers = ((d.formerMembers || []) as Record<string, unknown>[]);
-        const nowISO = new Date().toISOString();
-        const saison = `${d.y1}-${d.y2}`;
-        for (const m of removed) {
-          formerMembers.push(ancienAdherent(m, nowISO, saison));
-        }
-        d.formerMembers = formerMembers;
-        d.membres = kept;
-        d.insc_open = false;
-        await saveDB(d);
-        results.cleanup = { removed: removed.length };
-      }
-    }
-
-    // ── Si réouverture temporaire arrivée à terme : juste fermer les inscriptions ──
-    // (sans supprimer personne, ni envoyer de rappel)
-    if (remindersDisabled && !isNaN(daysLeft) && daysLeft < 0 && d.insc_open === true) {
-      d.insc_open = false;
-      d.seasonRemindersDisabled = false; // on désactive le flag aussi
-      await saveDB(d);
-      results.tempReopenClosed = true;
-    }
-
-    // ── Rappels tournois (un seul rappel à J-5 avant dateLimit) ──
-    const tournois = (d.config_tournois || []) as Record<string, unknown>[];
+    // ── Rappel d'un tournoi (tDaysLeft : jours restants AUJOURD'HUI, 0 = dernier jour) ──
     const inscritsTournoi = (d.inscrits_tournoi || []) as Record<string, unknown>[];
     const tournoiRemindersSent: string[] = [];
-    for (const t of tournois) {
-      const dateLimit = String(t.dateLimit || t.date || "");
-      if (!dateLimit) continue;
-      const parsedT = parseFlexibleDate(dateLimit);
-      if (!parsedT) continue; // date non parsable → on skip ce tournoi
-      const tTs = parsedT.getTime();
-      const tDaysLeft = Math.round((tTs - todayTs) / (1000 * 60 * 60 * 24));
-      if (tDaysLeft !== 5) continue; // un seul rappel, 5 jours avant la fin des inscriptions (trop de mails sinon)
-
-      // 🎯 Exclure :
-      //  - les membres déjà inscrits à CE tournoi (inutile de leur envoyer un rappel)
-      //  - les membres qui ont coché "pas intéressé(e)" sur ce tournoi
+    const rappelTournoi = async (t: Record<string, unknown>, limite: string, tDaysLeft: number) => {
       const tournoiId = String(t.id || "");
       const inscritsCeTournoi = inscritsTournoi.filter((i) => i.tournoiId === tournoiId);
-      const inscritsNoms = inscritsCeTournoi
-        .map((i) => String(i.joueurs || "").toLowerCase())
-        .join(" | ");
-      const newsRecipientsForThisT = newsRecipients.filter((r) => {
-        // 🔕 Filtre 1 : pas intéressé(e) explicite
-        if (r.tournoisIgnored.includes(tournoiId)) return false;
-        // 👫 Filtre 1 bis : tournoi Femmes / Hommes → seulement les personnes concernées
-        if (!tournoiConcerne(t, r)) return false;
-        // Filtre 2 : déjà inscrit (basé sur le prénom)
-        if (!r.prenom) return true; // si pas de prénom, on ne peut pas matcher → on garde par sécurité
-        const nameLower = r.prenom.toLowerCase();
-        return !inscritsNoms.includes(nameLower);
-      });
+      if (t.quota && inscritsCeTournoi.length >= Number(t.quota)) return; // complet : inutile de relancer
+      const joueurs = inscritsCeTournoi.flatMap((i) => String(i.joueurs || "").split("/"));
+      const newsRecipientsForThisT = newsRecipients.filter((r) =>
+        !r.tournoisIgnored.includes(tournoiId) // 🔕 a coché « pas intéressé(e) »
+        && tournoiConcerne(t, r) // 👫 tournoi Femmes / Hommes
+        && !joueurs.some((j) => designe(j, r.nom))); // déjà inscrit
 
-      if (newsRecipientsForThisT.length === 0) continue;
+      if (newsRecipientsForThisT.length === 0) return;
 
-      const dateFormatted = dateFr(parsedT);
+      const dateFormatted = dateFr(new Date(limite));
       const tIsUrgent = tDaysLeft <= 5;
-      const tHeading = `Plus que ${tDaysLeft} jours pour s'inscrire`;
+      const reste = tDaysLeft === 0 ? "dernier jour" : tDaysLeft === 1 ? "jusqu'à demain" : `dans ${tDaysLeft} jours`;
+      const tHeading = tDaysLeft === 0 ? "Dernier jour pour s'inscrire" : tDaysLeft === 1 ? "Il reste jusqu'à demain pour s'inscrire" : `Plus que ${tDaysLeft} jours pour s'inscrire`;
+      let envoyes = 0;
 
       // 📧 Envoi INDIVIDUEL personnalisé (1 email par destinataire avec son prénom)
       // Exclut les membres déjà inscrits à ce tournoi
@@ -4893,10 +5373,10 @@ async function traiter(req: Request): Promise<Response> {
         const greetingTextT = recipient.prenom ? `Bonjour ${recipient.prenom},` : "Bonjour,";
         // Sujet personnalisé : 'Marie, inscription au tournoi X' au lieu de '🚨 Tournoi X — plus que 24H'
         const tSubject = recipient.prenom
-          ? `${recipient.prenom}, inscription au tournoi ${t.name} (dans ${tDaysLeft} jours)`
-          : `Inscription au tournoi ${t.name} (dans ${tDaysLeft} jours)`;
-        const plainTextT = `${greetingTextT}\n\nLa date limite d'inscription pour le tournoi "${t.name}" approche !\nDate limite : ${dateFormatted}\nPlus que ${tDaysLeft} jours.\n\nVoir les tournois : https://saccb.fr/#tournois\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr${piedNouvelles("vous").texte}`;
-        await sendBrevo(brevoKey, {
+          ? `${recipient.prenom}, inscription au tournoi ${t.name} (${reste})`
+          : `Inscription au tournoi ${t.name} (${reste})`;
+        const plainTextT = `${greetingTextT}\n\nLa date limite d'inscription pour le tournoi "${t.name}" approche !\nDate limite : ${dateFormatted}\n${tHeading}.\n\nVoir les tournois : https://saccb.fr/#tournois\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr${piedNouvelles("vous").texte}`;
+        const res = await sendBrevo(brevoKey, {
             from: "SACCB <contact@saccb.fr>",
             to: [recipient.email],
             subject: tSubject,
@@ -4942,31 +5422,34 @@ async function traiter(req: Request): Promise<Response> {
               </div>
             </div>
           `,
-          }).catch(() => {});
+          }).catch(() => null);
+        if (res?.ok) envoyes++;
         await sleep(EMAIL_THROTTLE_MS);
       }
+      await logEmailToHistory(supabaseAdmin, {
+        type: "rappel_tournoi", subject: `Rappel : inscription au tournoi ${t.name}`, recipients: newsRecipientsForThisT.map((r) => r.email),
+        sentCount: envoyes, status: envoyes === newsRecipientsForThisT.length ? "sent" : envoyes > 0 ? "partial" : "failed",
+      });
       tournoiRemindersSent.push(String(t.name));
-    }
-    if (tournoiRemindersSent.length > 0) results.tournoi_reminders = tournoiRemindersSent;
+    };
 
-    // ── Fermeture automatique des tournois dont la date limite est dépassée ──
-    let tournoisUpdated = false;
-    for (const t of tournois) {
-      const dateLimit = String(t.dateLimit || t.date || "");
-      if (!dateLimit || t.closed) continue;
-      const parsedT = parseFlexibleDate(dateLimit);
-      if (!parsedT) continue;
-      const tDaysLeft = Math.round((parsedT.getTime() - todayTs) / (1000 * 60 * 60 * 24));
-      if (tDaysLeft < 0) {
-        t.closed = true;
-        tournoisUpdated = true;
+    // ── Envoi, un rappel après l'autre. Chacun est rayé de la liste AVANT de partir : en cas de coupure, jamais deux fois ──
+    if (heure >= RAPPELS_HEURES.debut && heure < RAPPELS_HEURES.fin) {
+      while (rappels.file.length > 0 && Date.now() - debutTache < 60_000) { // (le serveur est coupé à 150 s : la suite au prochain passage)
+        const r = rappels.file.shift()!;
+        if ((await saveDB(d)).error) break;
+        const reste = joursEntre(jour, r.limite);
+        if (reste < 0) continue; // trop tard
+        if (r.type === "saison") {
+          if (dateAgendaISO(d.insc_close_date) === r.limite && d.seasonRemindersDisabled !== true && unpaidRecipients.length > 0) await rappelSaison(r.limite, reste);
+        } else {
+          const t = tournois.find((x) => String(x.id) === r.id);
+          if (t && !t.closed && limiteTournoi(t) === r.limite) await rappelTournoi(t, r.limite, reste); // (date changée ou tournoi fermé entre-temps : pas de rappel)
+        }
       }
     }
-    if (tournoisUpdated) {
-      d.config_tournois = tournois;
-      await saveDB(d);
-      results.tournois_closed = tournois.filter((t) => t.closed).map((t) => t.name);
-    }
+    if (tournoiRemindersSent.length > 0) results.tournoi_reminders = tournoiRemindersSent;
+    if (rappels.file.length > 0) results.rappels_en_attente = rappels.file.length;
 
     return json({ ok: true, ...results });
   }
@@ -5101,30 +5584,7 @@ async function traiter(req: Request): Promise<Response> {
     const email = String(membre.email || "");
     if (!email) return json({ ok: false, reason: "Adhérent sans email." });
 
-    // 📎 RIB en PJ (best-effort)
-    const ribAttachments: { filename: string; content: string }[] = [];
-    const ribUrl = String(currentData.ribPdfUrl || "");
-    if (ribUrl) {
-      try {
-        const res = await fetch(ribUrl);
-        if (res.ok) {
-          const buf = await res.arrayBuffer();
-          const bytes = new Uint8Array(buf);
-          let binary = "";
-          for (let i = 0; i < bytes.length; i += 8192) {
-            const chunk = bytes.subarray(i, i + 8192);
-            binary += String.fromCharCode.apply(null, Array.from(chunk));
-          }
-          const rawName = String(currentData.ribPdfName || "RIB-SACCB.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
-          ribAttachments.push({
-            filename: rawName.toLowerCase().endsWith(".pdf") ? rawName : `${rawName}.pdf`,
-            content: btoa(binary),
-          });
-        }
-      } catch (err) {
-        console.warn("[admin_send_virement_reminder] RIB download failed:", err);
-      }
-    }
+    const ribAttachments = await pieceJointeRib(currentData); // 📎
 
     const prenom = extractFirstName(String(membre.nom || ""));
     const greeting = prenom ? `Bonjour ${escapeHtml(prenom)},` : "Bonjour,";
@@ -5468,6 +5928,7 @@ async function traiter(req: Request): Promise<Response> {
     const { error: saveError } = await saveDB(d);
     if (saveError) return json({ ok: false, reason: "Erreur serveur." }, 500);
     if (type === "AdulteRemise") await notifierDemandeRemise(d, cible);
+    else alerterProprietaire(d, "adherents", "✏️ Catégorie changée", `${cible.nom} : ${libelle(typeActuel)} → ${libelle(type)}.`, `type-${cible.id}`, email);
     return json({ ok: true, type: type === "AdulteRemise" ? "Adulte" : type, remise: type === "AdulteRemise" ? "demandee" : undefined });
   }
 
@@ -5599,6 +6060,8 @@ async function traiter(req: Request): Promise<Response> {
     if (saveError) return json({ ok: false, reason: "Erreur serveur." }, 500);
 
     if (changeEmail || changeTel || changeNom) {
+      const quoi = [changeNom && "nom", changeEmail && "adresse mail", changeTel && "téléphone"].filter(Boolean).join(", ");
+      alerterProprietaire(d, "adherents", "✏️ Coordonnées modifiées", `${cible.nom} a changé : ${quoi}.`, `coordonnees-${cible.id}`, email);
       const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
       if (sheetsWebhook) fetch(sheetsWebhook, { method: "POST", body: JSON.stringify(d) }).catch(() => {});
     }
@@ -5848,8 +6311,7 @@ async function traiter(req: Request): Promise<Response> {
     // Lire les emails de contact depuis la DB, sinon fallback sur les emails par défaut
     const { data: dbData } = await loadDB();
     const dbD = (dbData?.data ?? {}) as Record<string, unknown>;
-    const contactEmails = ((dbD.contactEmails || []) as string[]);
-    const toEmails = contactEmails.length > 0 ? contactEmails : ["gabin.binay@gmail.com", "hernancm68@hotmail.com"];
+    const toEmails = mailsDuBureau(dbD);
 
     // 🚫 Expéditeur bloqué par le bureau : succès simulé (comme pour un robot), rien n'est enregistré ni envoyé.
     // Les tentatives apparaissent dans « Requêtes bloquées » du Journal.
@@ -6199,9 +6661,12 @@ async function traiter(req: Request): Promise<Response> {
 
     const membres = (d.membres || []) as Record<string, unknown>[];
     const before = membres.length;
-    // On garde les payés + les personnes mises « en attente » par le bureau (jamais supprimées automatiquement)
-    const kept = membres.filter((m) => m.ok === true || m.enAttente === true);
-    const removedList = membres.filter((m) => m.ok !== true && m.enAttente !== true);
+    // On garde les payés, les personnes mises « en attente » par le bureau (jamais supprimées automatiquement)
+    // et celles dont la demande vient d'être acceptée : elles ont 15 jours pour payer, même après la date limite
+    const accordRecent = new Date(Date.now() - JOURS_POUR_PAYER * 86_400_000).toISOString();
+    const garder = (m: Record<string, unknown>) => m.ok === true || m.enAttente === true || String(m.accepteLe || "") > accordRecent;
+    const kept = membres.filter(garder);
+    const removedList = membres.filter((m) => !garder(m));
     const removed = removedList.length;
 
     if (removed === 0) return json({ ok: true, tournoisArchives: tournoisArchives.length, removed: 0, reason: "Aucun membre à supprimer." });
@@ -6217,6 +6682,7 @@ async function traiter(req: Request): Promise<Response> {
     d.membres = kept;
     const { error: saveError } = await saveDB(d);
     if (saveError) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    alerterProprietaire(d, "adherents", `🧹 ${removed} non payé${removed > 1 ? "s" : ""} retiré${removed > 1 ? "s" : ""}`, `Date limite passée : ${removedList.map((m) => m.nom).join(", ")}. Leurs fiches restent dans les anciens adhérents.`, "nettoyage");
 
     // Notifier les admins par email
     const brevoKey = Deno.env.get("BREVO_API_KEY");
@@ -6264,12 +6730,10 @@ async function traiter(req: Request): Promise<Response> {
     // La liste part par mail au propriétaire ; la réponse ne donne que le nombre (elle s'affiche dans GitHub, qui est public).
     let bloques: number | undefined;
     if (body.bloques === true) {
-      const rep = await fetch("https://api.brevo.com/v3/smtp/blockedContacts?limit=100", { headers: { "api-key": cleBrevo, accept: "application/json" } });
-      if (rep.ok) {
-        const liste = ((await rep.json()).contacts || []) as { email?: string; reason?: { code?: string }; blockedAt?: string }[];
+      const liste = await lireAdressesBloquees(cleBrevo);
+      if (liste) {
         bloques = liste.length;
-        const RAISONS: Record<string, string> = { unsubscribedViaEmail: "a cliqué sur « Se désabonner »", unsubscribedViaMA: "désabonné", unsubscribedViaApi: "désabonné", hardBounce: "adresse qui n'existe pas ou plus", contactFlaggedAsSpam: "a cliqué sur « Spam »", adminBlocked: "bloqué à la main dans Brevo" };
-        const lignes = liste.map((c) => `${c.email || "?"} : ${RAISONS[String(c.reason?.code || "")] || c.reason?.code || "raison inconnue"}${c.blockedAt ? ` (${new Date(c.blockedAt).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })})` : ""}`);
+        const lignes = liste.map((c) => `${c.email} : ${c.raison}${c.le ? ` (${new Date(c.le).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })})` : ""}`);
         await envoyer({
           sujet: `Contrôle des mails du site : ${bloques === 0 ? "aucune adresse bloquée" : `${bloques} adresse${bloques > 1 ? "s" : ""} bloquée${bloques > 1 ? "s" : ""}`}`,
           html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;"><p>${bloques === 0 ? "Aucune adresse n'est bloquée chez Brevo : tout le monde peut recevoir les mails du site." : "Ces personnes ne reçoivent plus les mails du site (bloquées chez Brevo) :"}</p>${bloques ? `<ul>${lignes.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : ""}</div>`,
@@ -6364,6 +6828,7 @@ async function traiter(req: Request): Promise<Response> {
       const { error: saveErr } = await saveDB(fd);
       if (saveErr) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
       club = fc;
+      alerterProprietaire(fd, "tournois", `🏸 ${ft!.name}`, `${fc.nom} a enregistré ses équipes (${binomes.length} binôme${binomes.length > 1 ? "s" : ""} sur ${quota}).`, `interclub-${tId}-${cId}`);
     }
 
     // 🏁 Saisie d'un score par un club (uniquement pour les matchs de ses équipes)
@@ -6763,6 +7228,7 @@ async function traiter(req: Request): Promise<Response> {
       club.updatedAt = new Date().toISOString();
       const { error: e } = await saveDB(d);
       if (e) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
+      alerterProprietaire(d, "tournois", `🏸 ${tournoi!.name}`, `${moi.nom} / ${partenaire.nom} : inscrits (${binomes.length + 1} sur ${club.quota}).`, `interne-${tournoi!.id}-${membreId}`, email);
     }
 
     if (action === "membre_interne_retrait") {
@@ -6772,6 +7238,7 @@ async function traiter(req: Request): Promise<Response> {
       }
       const { error: e } = await saveDB(d);
       if (e) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
+      alerterProprietaire(d, "tournois", `🏸 ${tournoi!.name}`, `${moi.nom} a retiré son binôme.`, `interne-${tournoi!.id}-${membreId}`, email);
     }
 
     if (action === "membre_interne_score") {
@@ -7151,11 +7618,13 @@ async function traiter(req: Request): Promise<Response> {
     d.tshirtOrders = orders;
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    alerterProprietaire(d, "tshirts", existingIdx !== -1 ? "👕 Commande de t-shirt modifiée" : "👕 Nouvelle commande de t-shirt",
+      `${fullName} : ${[`taille ${taille}`, couleur, nomFloque && `flocage « ${nomFloque} »`].filter(Boolean).join(", ")}.`, `tshirt-${newOrder.id}`, email);
     return json({ ok: true });
   }
 
-  // 👕 Récupère la commande t-shirt du membre connecté
-  if (action === "tshirt_my_order") {
+  // 👕 Récupère la commande t-shirt du membre connecté (tshirt_bon : son bon de retrait en PDF, le même que dans les mails)
+  if (action === "tshirt_my_order" || action === "tshirt_bon") {
     const email = sanitize(String(body.email || "")).toLowerCase();
     const code = sanitize(String(body.code || ""));
     const membreId = String(body.membreId || "");
@@ -7167,6 +7636,12 @@ async function traiter(req: Request): Promise<Response> {
     if (!membre) return json({ ok: false, reason: "Session invalide." }, 403);
     const orders = (d.tshirtOrders || []) as Record<string, unknown>[];
     const my = orders.find((o) => o.membreId === String(membre.id)) || null;
+    if (action === "tshirt_bon") {
+      if (my?.paid !== true) return json({ ok: false, reason: "Le bon de retrait est disponible une fois le t-shirt payé." }, 403);
+      const pdf = bonRetraitTshirt(my, d).attachments?.[0];
+      if (!pdf) return json({ ok: false, reason: "Le bon n'a pas pu être préparé. Il est aussi joint au mail de confirmation du paiement." }, 500);
+      return json({ ok: true, fichier: pdf.filename, base64: pdf.content });
+    }
     // 👤 Sexe connu sur la fiche adhérent (si rempli) — sert à filtrer les tailles côté client
     const sexeMembre = String(membre.sexe || "").toUpperCase();
     const membreSexe: "H" | "F" | null = sexeMembre === "H" || sexeMembre === "F" ? (sexeMembre as "H" | "F") : null;
@@ -7202,7 +7677,7 @@ async function traiter(req: Request): Promise<Response> {
   // 🔕 Désinscription depuis la page saccb.fr/desabonnement (bouton de confirmation)
   // ─── 🔔 [ADMIN] Alertes sur le téléphone : clé publique, activer, désactiver, état ───
   // Chaque admin gère SES appareils. Autorisé aux admins en lecture seule (rien du club n'est modifié).
-  if (action === "admin_alertes_cle" || action === "admin_alertes_abonner" || action === "admin_alertes_desabonner" || action === "admin_alertes_etat") {
+  if (action === "admin_alertes_cle" || action === "admin_alertes_abonner" || action === "admin_alertes_desabonner" || action === "admin_alertes_etat" || action === "admin_alertes_choix") {
     const { data } = await loadDB();
     if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
     const d = data.data as Record<string, unknown>;
@@ -7219,7 +7694,17 @@ async function traiter(req: Request): Promise<Response> {
     const endpoint = String(ab.endpoint || body.endpoint || "").slice(0, 1000);
     const abonnements = (await lireCoffre<AbonnementAlerte[]>(sb, COFFRE_ABONNEMENTS)) ?? [];
     if (action === "admin_alertes_etat") {
-      return json({ ok: true, actif: !!endpoint && abonnements.some((x) => x.endpoint === endpoint && x.email === qui) });
+      const ici = abonnements.find((x) => endpoint && x.endpoint === endpoint && x.email === qui);
+      return json({ ok: true, actif: !!ici, ...(qui === JOURNAL_PROPRIETAIRE ? { coupees: ici?.coupees ?? [] } : {}) });
+    }
+    if (action === "admin_alertes_choix") {
+      // Couper ou remettre une famille d'alertes sur CET appareil (propriétaire : lui seul les reçoit toutes)
+      const ici = abonnements.find((x) => endpoint && x.endpoint === endpoint && x.email === qui);
+      if (qui !== JOURNAL_PROPRIETAIRE || !ici) return json({ ok: false, reason: "Active d'abord les alertes sur cet appareil." }, 403);
+      const voulues = Array.isArray(body.coupees) ? (body.coupees as unknown[]).map(String) : [];
+      ici.coupees = FAMILLES_ALERTES.filter((f) => voulues.includes(f));
+      if (!(await ecrireCoffre(sb, COFFRE_ABONNEMENTS, abonnements))) return json({ ok: false, reason: "Erreur d'enregistrement, réessaie." }, 500);
+      return json({ ok: true, coupees: ici.coupees });
     }
     if (action === "admin_alertes_desabonner") {
       const reste = abonnements.filter((x) => !(x.endpoint === endpoint && x.email === qui));
@@ -7236,7 +7721,8 @@ async function traiter(req: Request): Promise<Response> {
     const autres = abonnements.filter((x) => x.endpoint !== endpoint);
     if (autres.filter((x) => x.email === qui).length >= 10) return json({ ok: false, reason: "Déjà 10 appareils pour ce compte : désactive les alertes sur un ancien téléphone d'abord." }, 400);
     if (autres.length >= 100) return json({ ok: false, reason: "Trop d'appareils enregistrés." }, 400);
-    const nouvel: AbonnementAlerte = { email: qui, endpoint, p256dh, auth, appareil, le: new Date().toISOString() };
+    const coupees = abonnements.find((x) => x.endpoint === endpoint && x.email === qui)?.coupees; // réactivation : ses choix restent
+    const nouvel: AbonnementAlerte = { email: qui, endpoint, p256dh, auth, appareil, le: new Date().toISOString(), ...(coupees ? { coupees } : {}) };
     if (!(await ecrireCoffre(sb, COFFRE_ABONNEMENTS, [...autres, nouvel]))) return json({ ok: false, reason: "Erreur d'enregistrement, réessaie." }, 500);
     // 🕵️ Journal (privé) : on note l'activation, jamais l'adresse d'envoi
     try {
@@ -7247,7 +7733,7 @@ async function traiter(req: Request): Promise<Response> {
     let essai = 0;
     try {
       const k = await clesVapid(sb);
-      if (k) essai = await envoyerAlerte(nouvel, k, { titre: "✅ Alertes activées", corps: "Tu recevras ici les nouvelles questions AG, les messages reçus et les demandes de changement de t-shirt.", badge: pastillesAdminServeur(d, qui), url: "/admin/", tag: "bienvenue" });
+      if (k) essai = await envoyerAlerte(nouvel, k, { titre: "✅ Alertes activées", corps: qui === JOURNAL_PROPRIETAIRE ? "Tu recevras ici ce qui se passe sur le site, et les problèmes dès qu'il y en a un." : "Tu recevras ici les questions, les messages, les demandes de changement de t-shirt et les demandes d'inscription.", badge: pastillesAdminServeur(d, qui), url: "/admin/", tag: "bienvenue" });
     } catch { /* l'alerte de bienvenue n'est pas indispensable */ }
     return json({ ok: true, essai });
   }
@@ -7653,7 +8139,7 @@ async function traiter(req: Request): Promise<Response> {
     const d = data.data as Record<string, unknown>;
     const membres = (d.membres || []) as Record<string, unknown>[];
     // La fiche visée doit correspondre à l'email ET au code (comptes groupés : même email, même code)
-    const m = membres.find((x) => String(x.id) === membreId && String(x.email || "").toLowerCase() === email);
+    const m = [...membres, ...demandesInscription(d)].find((x) => String(x.id) === membreId && String(x.email || "").toLowerCase() === email);
     // Code d'adhérent de la fiche, ou code admin du même email (admin qui est aussi étudiant)
     const adminCreds = (d.adminCredentials || []) as { email: string; code: string }[];
     const autorise = !!m && ((await verifyCode(m.code as string, code)) || !!(await findAdminCredByCredentials(adminCreds, email, code)));
@@ -7673,6 +8159,8 @@ async function traiter(req: Request): Promise<Response> {
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
     if (old?.path) await supabaseAdmin.storage.from("justificatifs").remove([old.path]).catch(() => {});
+    // (envoyé dans la foulée de l'inscription : l'alerte d'inscription suffit ; l'identifiant est l'heure de création)
+    if (!(Date.now() - Number(m.id) < 15 * 60_000)) alerterProprietaire(d, "adherents", "🎓 Justificatif reçu", `${m.nom} a envoyé son justificatif de scolarité.`, `justificatif-${m.id}`, email);
     return json({ ok: true });
   }
 
@@ -8903,41 +9391,9 @@ async function traiter(req: Request): Promise<Response> {
       return json({ ok: false, reason: "Email de destination invalide. Configurez-le dans les parametres de sauvegarde." });
     }
 
-    // Generer le JSON de sauvegarde
-    const backupJson = JSON.stringify(d, null, 2);
-    const backupBase64 = btoa(unescape(encodeURIComponent(backupJson)));
-    const ts = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-    const filename = `saccb_backup_${ts}.txt`;
-
-    // Compter les stats
-    const nbMembres = Array.isArray(d.membres) ? (d.membres as unknown[]).length : 0;
-    const nbTournois = Array.isArray(d.config_tournois) ? (d.config_tournois as unknown[]).length : 0;
-
-    // Envoyer via sendBrevo (avec fallback Resend)
-    const sendRes = await sendBrevo(brevoKey, {
-      from: "SACCB Backup <contact@saccb.fr>",
-      to: [destEmail],
-      subject: `Sauvegarde SACCB — ${dateFr(new Date())}`,
-      html: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 0 auto; padding: 30px 20px;">
-          <div style="background: #1e3a5f; border-radius: 12px; padding: 20px 24px; text-align: center; margin-bottom: 24px;">
-            <h1 style="margin: 0; color: white; font-size: 20px;">Sauvegarde SACCB</h1>
-          </div>
-          <p style="color: #334155; font-size: 14px; line-height: 1.6;">
-            Voici la sauvegarde complète de la base de données SACCB au <strong>${new Date().toLocaleDateString("fr-FR")}</strong>.
-          </p>
-          <div style="background: #f1f5f9; border-radius: 8px; padding: 16px; margin: 16px 0;">
-            <p style="margin: 0; font-size: 13px; color: #475569;">
-              <strong>${nbMembres}</strong> adhérent${nbMembres > 1 ? "s" : ""} |
-              <strong>${nbTournois}</strong> tournoi${nbTournois > 1 ? "s" : ""}
-            </p>
-          </div>
-          <p style="color: #64748b; font-size: 12px;">
-            Le fichier JSON en pièce jointe peut être utilisé pour restaurer la base via le panneau admin (bouton « Restaurer »).
-          </p>
-        </div>
-      `,
-      attachments: [{ filename, content: backupBase64 }],
+    const sendRes = await envoyerSauvegardeMail(brevoKey, d, destEmail, {
+      fichier: "saccb_backup", sujet: `Sauvegarde SACCB — ${dateFr(new Date())}`, titre: "Sauvegarde SACCB",
+      intro: `Voici la sauvegarde de la base du site au <strong>${dateFr(new Date())}</strong>.`, note: NOTE_RESTAURER,
     });
 
     if (!sendRes.ok) {
@@ -8965,54 +9421,28 @@ async function traiter(req: Request): Promise<Response> {
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
     const d = data.data as Record<string, unknown>;
 
+    const pc = await surveillerSauvegardePC(d, () => saveDB(d), typeof body.heure === "number" ? body.heure : heureParis());
+
     const backupConfig = d.backupEmailConfig as Record<string, unknown> | undefined;
     if (!backupConfig || backupConfig.enabled !== true || !backupConfig.email) {
-      return json({ ok: false, reason: "Backup email non active." });
+      return json({ ok: true, pc, mensuelle: "non activée" });
     }
 
     // Verifier si le dernier envoi date de plus de 30 jours
     const lastSent = backupConfig.lastSentAt ? new Date(String(backupConfig.lastSentAt)).getTime() : 0;
     const daysSinceLast = (Date.now() - lastSent) / (1000 * 60 * 60 * 24);
     if (daysSinceLast < 28) {
-      return json({ ok: false, reason: `Dernier envoi il y a ${Math.floor(daysSinceLast)} jours (< 28j).` });
+      return json({ ok: true, pc, mensuelle: `dernier envoi il y a ${Math.floor(daysSinceLast)} jours` });
     }
 
     // Declencher l'envoi (meme logique que send_backup_email mais sans auth)
     const brevoKey = Deno.env.get("BREVO_API_KEY");
     if (!brevoKey) return json({ ok: false, reason: "Service email non configure." });
 
-    const destEmail = String(backupConfig.email);
-    const backupJson = JSON.stringify(d, null, 2);
-    const backupBase64 = btoa(unescape(encodeURIComponent(backupJson)));
-    const ts = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-    const filename = `saccb_auto_backup_${ts}.txt`;
-    const nbMembres = Array.isArray(d.membres) ? (d.membres as unknown[]).length : 0;
-    const nbTournois = Array.isArray(d.config_tournois) ? (d.config_tournois as unknown[]).length : 0;
-
-    const sendRes = await sendBrevo(brevoKey, {
-      from: "SACCB Backup Auto <contact@saccb.fr>",
-      to: [destEmail],
-      subject: `[Auto] Sauvegarde SACCB — ${dateFr(new Date())}`,
-      html: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 0 auto; padding: 30px 20px;">
-          <div style="background: linear-gradient(135deg, #059669, #047857); border-radius: 12px; padding: 20px 24px; text-align: center; margin-bottom: 24px;">
-            <h1 style="margin: 0; color: white; font-size: 20px;">Sauvegarde automatique SACCB</h1>
-          </div>
-          <p style="color: #334155; font-size: 14px; line-height: 1.6;">
-            Sauvegarde mensuelle automatique du <strong>${new Date().toLocaleDateString("fr-FR")}</strong>.
-          </p>
-          <div style="background: #f1f5f9; border-radius: 8px; padding: 16px; margin: 16px 0;">
-            <p style="margin: 0; font-size: 13px; color: #475569;">
-              <strong>${nbMembres}</strong> adhérent${nbMembres > 1 ? "s" : ""} |
-              <strong>${nbTournois}</strong> tournoi${nbTournois > 1 ? "s" : ""}
-            </p>
-          </div>
-          <p style="color: #64748b; font-size: 12px;">
-            Cet email est envoyé automatiquement chaque mois. Vous pouvez désactiver cette fonctionnalité dans les paramètres de sauvegarde du panneau admin.
-          </p>
-        </div>
-      `,
-      attachments: [{ filename, content: backupBase64 }],
+    const sendRes = await envoyerSauvegardeMail(brevoKey, d, String(backupConfig.email), {
+      fichier: "saccb_auto_backup", sujet: `[Auto] Sauvegarde SACCB — ${dateFr(new Date())}`, titre: "Sauvegarde automatique SACCB",
+      intro: `Sauvegarde mensuelle automatique du <strong>${dateFr(new Date())}</strong>.`,
+      note: `${NOTE_RESTAURER} Ce mail part tout seul chaque mois ; il se désactive au même endroit.`,
     });
 
     if (!sendRes.ok) return json({ ok: false, reason: "Erreur d'envoi." });
@@ -9020,7 +9450,7 @@ async function traiter(req: Request): Promise<Response> {
     d.backupEmailConfig = { ...backupConfig, lastSentAt: new Date().toISOString() };
     await saveDB(d);
 
-    return json({ ok: true, message: "Backup automatique envoye." });
+    return json({ ok: true, pc, mensuelle: "envoyée" });
   }
 
   // ─── ACTION: Toggle mode présentation (code secret via env var) ───

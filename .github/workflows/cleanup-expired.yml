@@ -18,3 +18,13 @@ jobs:
             -d "{\"action\": \"cleanup_expired\", \"secret\": \"${{ secrets.CRON_SECRET }}\"}" \
             https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api)
           echo "Réponse : $RESPONSE"
+          echo "$RESPONSE" | grep -q '"ok":true'
+
+      - name: En cas d'échec, notification au propriétaire du site
+        if: failure()
+        run: |
+          curl -s --max-time 30 -X POST \
+            -H "Content-Type: application/json" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -d "{\"action\": \"signaler_probleme\", \"quoi\": \"nettoyage\", \"secret\": \"${{ secrets.CRON_SECRET }}\"}" \
+            https://jsceiujlopxgsjlxbvyu.supabase.co/functions/v1/public-api

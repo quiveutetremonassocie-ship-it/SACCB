@@ -5,6 +5,7 @@ import { CalendarCog, RefreshCw, Lock, Unlock, UserPlus, MessageCircle, Archive,
 import { DB, QUOTA_DEFAULT, SeasonArchive, ADMIN_SECTIONS, ClubConfig, ScheduleSlot, DEFAULT_HORAIRES, getEffectivePrix, getMontantMembre } from "@/lib/types";
 import { adminNotifyNewSeason, adminClassementBwfMaj, adminCopieServeur, adminExportBackup } from "@/lib/db";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
+import { AccesInscriptions, prevenirLaListe } from "./DemandesInscription";
 import ArchiveEditModal from "./ArchiveEditModal";
 import { archiverSaison } from "@/lib/archivesSaison";
 import { premierDuMois } from "@/lib/premierDuMois";
@@ -47,7 +48,9 @@ export default function SeasonSettings({
   adminCode,
   readOnly,
   avantNouvelleSaison,
+  peutInviter,
 }: {
+  peutInviter: boolean; // a accès aux adhérents : peut noter des personnes attendues
   /** 📄 Boutons des documents de la saison qui se termine (affichés au-dessus de « Démarrer une nouvelle saison ») */
   avantNouvelleSaison?: React.ReactNode;
   db: DB;
@@ -100,8 +103,15 @@ export default function SeasonSettings({
     alert("Paramètres mis à jour !");
   }
 
+  const listeAttente = () => prevenirLaListe({ db, onRefresh, adminEmail, adminCode });
   async function toggle() {
-    await onPersist({ ...db, insc_open: !db.insc_open });
+    const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+    // Date limite déjà passée : à garder, elle refermerait les inscriptions toute seule et retirerait les non-payés
+    const dateFinie = !db.insc_open && !!db.insc_close_date && db.insc_close_date < aujourdhui;
+    if (dateFinie && !confirm("Ouvrir les inscriptions ?\n\nLa date limite notée est déjà passée : elle sera enlevée, et les inscriptions resteront ouvertes jusqu'à ce que tu les fermes. Tu peux mettre une nouvelle date juste au-dessus.")) return;
+    if (dateFinie) setInscCloseDate("");
+    await onPersist({ ...db, insc_open: !db.insc_open, ...(dateFinie ? { insc_close_date: undefined } : {}) });
+    if (!db.insc_open) await listeAttente();
   }
 
   /** 💾 Télécharge la sauvegarde complète du site avant une grosse opération. false = l'admin préfère annuler. */
@@ -180,8 +190,7 @@ export default function SeasonSettings({
   async function reopenForDays() {
     const daysStr = prompt(
       "Rouvrir les inscriptions pendant combien de jours ?\n\n" +
-      "Exemple : 5 → ouvre maintenant et ferme automatiquement dans 5 jours.\n" +
-      "Les rappels J-5/J-1 partiront automatiquement aux non-payés.",
+      "Exemple : 5 → ouvre maintenant et ferme automatiquement dans 5 jours.",
       "5"
     );
     if (!daysStr) return;
@@ -212,6 +221,7 @@ export default function SeasonSettings({
       seasonRemindersDisabled: true, // pas de rappels J-X aux adhérents existants
     });
     alert(`✅ Inscriptions rouvertes jusqu'au ${formatted}.\n\nLes rappels automatiques sont désactivés pendant cette période.`);
+    await listeAttente();
   }
 
   async function newSeason() {
@@ -366,7 +376,7 @@ export default function SeasonSettings({
           📅 Date limite d&apos;inscription
         </label>
         <input type="date" className="input w-full" value={inscCloseDate} onChange={(e) => setInscCloseDate(e.target.value)} disabled={readOnly} />
-        <p className="text-xs text-slate-400 mt-1">Des rappels automatiques seront envoyés aux abonnés aux news à J-30 et J-15.</p>
+        <p className="text-xs text-slate-400 mt-1">Rappel automatique aux non-payés 30, 15, 5 et 1 jour avant. Les inscriptions se ferment le lendemain.</p>
       </div>
 
       <div className="mb-3">
@@ -482,6 +492,8 @@ export default function SeasonSettings({
           </button>
         </div>
       )}
+      <AccesInscriptions db={db} onPersist={onPersist} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} peutInviter={peutInviter} />
+
       {!readOnly && (
         <details className="mt-6 rounded-xl border border-red-200 bg-red-50/50 p-3">
           <summary className="cursor-pointer text-sm font-semibold text-red-700">Zone dangereuse</summary>

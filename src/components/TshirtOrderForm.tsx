@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Shirt, CheckCircle2, RefreshCw } from "lucide-react";
-import { fetchPublicDB, memberDemandeChangementTshirt, memberGetMyTshirtOrder, memberSubmitTshirtOrder } from "@/lib/db";
+import { Shirt, CheckCircle2, FileDown, RefreshCw } from "lucide-react";
+import { fetchPublicDB, memberBonRetrait, memberDemandeChangementTshirt, memberGetMyTshirtOrder, memberSubmitTshirtOrder } from "@/lib/db";
 import { TSHIRT_SIZES_DEFAULT, type TshirtOrder, type TshirtPhoto } from "@/lib/types";
 import { premierDuMois } from "@/lib/premierDuMois";
 
@@ -56,6 +56,19 @@ export default function TshirtOrderForm({
   const [taille, setTaille] = useState<Taille>("M");
   const [nomFloque, setNomFloque] = useState("");
   const [editMode, setEditMode] = useState(false);
+  const [bonEnCours, setBonEnCours] = useState(false); // 🎫 téléchargement du bon en PDF
+  async function telechargerBon() {
+    setBonEnCours(true);
+    const r = await memberBonRetrait(email, code, membreId);
+    setBonEnCours(false);
+    if (!r.ok || !r.base64) { alert(r.reason || "Le bon n'a pas pu être téléchargé. Il est aussi joint au mail de confirmation du paiement."); return; }
+    const octets = Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0));
+    const lien = document.createElement("a");
+    lien.href = URL.createObjectURL(new Blob([octets], { type: "application/pdf" }));
+    lien.download = r.fichier || "bon-de-retrait.pdf";
+    lien.click();
+    setTimeout(() => URL.revokeObjectURL(lien.href), 60_000);
+  }
   // 🙋 Demande de changement (commande payée)
   const [demandeOuverte, setDemandeOuverte] = useState(false);
   const [demandeTexte, setDemandeTexte] = useState("");
@@ -299,6 +312,9 @@ export default function TshirtOrderForm({
               </dl>
               <p className="bg-[#E8F6EF] text-[#157A55] font-bold text-sm px-3 py-1.5">✓ Payé</p>
             </div>
+            <button type="button" onClick={telechargerBon} disabled={bonEnCours} className="btn-primary w-full mt-2 disabled:opacity-50">
+              <FileDown className="w-4 h-4" aria-hidden="true" /> {bonEnCours ? "Préparation…" : "Télécharger mon bon (PDF)"}
+            </button>
           </>
         ) : paymentUrl ? (
           <div className="mt-3">

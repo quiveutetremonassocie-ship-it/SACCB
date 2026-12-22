@@ -2,14 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Bell, BellOff, X } from "lucide-react";
-import { adminAlertesAbonner, adminAlertesCle, adminAlertesDesabonner, adminAlertesEtat } from "@/lib/db";
+import { adminAlertesAbonner, adminAlertesChoix, adminAlertesCle, adminAlertesDesabonner, adminAlertesEtat } from "@/lib/db";
 
 /**
- * 🔔 Alertes sur le téléphone de l'admin : une notification à chaque nouvelle question AG, nouveau message
- * ou demande de changement de t-shirt, et le chiffre rouge sur le logo de l'appli SACCB.
+ * 🔔 Alertes sur le téléphone de l'admin : une notification à chaque chose à traiter (question, message, demande)
+ * et le chiffre rouge sur le logo de l'appli SACCB. Le propriétaire du site reçoit tout ce qui se passe, et choisit ici.
  * Chaque admin l'active sur SES appareils ; les adhérents ne reçoivent jamais rien.
  */
 type Etat = "chargement" | "cache" | "indisponible" | "installer" | "refusees" | "inactives" | "actives";
+const FAMILLES = [
+  ["problemes", "Problèmes du site", "sauvegarde manquante, site en panne, mail ou paiement en échec, connexion d'un admin"],
+  ["adherents", "Adhérents", "demandes et inscriptions, cotisations, coordonnées changées"],
+  ["tournois", "Tournois", "inscriptions et retraits de binômes, équipes des clubs"],
+  ["tshirts", "T-shirts", "commandes, paiements, demandes de changement"],
+  ["messages", "Messages", "formulaire de contact, questions au bureau, AG et FAQ"],
+] as const;
 const CLE_MASQUE = "saccb_alertes_plus_tard";
 /** « Plus tard » : la carte revient au bout de 30 jours */
 const masqueeRecemment = () => Date.now() - Number(localStorage.getItem(CLE_MASQUE) || 0) < 30 * 86_400_000;
@@ -38,6 +45,18 @@ export default function AlertesTelephone({ adminEmail, adminCode }: { adminEmail
   const [etat, setEtat] = useState<Etat>("chargement");
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState("");
+  const [coupees, setCoupees] = useState<string[] | null>(null); // null : pas le propriétaire, rien à choisir
+  const [choix, setChoix] = useState(false);
+  async function basculer(famille: string) {
+    const sub = await regRef.current?.pushManager.getSubscription();
+    if (!adminEmail || !adminCode || !coupees || !sub) return;
+    const avant = coupees;
+    const suivantes = avant.includes(famille) ? avant.filter((f) => f !== famille) : [...avant, famille];
+    setErreur("");
+    setCoupees(suivantes); // tout de suite à l'écran, remis comme avant si le serveur refuse
+    const r = await adminAlertesChoix(adminEmail, adminCode, sub.endpoint, suivantes);
+    if (!r.ok) { setCoupees(avant); setErreur(r.reason || "Pas enregistré, réessaie."); }
+  }
   const regRef = useRef<ServiceWorkerRegistration | null>(null);
   const cleRef = useRef<string | null>(null);
 
@@ -60,6 +79,7 @@ export default function AlertesTelephone({ adminEmail, adminCode }: { adminEmail
         const sub = await reg.pushManager.getSubscription();
         if (sub && Notification.permission === "granted") {
           const e = await adminAlertesEtat(adminEmail, adminCode, sub.endpoint);
+          if (!annule) setCoupees(e.coupees ?? null);
           if (e.ok && e.actif) return fixer("actives");
         }
       } catch { /* on propose quand même le bouton */ }
@@ -91,6 +111,8 @@ export default function AlertesTelephone({ adminEmail, adminCode }: { adminEmail
       const r = await adminAlertesAbonner(adminEmail, adminCode, sub.toJSON(), nomAppareil());
       if (!r.ok) throw new Error(r.reason || "Activation impossible, réessaie.");
       localStorage.removeItem(CLE_MASQUE);
+      regRef.current = reg;
+      setCoupees((await adminAlertesEtat(adminEmail, adminCode, sub.endpoint)).coupees ?? null);
       setEtat("actives");
     } catch (e) {
       setErreur(e instanceof Error && e.message ? e.message : "Activation impossible, réessaie.");
@@ -126,11 +148,26 @@ export default function AlertesTelephone({ adminEmail, adminCode }: { adminEmail
 
   if (etat === "actives") {
     return (
-      <p className="flex items-center gap-2 text-sm text-slate-600 px-1">
-        <Bell className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-        <span className="flex-1">Alertes activées sur cet appareil.</span>
-        <button onClick={desactiver} disabled={enCours} className="text-slate-500 underline underline-offset-4 hover:text-slate-700 disabled:opacity-50">Désactiver</button>
-      </p>
+      <div>
+        <p className="flex items-center gap-3 text-sm text-slate-600 px-1">
+          <Bell className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+          <span className="flex-1">Alertes activées sur cet appareil.</span>
+          {coupees && <button onClick={() => setChoix(!choix)} aria-expanded={choix} className="font-semibold text-[#007DB0] underline underline-offset-4">Choisir</button>}
+          <button onClick={desactiver} disabled={enCours} className="text-slate-500 underline underline-offset-4 hover:text-slate-700 disabled:opacity-50">Désactiver</button>
+        </p>
+        {coupees && choix && (
+          <fieldset className="mt-2 bg-white rounded-xl border border-[#D3DEE6] divide-y divide-[#E3EBF1]">
+            <legend className="sr-only">Alertes à recevoir sur cet appareil</legend>
+            {FAMILLES.map(([id, nom, detail]) => (
+              <label key={id} className="grid grid-cols-[auto_1fr] gap-3 px-4 py-3 cursor-pointer">
+                <input type="checkbox" className="mt-0.5 w-5 h-5 shrink-0" checked={!coupees.includes(id)} onChange={() => basculer(id)} />
+                <span className="text-sm"><b className="text-[#0F1B26]">{nom}</b><span className="block text-slate-600">{detail}</span></span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {erreur && <p className="text-sm text-red-700 mt-2 px-1" role="alert">{erreur}</p>}
+      </div>
     );
   }
 
@@ -143,7 +180,7 @@ export default function AlertesTelephone({ adminEmail, adminCode }: { adminEmail
         <h2 id="titre-alertes" className="font-bold text-[#0F1B26]">Alertes sur ton téléphone</h2>
         {etat === "inactives" && (
           <>
-            <p className="text-sm text-slate-600 mt-0.5">Une notification et un chiffre rouge sur le logo SACCB à chaque nouvelle question AG, nouveau message ou demande de changement de t-shirt.</p>
+            <p className="text-sm text-slate-600 mt-0.5">Une notification et un chiffre rouge sur le logo SACCB dès qu&apos;il y a quelque chose à traiter : demande d&apos;inscription, message, question, changement de t-shirt.</p>
             <button onClick={activer} disabled={enCours} className="btn-primary mt-3 !py-2 !px-4 text-sm disabled:opacity-50">
               {enCours ? "Activation…" : "Activer les alertes"}
             </button>
