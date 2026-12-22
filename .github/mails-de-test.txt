@@ -1,0 +1,1 @@
+Envoi du 2026-12-22 : exemplaires de contrôle des mails, au propriétaire du site seulement (voir .github/workflows/mails-de-test.yml).
