@@ -18,6 +18,7 @@ self.addEventListener("push", (event) => {
       badge: "/favicon.png",
       tag: m.tag || "saccb-admin",
       renotify: true,
+      ...(m.urgent ? { requireInteraction: true, vibrate: [400, 150, 400, 150, 400] } : {}), // 🚨 reste affichée jusqu'à ce qu'on la touche
       data: { url: m.url || "/admin/" },
     });
   })());

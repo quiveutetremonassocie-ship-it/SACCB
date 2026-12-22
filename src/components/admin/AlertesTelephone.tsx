@@ -11,7 +11,7 @@ import { adminAlertesAbonner, adminAlertesChoix, adminAlertesCle, adminAlertesDe
  */
 type Etat = "chargement" | "cache" | "indisponible" | "installer" | "refusees" | "inactives" | "actives";
 const FAMILLES = [
-  ["problemes", "Problèmes du site", "sauvegarde manquante, site en panne, mail ou paiement en échec, connexion d'un admin"],
+  ["problemes", "Problèmes du site", "site en panne, mail ou paiement en échec, connexion d'un admin"],
   ["adherents", "Adhérents", "demandes et inscriptions, cotisations, coordonnées changées"],
   ["tournois", "Tournois", "inscriptions et retraits de binômes, équipes des clubs"],
   ["tshirts", "T-shirts", "commandes, paiements, demandes de changement"],

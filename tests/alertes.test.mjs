@@ -153,7 +153,7 @@ test("sauvegarde du PC à l'heure : aucun mail, aucune alerte, aucune écriture"
   assert.deepEqual([mails().length, recues.length, etat.ecritures], [0, 0, 0]);
 });
 
-test("PC en panne : notification et sauvegarde complète par mail, une fois par jour, jusqu'à ce que le PC reprenne", async () => {
+test("PC en panne : notification urgente (répétée toutes les 4 h) et sauvegarde complète par mail, une fois par jour, jusqu'à ce que le PC reprenne", async () => {
   activer({ proprio: PROPRIO });
   etat.base.sauvegardePC = new Date(Date.now() - 27 * H).toISOString();
   etat.base.twoFAPending = { code: "SECRET-2FA" };
@@ -166,7 +166,8 @@ test("PC en panne : notification et sauvegarde complète par mail, une fois par 
   assert.ok(!JSON.stringify(copie).includes("SECRET-2FA"));
   for (const h of [9, 11, 13, 15]) { avancerHorloge(2 * H); await surveiller(h); }
   assert.equal(mails().length, 1, "un seul mail par jour");
-  assert.equal(recues.length, 1, "une seule notification par jour");
+  assert.equal(recues.length, 2, "urgent : à 9 h, puis à 13 h");
+  assert.ok(recues.every((r) => r.urgent === true && /URGENT/.test(r.titre)));
   avancerHorloge(20 * H);
   await surveiller(9);
   assert.equal(mails().length, 2, "le lendemain, un nouveau mail");
@@ -177,6 +178,18 @@ test("PC en panne : notification et sauvegarde complète par mail, une fois par 
   await surveiller();
   assert.equal(recues.filter((r) => /refonctionne/.test(r.titre)).length, 1);
   assert.equal(etat.base.sauvegardeSecours, undefined);
+});
+
+test("PC en panne : une simple visite du site suffit à déclencher l'alerte, même famille coupée, une seule fois", async () => {
+  activer({ proprio: PROPRIO, admin: ADMIN.email }, { proprio: ["problemes"] });
+  etat.base.sauvegardePC = new Date(Date.now() - 27 * H).toISOString();
+  const h = Number(new Date(Date.now()).toLocaleString("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hour12: false })) % 24;
+  if (h < 8 || h > 20) avancerHorloge(((34 - h) % 24) * H); // en journée
+  for (let i = 0; i < 3; i++) assert.ok(!(await appeler({ action: "fetch_public" })).texte.includes("sauvegardePC"));
+  for (let i = 0; i < 100 && recues.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(recues.map((r) => [r.tel, r.urgent]), [["proprio", true]]);
+  assert.equal(mails().length, 1);
 });
 
 test("télécharger une sauvegarde depuis l'admin ne compte pas comme la sauvegarde du PC", async () => {

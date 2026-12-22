@@ -1008,7 +1008,7 @@ function estAdminSite(d: Record<string, unknown>, email: string): boolean {
     || ((d.adminCredentials || []) as { email?: string }[]).some((c) => String(c.email || "").toLowerCase() === e);
 }
 
-async function envoyerAlerte(ab: AbonnementAlerte, cles: { publique: string; privee: CryptoKey }, message: { titre: string; corps: string; badge?: number; url: string; tag?: string }): Promise<number> {
+async function envoyerAlerte(ab: AbonnementAlerte, cles: { publique: string; privee: CryptoKey }, message: { titre: string; corps: string; badge?: number; url: string; tag?: string; urgent?: boolean }): Promise<number> {
   const corps = await chiffrerAlerte(ab.p256dh, ab.auth, new TextEncoder().encode(JSON.stringify(message)));
   const res = await fetch(ab.endpoint, {
     method: "POST",
@@ -1034,20 +1034,20 @@ let derniereAlerte: Promise<number> = Promise.resolve(0); // (pour les tests : a
  * Envoie une alerte aux appareils des admins choisis (pourQui), sauf ceux où cette famille est coupée.
  * Les abonnements expirés (téléphone changé, alertes coupées) sont retirés tout seuls. Renvoie le nombre d'appareils prévenus.
  */
-function diffuserAlerte(d: Record<string, unknown> | null, famille: string, pourQui: (email: string) => boolean, titre: string, corps: string, tag: string): Promise<number> {
+function diffuserAlerte(d: Record<string, unknown> | null, famille: string, pourQui: (email: string) => boolean, titre: string, corps: string, tag: string, urgent = false): Promise<number> {
   const tache = (async () => {
     let envoyes = 0;
     try {
       const sb = clientCoffre();
       const abonnements = ((await lireCoffre<AbonnementAlerte[]>(sb, COFFRE_ABONNEMENTS)) ?? [])
-        .filter((ab) => pourQui(ab.email) && !ab.coupees?.includes(famille));
+        .filter((ab) => pourQui(ab.email) && (urgent || !ab.coupees?.includes(famille))); // 🚨 urgent : même si la famille est coupée
       if (abonnements.length === 0) return 0;
       const cles = await clesVapid(sb);
       if (!cles) return 0;
       const expires: string[] = [];
       for (const ab of abonnements) {
         try {
-          const statut = await envoyerAlerte(ab, cles, { titre, corps: corps.slice(0, 180), badge: d ? pastillesAdminServeur(d, ab.email) : undefined, url: "/admin/", tag });
+          const statut = await envoyerAlerte(ab, cles, { titre, corps: corps.slice(0, 180), badge: d ? pastillesAdminServeur(d, ab.email) : undefined, url: "/admin/", tag, ...(urgent ? { urgent } : {}) });
           if (statut === 404 || statut === 410) expires.push(ab.endpoint);
           else if (statut >= 200 && statut < 300) envoyes++;
         } catch { /* réseau : tant pis pour cette alerte, la pastille reste dans l'admin */ }
@@ -1075,9 +1075,9 @@ function alerterAdmins(d: Record<string, unknown>, section: string, titre: strin
 }
 
 /** Ce qui se passe sur le site (inscription, paiement, commande…) : prévient le propriétaire seul, sauf si c'est lui qui l'a fait (par) */
-function alerterProprietaire(d: Record<string, unknown> | null, famille: string, titre: string, corps: string, tag: string, par = ""): Promise<number> {
+function alerterProprietaire(d: Record<string, unknown> | null, famille: string, titre: string, corps: string, tag: string, par = "", urgent = false): Promise<number> {
   if (par.toLowerCase() === JOURNAL_PROPRIETAIRE) return Promise.resolve(0);
-  return diffuserAlerte(d, famille, (email) => email === JOURNAL_PROPRIETAIRE, titre, corps, tag);
+  return diffuserAlerte(d, famille, (email) => email === JOURNAL_PROPRIETAIRE, titre, corps, tag, urgent);
 }
 
 // ⚠️ PROBLÈMES DU SITE (mail pas parti, erreur, sauvegarde manquante…) : notés au journal et annoncés au propriétaire,
@@ -1694,14 +1694,15 @@ async function controlesDuJour(d: Record<string, unknown>): Promise<Record<strin
 }
 
 // 🌙 Le PC du propriétaire sauvegarde tout le site chaque nuit. S'il est éteint ou en panne, personne ne le saurait :
-// passé ce délai sans sauvegarde, le serveur prévient le propriétaire et lui envoie la base par mail, une fois par jour,
-// jusqu'à ce que le PC reprenne.
+// passé ce délai sans sauvegarde, le serveur envoie la base par mail au propriétaire (une fois par jour) et une notification
+// URGENTE, répétée toutes les 4 heures en journée, jusqu'à ce que le PC reprenne.
 const SAUVEGARDE_PC_HEURES = 26;
+const RAPPEL_URGENT_HEURES = 4;
 async function surveillerSauvegardePC(d: Record<string, unknown>, enregistrer: () => Promise<{ error: unknown }>, heure: number): Promise<string> {
   const derniere = String(d.sauvegardePC || d.lastBackupExport || "");
   const age = Date.now() - Date.parse(derniere);
   if (!derniere || Number.isNaN(age)) return "aucune sauvegarde connue";
-  const secours = isPlainObject(d.sauvegardeSecours) ? d.sauvegardeSecours as { mailLe?: string; mails?: number; alerteLe?: string } : null;
+  const secours = isPlainObject(d.sauvegardeSecours) ? d.sauvegardeSecours as { mailLe?: string; mails?: number; alerteLe?: string; alerteA?: string } : null;
   if (age <= SAUVEGARDE_PC_HEURES * 3_600_000) {
     if (!secours) return "à jour";
     delete d.sauvegardeSecours;
@@ -1723,15 +1724,30 @@ async function surveillerSauvegardePC(d: Record<string, unknown>, enregistrer: (
     if (res.ok) { etat.mailLe = new Date(Date.now()).toISOString(); etat.mails = (etat.mails ?? 0) + 1; fait = "secours envoyé"; }
     else fait = "secours impossible (mail refusé)";
   }
-  // 🔔 Une notification par jour, pas la nuit
-  const jour = aujourdhuiParis(new Date(Date.now()));
-  if (etat.alerteLe !== jour && heure >= 7 && heure < 22) {
-    etat.alerteLe = jour;
-    alerterProprietaire(d, "problemes", "💾 Ton PC n'a pas sauvegardé le site", `Dernière sauvegarde : ${depuis}.${etat.mailLe ? " Je t'ai envoyé la sauvegarde du jour par mail." : " Le mail de secours n'est pas parti non plus."}`, "sauvegarde");
-  }
+  // 🚨 Notification urgente, répétée tant que rien ne change, mais pas la nuit
+  if ((!etat.alerteA || Date.now() - Date.parse(etat.alerteA) >= RAPPEL_URGENT_HEURES * 3_600_000) && heure >= 7 && heure < 22) {
+    etat.alerteA = new Date(Date.now()).toISOString();
+    etat.alerteLe = aujourdhuiParis(new Date(Date.now()));
+    alerterProprietaire(d, "problemes", "🚨 URGENT : ton PC ne sauvegarde plus", `Rien depuis ${depuis}. Il est peut-être éteint : rallume-le.${etat.mailLe ? " La copie du jour est dans tes mails." : " Le mail de secours n'est pas parti non plus."}`, "sauvegarde", "", true);
+  } else if (fait === "secours déjà envoyé aujourd'hui") return fait; // rien de nouveau : rien à écrire
   d.sauvegardeSecours = etat;
   await enregistrer();
   return fait;
+}
+
+// 👀 La tâche de GitHub a souvent du retard, ou saute un passage : les visites du site servent aussi de réveil.
+// Au plus une vérification par demi-heure, en tâche de fond (la personne n'attend pas et ne voit rien).
+let derniereVeille = 0;
+function veillerSauvegardePC() {
+  if (Date.now() - derniereVeille < 30 * 60_000) return;
+  derniereVeille = Date.now();
+  enTacheDeFond((async () => {
+    try {
+      const acces = createDbAccess(clientCoffre());
+      const d = (await acces.loadDB()).data?.data as Record<string, unknown> | undefined;
+      if (d) await surveillerSauvegardePC(d, () => acces.saveDB(d), heureParis());
+    } catch (e) { console.error("[sauvegarde du PC] veille", e); }
+  })());
 }
 
 // 🔔 Alerte au propriétaire à chaque connexion admin réussie sur SON compte (envoyée à lui seul).
@@ -3080,6 +3096,7 @@ Deno.serve(async (req) => {
       avecIdentite = !!b?.email;
     } catch { /* corps invalide */ }
   }
+  if (action === "fetch_public") veillerSauvegardePC();
   // ⚡ Site public : même réponse pour tout le monde, recalculée seulement si la base a changé
   if (action === "fetch_public" && !avecIdentite && cachePublic && cachePublic.jour === aujourdhuiParis()) {
     let frais = Date.now() - cachePublic.at < 5_000;
