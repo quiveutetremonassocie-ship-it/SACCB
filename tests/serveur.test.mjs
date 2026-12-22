@@ -666,6 +666,40 @@ test("t-shirts : une commande payée ne peut plus être modifiée par l'adhéren
   assert.equal(vue.json.order.demande.statut, "en_attente", "elle voit sa demande");
 });
 
+test("t-shirts : le bureau ajoute une commande pour un adhérent, même commandes fermées ; pas de doublon, pas de mail, lecture seule et intrus refusés", async () => {
+  etat.base.tshirtOpen = false;
+  etat.base.tshirtColors = ["Bleu", "Blanc"];
+  etat.base.tshirtOrders = [{ id: "ts0", membreId: "m-admin", prenom: "Alex", nom: "Admin", taille: "L", sexe: "H", createdAt: "2026-11-01T00:00:00Z", paid: true }];
+  etat.base.membres.find((m) => m.id === "m-marie").sexe = "F";
+  etat.base.adminEmails = [ADMIN.email, { email: "lecteur@exemple.fr", readOnly: true }];
+  etat.base.adminCredentials = [...(etat.base.adminCredentials ?? []), { email: "lecteur@exemple.fr", code: "CodeLecteur7", readOnly: true }];
+  const ajouter = (x, qui = ADMIN.email, code = ADMIN.code) => appeler({ action: "admin_tshirt_ajouter", adminEmail: qui, adminCode: code, membreId: "m-marie", taille: "S", couleur: "Bleu", ...x });
+  for (const [quoi, r] of [
+    ["intrus", await ajouter({}, "intrus@exemple.fr", "x")],
+    ["lecture seule", await ajouter({}, "lecteur@exemple.fr", "CodeLecteur7")],
+    ["adhérent inconnu", await ajouter({ membreId: "m-inconnu" })],
+    ["taille inconnue", await ajouter({ taille: "XXXXL" })],
+    ["couleur absente", await ajouter({ couleur: "" })],
+    ["coupe inconnue", await ajouter({ membreId: "m-paul" })],
+    ["déjà une commande", await ajouter({ membreId: "m-admin", sexe: "H" })],
+  ]) assert.notEqual(r.json?.ok, true, quoi);
+  assert.equal(etat.base.tshirtOrders.length, 1, "rien n'a été ajouté");
+  const ok = await ajouter({ sexe: "H", nomFloque: "MARIE-CHRISTINE", paid: true });
+  assert.equal(ok.json?.ok, true, ok.texte);
+  assert.equal((await ajouter({})).json?.ok, false, "pas deux commandes pour la même personne");
+  const [ancienne, o] = etat.base.tshirtOrders;
+  assert.equal(etat.base.tshirtOrders.length, 2);
+  assert.equal(ancienne.id, "ts0", "les autres commandes ne bougent pas");
+  assert.deepEqual([o.membreId, o.prenom, o.nom, o.taille, o.sexe, o.couleur, o.nomFloque, o.paid, o.saison], ["m-marie", "Marie", "Secrète", "S", "F", "Bleu", "MARIE-CHRIST", true, "2026-2027"], "la fiche fait foi pour la coupe");
+  assert.equal((await ajouter({ membreId: "m-paul", sexe: "H" })).json?.ok, true);
+  assert.equal(etat.base.tshirtOrders[2].paid, undefined, "non payée par défaut");
+  assert.ok(etat.base.adminJournal.some((j) => j.actions.some((a) => /ajoutée pour Marie/.test(a))), "noté au journal");
+  // L'adhérente retrouve sa commande dans son espace
+  const vue = await appeler({ action: "tshirt_my_order", email: "marie.secrete@exemple.fr", code: "CodeMarieXy", membreId: "m-marie" });
+  assert.equal(vue.json?.order?.taille, "S");
+  assert.deepEqual(mailsIntercepte(), [], "aucun mail");
+});
+
 test("t-shirts : le bureau modifie une commande payée et répond à la demande ; lecture seule et intrus refusés", async () => {
   etat.base.tshirtOrders = [{ id: "ts1", membreId: "m-marie", prenom: "Marie", nom: "Secrète", taille: "M", sexe: "F", createdAt: "2026-11-01T00:00:00Z", paid: true,
     demande: { texte: "XS svp", le: "2026-12-01T00:00:00Z", statut: "en_attente" } }];

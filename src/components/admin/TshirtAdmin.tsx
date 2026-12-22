@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Shirt, Trash2, Download } from "lucide-react";
+import { Shirt, Trash2, Download, Plus } from "lucide-react";
 import { type DB, type TshirtOrder, type TshirtPhoto, TSHIRT_SIZES_ALL, getTshirtSizesFor } from "@/lib/types";
-import { adminDeleteTshirtOrder, adminSetTshirt, adminTshirtArrivee, adminTshirtModifier, adminTshirtPaid, adminTshirtRelance, adminUploadFile } from "@/lib/db";
+import ChampAdherent from "../ChampAdherent";
+import { adminDeleteTshirtOrder, adminSetTshirt, adminTshirtAjouter, adminTshirtArrivee, adminTshirtModifier, adminTshirtPaid, adminTshirtRelance, adminUploadFile } from "@/lib/db";
 import { REPORTS_BUCKET, supabaseClient } from "@/lib/supabase";
 import { telechargerCommandeTshirts } from "@/lib/pdfAdmin";
 import { premierDuMois } from "@/lib/premierDuMois";
@@ -319,6 +320,30 @@ export default function TshirtAdmin({
     setSavingEdition(false);
     if (!r.ok) { alert("Erreur : " + (r.reason || "inconnue")); return; }
     setEdition(null);
+    if (onRefresh) await onRefresh();
+  }
+
+  // ➕ Ajouter une commande pour un adhérent (liste de prénoms, comme pour les tournois)
+  const COMMANDE_VIDE = { nom: "", taille: "", sexe: "" as "H" | "F" | "", couleur: "", nomFloque: "", paid: false };
+  const [ajout, setAjout] = useState<typeof COMMANDE_VIDE | null>(null);
+  const [savingAjout, setSavingAjout] = useState(false);
+  const idsAvecCommande = new Set(orders.map((o) => o.membreId));
+  const membresSansCommande = (db.membres || []).filter((m) => m.nom?.trim() && !idsAvecCommande.has(m.id));
+  const membreAjout = ajout ? membresSansCommande.find((m) => m.nom.trim() === ajout.nom.trim()) : undefined;
+  const sexeAjout = membreAjout?.sexe || ajout?.sexe || ""; // la fiche adhérent fait foi
+  const taillesAjout = getTshirtSizesFor(db, sexeAjout || undefined);
+  const tailleAjout = ajout && taillesAjout.includes(ajout.taille) ? ajout.taille : "";
+  const ajoutPret = !!membreAjout && !!sexeAjout && !!tailleAjout && (couleurs.length === 0 || !!ajout?.couleur);
+  async function enregistrerAjout() {
+    if (readOnly || !adminEmail || !adminCode || !ajout || !membreAjout || !ajoutPret) return;
+    setSavingAjout(true);
+    const r = await adminTshirtAjouter(adminEmail, adminCode, {
+      membreId: membreAjout.id, taille: tailleAjout, sexe: sexeAjout || undefined,
+      couleur: ajout.couleur, nomFloque: ajout.nomFloque.trim(), paid: ajout.paid,
+    });
+    setSavingAjout(false);
+    if (!r.ok) { alert("Erreur : " + (r.reason || "inconnue")); return; }
+    setAjout(null);
     if (onRefresh) await onRefresh();
   }
 
@@ -723,6 +748,66 @@ export default function TshirtAdmin({
           🙋 {demandesEnAttente.length === 1 ? "1 demande de changement à traiter" : `${demandesEnAttente.length} demandes de changement à traiter`} (en jaune ci-dessous)
         </p>
       )}
+
+      {/* ➕ Ajouter une commande pour un adhérent */}
+      {!readOnly && adminEmail && adminCode && (ajout ? (
+        <div className="mb-3 bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-3">
+          <p className="text-xs uppercase tracking-widest text-amber-800 font-semibold">👕 Nouvelle commande pour un adhérent</p>
+          <div>
+            <ChampAdherent autoFocus noms={membresSansCommande.map((m) => m.nom)} placeholder="Tape ou choisis un prénom" value={ajout.nom} onChange={(nom) => setAjout({ ...ajout, nom })} />
+            <p className="text-[11px] text-slate-600 mt-1">
+              {membreAjout
+                ? <>✓ {membreAjout.email}{membreAjout.ok ? "" : " · ⚠️ adhésion pas encore payée"}</>
+                : ajout.nom.trim() ? "Choisis un adhérent dans la liste." : "Les adhérents qui ont déjà une commande ne sont pas proposés."}
+            </p>
+          </div>
+          {membreAjout && (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <label className="text-[11px] text-slate-600">Coupe
+                  <select value={sexeAjout} disabled={!!membreAjout.sexe} onChange={(e) => setAjout({ ...ajout, sexe: e.target.value as "H" | "F" | "" })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1.5 bg-white disabled:bg-slate-100">
+                    <option value="">Choisir</option>
+                    <option value="H">Homme</option>
+                    <option value="F">Femme</option>
+                  </select>
+                </label>
+                <label className="text-[11px] text-slate-600">Taille
+                  <select value={tailleAjout} onChange={(e) => setAjout({ ...ajout, taille: e.target.value })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                    <option value="">Choisir</option>
+                    {taillesAjout.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </label>
+                {couleurs.length > 0 && (
+                  <label className="text-[11px] text-slate-600">Couleur
+                    <select value={ajout.couleur} onChange={(e) => setAjout({ ...ajout, couleur: e.target.value })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                      <option value="">Choisir</option>
+                      {couleurs.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </label>
+                )}
+                <label className="text-[11px] text-slate-600">Flocage (facultatif)
+                  <input value={ajout.nomFloque} onChange={(e) => setAjout({ ...ajout, nomFloque: e.target.value })} maxLength={12} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1.5 bg-white" />
+                </label>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={ajout.paid} onChange={(e) => setAjout({ ...ajout, paid: e.target.checked })} className="w-4 h-4" />
+                Déjà payé{price !== null ? ` (${price} €)` : ""}
+              </label>
+            </>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={enregistrerAjout} disabled={!ajoutPret || savingAjout} className="text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded-lg disabled:opacity-50">
+              {savingAjout ? "Ajout…" : "Ajouter la commande"}
+            </button>
+            <button onClick={() => setAjout(null)} className="text-xs text-slate-600 border border-slate-300 bg-white px-3 py-2 rounded-lg">Annuler</button>
+            <span className="text-[11px] text-slate-500">Aucun mail n&apos;est envoyé.</span>
+          </div>
+        </div>
+      ) : (
+        <button onClick={() => setAjout(COMMANDE_VIDE)} className="mb-3 w-full text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white rounded-xl py-2.5 flex items-center justify-center gap-1.5">
+          <Plus className="w-4 h-4" /> Ajouter une commande pour un adhérent
+        </button>
+      ))}
 
       {/* Liste des commandes */}
       {orders.length === 0 ? (

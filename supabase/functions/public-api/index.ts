@@ -7321,6 +7321,50 @@ async function traiter(req: Request): Promise<Response> {
     return json({ ok: true, demande: o.demande });
   }
 
+  // ➕ [ADMIN] Ajouter une commande t-shirt pour un adhérent (même commandes fermées ou date limite passée). Aucun mail.
+  if (action === "admin_tshirt_ajouter") {
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    if (droitsAdmin(d, qui).lectureSeule) return json({ ok: false, reason: "Votre accès est en lecture seule." }, 403);
+    const membre = ((d.membres || []) as Record<string, unknown>[]).find((m) => String(m.id) === String(body.membreId || ""));
+    if (!membre) return json({ ok: false, reason: "Adhérent introuvable." }, 404);
+    const orders = (d.tshirtOrders || []) as Record<string, unknown>[];
+    if (orders.some((o) => String(o.membreId) === String(membre.id))) return json({ ok: false, reason: "Cet adhérent a déjà une commande : utilise « Modifier »." }, 409);
+    const taille = String(body.taille || "");
+    if (!TSHIRT_SIZES_ALL.includes(taille)) return json({ ok: false, reason: "Taille inconnue." }, 400);
+    // 👤 La fiche adhérent fait foi pour la coupe ; sinon celle choisie par le bureau
+    const sexe = membre.sexe === "H" || membre.sexe === "F" ? membre.sexe : body.sexe;
+    if (sexe !== "H" && sexe !== "F") return json({ ok: false, reason: "Choisis la coupe (homme ou femme)." }, 400);
+    const couleurs = Array.isArray(d.tshirtColors) ? (d.tshirtColors as unknown[]).map(String).filter(Boolean) : [];
+    const couleur = sanitize(String(body.couleur || "")).slice(0, 40);
+    if (couleurs.length > 0 && !couleurs.includes(couleur)) return json({ ok: false, reason: "Choisis une couleur disponible." }, 400);
+    const nomFloque = sanitize(String(body.nomFloque || "")).slice(0, 12);
+    const parts = String(membre.nom || "").trim().split(/\s+/);
+    const maintenant = new Date().toISOString();
+    orders.push({
+      id: `tshirt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      membreId: String(membre.id),
+      prenom: parts[0] || "",
+      nom: parts.slice(1).join(" "),
+      taille, sexe,
+      couleur: couleurs.length > 0 ? couleur : undefined,
+      nomFloque: nomFloque || undefined,
+      createdAt: maintenant,
+      status: "pending",
+      saison: `${d.y1}-${d.y2}`,
+      ...(body.paid === true ? { paid: true, paidAt: maintenant } : {}),
+    });
+    d.tshirtOrders = orders;
+    d.adminJournal = noterJournal(d.adminJournal, qui, ip, [`👕 Commande t-shirt ajoutée pour ${String(membre.nom || "un adhérent")} : ${taille}, ${sexe === "H" ? "homme" : "femme"}${couleurs.length > 0 ? `, ${couleur}` : ""}${nomFloque ? `, flocage « ${nomFloque} »` : ""}${body.paid === true ? ", payée" : ""}`]);
+    const { error } = await saveDB(d);
+    if (error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    return json({ ok: true });
+  }
+
   // ✏️ [ADMIN] Modifier une commande t-shirt (même payée) et/ou répondre à la demande de changement
   if (action === "admin_tshirt_modifier") {
     const orderId = String(body.orderId || "");

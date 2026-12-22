@@ -435,6 +435,24 @@ export async function memberDemandeChangementTshirt(email: string, code: string,
   }
 }
 
+// ➕ [ADMIN] Ajoute une commande t-shirt pour un adhérent (aucun mail envoyé)
+export async function adminTshirtAjouter(
+  adminEmail: string,
+  adminCode: string,
+  commande: { membreId: string; taille: string; sexe?: "H" | "F"; couleur?: string; nomFloque?: string; paid?: boolean },
+): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: JSON.stringify({ action: "admin_tshirt_ajouter", adminEmail, adminCode, ...commande }),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Erreur réseau" };
+  }
+}
+
 // ✏️ [ADMIN] Modifie une commande t-shirt (même payée) et/ou répond à la demande de changement
 export async function adminTshirtModifier(
   adminEmail: string,
