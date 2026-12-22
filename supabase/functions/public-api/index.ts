@@ -5118,6 +5118,42 @@ async function traiter(req: Request): Promise<Response> {
     return json({ ok: true, ...listesPartenaires(d, moi) });
   }
 
+  // ─── ACTION: ↩️ Se désinscrire d'un tournoi (l'un des deux joueurs, jusqu'à la date limite) ───
+  if (action === "tournoi_retrait") {
+    if (isRegistrationRateLimited(`tournoi-listes:${ip}`, 60)) return json({ ok: false, reason: "Trop d'essais aujourd'hui. Réessaie plus tard." }, 429);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const membres = listeDe(d, "membres");
+    const moi = (await membreDeSession(membres, body, ip))?.membre;
+    if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
+    const binome = listeDe(d, "inscrits_tournoi").find((i) => String(i.id) === String(body.inscritId || ""));
+    const t = binome && listeDe(d, "config_tournois").find((x) => x.id === binome.tournoiId);
+    if (!t || !joueursDe(binome).some((n) => memeNom(n, moi.nom))) return json({ ok: false, reason: "Inscription introuvable. Recharge la page." }, 404);
+    if (!tournoiOuvert(t)) return json({ ok: false, reason: "La date limite est passée : écris au bureau pour te désinscrire." }, 403);
+    d.inscrits_tournoi = listeDe(d, "inscrits_tournoi").filter((i) => i !== binome);
+    d.adminJournal = noterJournal(d.adminJournal, String(moi.email || ""), ip, [`↩️ Binôme désinscrit par un joueur : ${binome.joueurs} (${t.name})`]);
+    const aPrevenir = avancerAttente(d);
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    alerterProprietaire(d, "tournois", `↩️ ${t.name}`, `${moi.nom} a retiré son binôme : ${binome.joueurs}.`, `retrait-${binome.id}`, String(moi.email || ""));
+    prevenirAttente(d, supabaseAdmin, aPrevenir);
+    // L'autre joueur doit le savoir (s'il est adhérent)
+    const autreNom = joueursDe(binome).find((n) => !memeNom(n, moi.nom));
+    const autre = membres.find((m) => m !== moi && memeNom(m.nom, autreNom) && m.email);
+    const previent = !!autre && String(autre.email).toLowerCase() !== String(moi.email).toLowerCase();
+    if (previent) {
+      envoyerMailInscription(supabaseAdmin, "binome_retire", [String(autre!.email)], {
+        subject: `🏸 Votre binôme n'est plus inscrit : ${t.name}`,
+        html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(autre!.nom))}</p>
+      <p><strong>${escapeHtml(String(moi.nom))}</strong> a désinscrit votre binôme de <strong>${escapeHtml(String(t.name))}</strong>${dateAgendaISO(t.date) ? ` (${dateLongueFr(dateAgendaISO(t.date))})` : ""}.</p>
+      <p>Vous voulez toujours jouer ? Sur la page des tournois, vous pouvez vous inscrire avec quelqu'un d'autre ou toucher « Je cherche un partenaire ».</p>
+      ${boutonMail("https://saccb.fr/tournois/", "Voir le tournoi")}
+      <p>Le bureau du SACCB</p>`),
+      });
+    }
+    return json({ ok: true, partenairePrevenu: previent });
+  }
+
   // ─── ACTION: Notifier les adhérents par email ───
   if (action === "notify_membres") {
     const tournoiId = sanitize(String(body.tournoiId || ""));
