@@ -6,6 +6,7 @@ on:
     paths:
       - "supabase/functions/**"
       - "tests/**"
+      - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
 jobs:
@@ -27,6 +28,8 @@ jobs:
         uses: supabase/setup-cli@v1
         with:
           version: latest
+          # Sans ce jeton, GitHub refuse parfois de donner la dernière version (trop de demandes) et rien n'est installé
+          github-token: ${{ github.token }}
 
       - name: Deploy public-api
         env:
