@@ -38,6 +38,7 @@ export default function Page() {
           <li>Paiement de la cotisation : montant, date et moyen de paiement (jamais votre numéro de carte, que seul HelloAsso reçoit)</li>
           <li>Vos choix : droit à l&apos;image et réception des nouvelles du club</li>
           <li>Inscriptions et résultats aux tournois, commandes de t-shirts, questions au bureau et votes aux sondages</li>
+          <li>Si vous cherchez un partenaire pour un tournoi : le contact et le mot que vous choisissez de donner, visibles par les adhérents à jour ; si vous êtes sur une liste d&apos;attente : les noms du binôme</li>
           <li>Votre adresse e-mail seule, si vous demandez à être prévenu de la réouverture des inscriptions</li>
           <li>Date à laquelle vous avez accepté les CGU, les CGV, le règlement intérieur et la présente politique</li>
           <li>Date (le jour seulement) de votre dernière visite sur l&apos;espace adhérent, pour savoir si l&apos;espace est utilisé ; elle n&apos;est visible que par le responsable du site</li>
@@ -93,6 +94,10 @@ export default function Page() {
           <li>
             <strong>« Me prévenir à la réouverture » :</strong> votre adresse est effacée dès que le mail est parti, au plus
             tard au bout d&apos;un an.
+          </li>
+          <li>
+            <strong>Recherche de partenaire et liste d&apos;attente :</strong> effacées dès que vous êtes inscrit au tournoi,
+            quand vous les retirez, ou une fois le tournoi passé.
           </li>
           <li>
             <strong>Données comptables :</strong> conservées 10 ans conformément aux obligations

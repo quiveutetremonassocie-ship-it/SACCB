@@ -33,6 +33,8 @@ export async function fetchPublicDB(lecteur?: { email: string; membreId: string;
     quota: d.quota ?? 65,
     config_tournois: d.config_tournois ?? [],
     inscrits_tournoi: inscritsAvecNoms(d.inscrits_tournoi),
+    cherchePartenaire: d.cherchePartenaire ?? [],
+    attenteTournois: d.attenteTournois ?? [],
     actualites: d.actualites ?? [],
     archives: (d.archives ?? []).map((a: SeasonArchive) => ({ ...a, inscrits_tournoi: inscritsAvecNoms(a.inscrits_tournoi) })),
     whatsappEnabled: d.whatsappEnabled === true,
@@ -404,6 +406,14 @@ export const adminInscriptionDecision = (adminEmail: string, adminCode: string, 
   appelServeur<{ mailEnvoye?: boolean; dejaInscrit?: boolean }>({ action: "admin_inscription_decision", adminEmail, adminCode, ids, accepter, ...refus });
 export const adminPrevenirReouverture = (adminEmail: string, adminCode: string, op: "envoyer" | "retirer", id?: string) =>
   appelServeur<{ envoyes?: number; reste?: number }>({ action: "admin_prevenir_reouverture", adminEmail, adminCode, op, id });
+
+// 🤝 « Je cherche un partenaire » et ⏳ liste d'attente d'un tournoi complet
+export type ListesTournois = Pick<DB, "cherchePartenaire" | "attenteTournois">;
+type Moi = { email: string; membreId: string };
+export const memberChercherPartenaire = (moi: Moi, tournoiId: string, op: "chercher" | "retirer", plus: { contact?: string; mot?: string } = {}) =>
+  appelServeur<ListesTournois>({ action: "tournoi_partenaire", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), tournoiId, op, ...plus });
+export const memberListeAttente = (moi: Moi, tournoiId: string, op: "inscrire" | "quitter" | "prendre", joueurs: { p1?: string; p2?: string } = {}) =>
+  appelServeur<ListesTournois>({ action: "tournoi_attente", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), tournoiId, op, ...joueurs });
 
 // 🎫 Mon bon de retrait en PDF (le même que dans les mails)
 export const memberBonRetrait = (email: string, code: string, membreId: string) =>

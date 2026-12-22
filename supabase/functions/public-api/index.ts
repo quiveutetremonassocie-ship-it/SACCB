@@ -1834,7 +1834,7 @@ function sectionInterdite(d: Record<string, unknown>, email: string, section: st
 }
 // 🔒 Tenu par le serveur seul : un admin ne peut ni l'effacer ni l'inventer, et une vieille sauvegarde ne le remplace pas
 const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "lastBackupExport", "sauvegardePC", "sauvegardeSecours"];
-const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
+const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
 // Données sensibles et section d'admin requise pour les modifier
 const SECTION_DE_LA_CLE: Record<string, string> = {
   membres: "membres", formerMembers: "membres",
@@ -1932,6 +1932,89 @@ const RAPPEL_TOURNOI = 5;
 const RAPPELS_HEURES = { debut: 9, fin: 20 }; // heure de Paris
 const joursEntre = (de: string, a: string) => Math.round((Date.parse(a) - Date.parse(de)) / 86_400_000);
 const limiteTournoi = (t: Record<string, unknown>) => dateAgendaISO(t.dateLimit || t.date);
+/** Inscriptions encore possibles pour ce tournoi (le jour de la date limite est compris) */
+const tournoiOuvert = (t: Record<string, unknown>) => t.closed !== true && (!limiteTournoi(t) || aujourdhuiParis() <= limiteTournoi(t));
+
+// ─── 🤝 « Je cherche un partenaire » et ⏳ liste d'attente des tournois complets ───
+// cherchePartenaire : { id, tournoiId, membreId, nom, contact, mot?, le }
+// attenteTournois   : { id, tournoiId, membreId, joueurs: "A / B", le, jusqua? } dans l'ordre d'arrivée.
+//   jusqua : une place s'est libérée, elle est gardée pour ce binôme jusqu'à cette heure (il a reçu un mail).
+const ATTENTE_HEURES = 48;
+const joueursDe = (x: Record<string, unknown>) => String(x.joueurs || "").split(" / ");
+const memeJoueur = (a: Record<string, unknown>, b: Record<string, unknown>) => joueursDe(a).some((x) => joueursDe(b).some((y) => memeNom(x, y)));
+const inscritsAu = (d: Record<string, unknown>, tournoiId: unknown) => listeDe(d, "inscrits_tournoi").filter((i) => i.tournoiId === tournoiId);
+const placesLibres = (d: Record<string, unknown>, t: Record<string, unknown>) => (Number(t.quota) > 0 ? Number(t.quota) - inscritsAu(d, t.id).length : Infinity);
+/** Binômes qui attendent encore une place, dans l'ordre (sans ceux qui ont laissé passer leur délai ou qui ne sont plus adhérents) */
+function fileAttente(d: Record<string, unknown>, tournoiId: unknown): Record<string, unknown>[] {
+  const aJour = new Set(listeDe(d, "membres").filter((m) => m.ok === true).map((m) => String(m.id)));
+  return listeDe(d, "attenteTournois").filter((e) => e.tournoiId === tournoiId && aJour.has(String(e.membreId)) && (!e.jusqua || Date.parse(String(e.jusqua)) > Date.now()));
+}
+/** Heure pile, 48 h plus tard, sans dépasser le soir de la date limite */
+function finReservation(t: Record<string, unknown>): string {
+  const heure = 3_600_000, pile = (ms: number) => Math.ceil(ms / heure) * heure;
+  const limite = limiteTournoi(t);
+  const fin = Math.min(pile(Date.now() + ATTENTE_HEURES * heure), limite ? Date.parse(`${limite}T21:00:00Z`) : Infinity);
+  return new Date(Math.max(fin, pile(Date.now() + heure))).toISOString();
+}
+/** « jeudi 24 décembre à 18 h » */
+function quandFr(iso: unknown): string {
+  const q = new Date(String(iso));
+  const h = Number(q.toLocaleString("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hour12: false })) % 24;
+  return `${dateLongueFr(aujourdhuiParis(q))} à ${h} h`;
+}
+/**
+ * Met les deux listes à jour (à appeler avant chaque enregistrement qui touche aux binômes) : retire les personnes
+ * maintenant inscrites et les délais dépassés, puis garde chaque place libre pour le binôme suivant.
+ * Renvoie les binômes à prévenir (prevenirAttente, une fois la base enregistrée).
+ */
+function avancerAttente(d: Record<string, unknown>): { t: Record<string, unknown>; e: Record<string, unknown> }[] {
+  const aPrevenir: { t: Record<string, unknown>; e: Record<string, unknown> }[] = [];
+  const dejaInscrit = (x: Record<string, unknown>) => inscritsAu(d, x.tournoiId).some((i) => memeJoueur(i, x));
+  if (Array.isArray(d.cherchePartenaire)) d.cherchePartenaire = listeDe(d, "cherchePartenaire").filter((c) => !dejaInscrit({ tournoiId: c.tournoiId, joueurs: c.nom }));
+  if (!Array.isArray(d.attenteTournois)) return aPrevenir;
+  d.attenteTournois = listeDe(d, "attenteTournois")
+    .filter((e) => !dejaInscrit(e) && !(e.jusqua && Date.parse(String(e.jusqua)) <= Date.now()))
+    .map((e) => ({ ...e }));
+  for (const t of listeDe(d, "config_tournois")) {
+    if (!tournoiOuvert(t)) continue;
+    const libres = placesLibres(d, t);
+    fileAttente(d, t.id).forEach((e, rang) => {
+      if (rang >= libres) delete e.jusqua; // plus de place pour lui (remise par le bureau) : il attend de nouveau
+      else if (!e.jusqua) { e.jusqua = finReservation(t); aPrevenir.push({ t, e }); }
+    });
+  }
+  return aPrevenir;
+}
+/** ⏳ « Une place s'est libérée » : un mail au binôme (à la personne qui l'a mis sur la liste) et une alerte au propriétaire */
+function prevenirAttente(d: Record<string, unknown>, sb: unknown, aPrevenir: { t: Record<string, unknown>; e: Record<string, unknown> }[]) {
+  for (const { t, e } of aPrevenir) {
+    const m = listeDe(d, "membres").find((x) => String(x.id) === String(e.membreId));
+    const jour = dateAgendaISO(t.date);
+    alerterProprietaire(d, "tournois", `⏳ Une place libre : ${t.name}`, `${e.joueurs} : prévenus par mail, place gardée jusqu'au ${quandFr(e.jusqua)}.`, `attente-${e.id}`);
+    if (!m?.email) continue;
+    envoyerMailInscription(sb, "place_liberee", [String(m.email)], {
+      subject: `🏸 Une place s'est libérée : ${t.name}`,
+      html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(m.nom))}</p>
+      <p style="margin: 0 0 14px;">Une place s'est libérée pour <strong>${escapeHtml(String(t.name))}</strong>${jour ? ` (${dateLongueFr(jour)})` : ""}. Votre binôme était sur la liste d'attente : elle est pour vous.</p>
+      <p style="margin: 0 0 14px;"><strong>${escapeHtml(String(e.joueurs))}</strong></p>
+      <p style="margin: 0;">Elle vous est gardée jusqu'au <strong>${quandFr(e.jusqua)}</strong>. Ouvrez la page des tournois avec votre espace adhérent, puis touchez « Prendre la place ».</p>
+      ${boutonMail("https://saccb.fr/tournois/", "Voir ma place")}
+      <p style="margin: 0; font-size: 13px; color: #64748b;">Vous ne pouvez plus venir ? Touchez « Laisser la place » : le binôme suivant sera prévenu. Sans réponse, c'est fait tout seul après cette date.</p>`),
+    });
+  }
+}
+/** Les deux listes, pour un adhérent à jour : ni identifiant, ni adresse mail */
+function listesPartenaires(d: Record<string, unknown>, moi?: Record<string, unknown>) {
+  const mien = (x: Record<string, unknown>) => !!moi && String(x.membreId) === String(moi.id);
+  const ids = new Set(listeDe(d, "config_tournois").map((t) => t.id));
+  const aJour = new Set(listeDe(d, "membres").filter((m) => m.ok === true).map((m) => String(m.id)));
+  return {
+    cherchePartenaire: listeDe(d, "cherchePartenaire").filter((c) => ids.has(c.tournoiId) && aJour.has(String(c.membreId)))
+      .map((c) => ({ id: c.id, tournoiId: c.tournoiId, nom: c.nom, contact: c.contact, mot: c.mot, moi: mien(c) })),
+    attenteTournois: [...ids].flatMap((id) => fileAttente(d, id))
+      .map((e) => ({ id: e.id, tournoiId: e.tournoiId, joueurs: e.joueurs, jusqua: e.jusqua, moi: mien(e) || (!!moi && joueursDe(e).some((n) => memeNom(n, moi.nom))) })),
+  };
+}
 function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
   const out: Rappel[] = [];
   const saison = dateAgendaISO(d.insc_close_date);
@@ -3547,8 +3630,10 @@ async function traiter(req: Request): Promise<Response> {
     // ou admin avec son code. Mode présentation : le bureau a choisi de tout montrer.
     const emailLecteur = sanitize(String(body.email || "")).toLowerCase();
     let adherent = d.presentationMode === true;
+    let moi: Record<string, unknown> | undefined;
     if (!adherent && emailLecteur) {
       const lecteur = await membreDeSession((d.membres || []) as Record<string, unknown>[], body, ip);
+      moi = lecteur?.membre;
       adherent = lecteur?.membre.ok === true;
       const codeLecteur = sanitize(String(body.code || ""));
       if (!adherent && codeLecteur) {
@@ -3579,6 +3664,8 @@ async function traiter(req: Request): Promise<Response> {
       quota: d.quota ?? 65,
       config_tournois: d.config_tournois ?? [],
       inscrits_tournoi: inscritsVus(d.inscrits_tournoi),
+      // 🤝 Partenaires et liste d'attente : adhérents à jour seulement (contacts personnels : jamais en mode présentation)
+      ...(adherent && d.presentationMode !== true ? listesPartenaires(d, moi) : {}),
       actualites: ((d.actualites as Record<string,unknown>[] | undefined) ?? []).filter((a: Record<string,unknown>) => !a.private && a.masquee !== true).map(actuSansPersonnes),
       // Nombre d'actus réservées aux adhérents (le contenu n'est envoyé qu'aux personnes connectées)
       actualitesReservees: ((d.actualites as Record<string,unknown>[] | undefined) ?? []).filter((a: Record<string,unknown>) => a.private === true && a.masquee !== true).length,
@@ -4572,8 +4659,11 @@ async function traiter(req: Request): Promise<Response> {
       }).catch((e) => console.warn("[admin_save] alerte suppression:", e));
     }
 
+    // ⏳ Binôme retiré ou places ajoutées : la place est gardée pour le premier de la liste d'attente, prévenu par mail
+    const aPrevenir = avancerAttente(newData);
     const { error: saveError } = await saveDB(newData);
     if (saveError) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    prevenirAttente(newData, supabaseAdmin, aPrevenir);
 
     // 🔄 Sync Google Sheets en temps réel après chaque modification admin (fire and forget)
     const sheetsWebhookSync = Deno.env.get("SHEETS_WEBHOOK");
@@ -4928,6 +5018,11 @@ async function traiter(req: Request): Promise<Response> {
     if (tournoi.quota && tournoiInscrits.length >= (tournoi.quota as number)) {
       return json({ ok: false, reason: "Ce tournoi est complet !" });
     }
+    // ⏳ Une place libérée est d'abord pour la liste d'attente
+    const devant = fileAttente(currentData, tournoiId).filter((e) => !memeJoueur(e, { joueurs: `${p1} / ${p2}` }));
+    if (placesLibres(currentData, tournoi) <= devant.length) {
+      return json({ ok: false, reason: "La place qui reste est gardée pour la liste d'attente. Vous pouvez vous y inscrire : rechargez la page." });
+    }
 
     // Covoiturage (optionnel)
     const covoRaw = body.covoiturage as Record<string, unknown> | undefined;
@@ -4948,10 +5043,12 @@ async function traiter(req: Request): Promise<Response> {
 
     inscrits.push(newInscrit);
     currentData.inscrits_tournoi = inscrits;
+    const aPrevenir = avancerAttente(currentData);
 
     const { error: updateError } = await saveDB(currentData);
 
     if (updateError) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    prevenirAttente(currentData, supabaseAdmin, aPrevenir);
     alerterProprietaire(currentData, "tournois", `🏸 ${tournoi.name}`, `${p1} / ${p2} : inscrits (${tournoiInscrits.length + 1}${tournoi.quota ? ` sur ${tournoi.quota}` : ""}).`, `tournoi-${newInscrit.id}`, memberEmail);
 
     const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
@@ -4963,6 +5060,62 @@ async function traiter(req: Request): Promise<Response> {
     }
 
     return json({ ok: true });
+  }
+
+  // ─── ACTION: 🤝 « Je cherche un partenaire » et ⏳ liste d'attente (adhérent connecté et à jour) ───
+  if (action === "tournoi_partenaire" || action === "tournoi_attente") {
+    if (isRegistrationRateLimited(`tournoi-listes:${ip}`, 60)) return json({ ok: false, reason: "Trop d'essais aujourd'hui. Réessaie plus tard." }, 429);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const moi = (await membreDeSession(listeDe(d, "membres"), body, ip))?.membre;
+    if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
+    if (moi.ok !== true) return json({ ok: false, reason: "Ton adhésion doit être validée." }, 403);
+    const t = listeDe(d, "config_tournois").find((x) => x.id === String(body.tournoiId || ""));
+    if (!t) return json({ ok: false, reason: "Tournoi introuvable." }, 404);
+    const op = String(body.op || "");
+    const le = new Date(Date.now()).toISOString();
+    let alerte: [string, string] | null = null;
+    if (op !== "retirer" && op !== "quitter" && !tournoiOuvert(t)) return json({ ok: false, reason: "Les inscriptions sont fermées pour ce tournoi." }, 403);
+
+    if (action === "tournoi_partenaire") {
+      const autres = listeDe(d, "cherchePartenaire").filter((c) => !(c.tournoiId === t.id && String(c.membreId) === String(moi.id)));
+      if (op === "retirer") d.cherchePartenaire = autres;
+      else if (op === "chercher") {
+        const contact = sanitize(String(body.contact || "")).slice(0, 60), mot = sanitize(String(body.mot || "")).slice(0, 120);
+        if (contact.length < 3) return json({ ok: false, reason: "Indique comment te joindre (téléphone, WhatsApp…)." }, 400);
+        if (inscritsAu(d, t.id).some((i) => memeJoueur(i, { joueurs: moi.nom }))) return json({ ok: false, reason: "Tu es déjà inscrit(e) à ce tournoi." }, 400);
+        d.cherchePartenaire = [...autres, { id: crypto.randomUUID(), tournoiId: t.id, membreId: String(moi.id), nom: String(moi.nom || ""), contact, ...(mot ? { mot } : {}), le }];
+        alerte = [`🤝 ${t.name}`, `${moi.nom} cherche un partenaire.`];
+      } else return json({ ok: false, reason: "Action inconnue." }, 400);
+    } else {
+      const liste = listeDe(d, "attenteTournois");
+      const mienne = fileAttente(d, t.id).find((e) => String(e.membreId) === String(moi.id) || memeJoueur(e, { joueurs: moi.nom }));
+      if (op === "inscrire") {
+        const p1 = sanitize(String(body.p1 || "")), p2 = sanitize(String(body.p2 || ""));
+        if (p1.length < 2 || p2.length < 2 || memeNom(p1, p2)) return json({ ok: false, reason: "Choisis les deux joueurs." }, 400);
+        const joueurs = `${p1} / ${p2}`;
+        if (inscritsAu(d, t.id).some((i) => memeJoueur(i, { joueurs }))) return json({ ok: false, reason: "L'un des deux joueurs est déjà inscrit à ce tournoi." }, 400);
+        const file = fileAttente(d, t.id);
+        if (mienne || file.some((e) => memeJoueur(e, { joueurs }))) return json({ ok: false, reason: "Ce binôme est déjà sur la liste d'attente." }, 400);
+        if (placesLibres(d, t) > file.length) return json({ ok: false, reason: "Il reste de la place : inscris-toi directement (recharge la page)." }, 400);
+        d.attenteTournois = [...liste, { id: crypto.randomUUID(), tournoiId: t.id, membreId: String(moi.id), joueurs, le }];
+        alerte = [`⏳ ${t.name}`, `${joueurs} : sur la liste d'attente (n° ${file.length + 1}).`];
+      } else if (op === "quitter") {
+        if (mienne) { d.attenteTournois = liste.filter((e) => e.id !== mienne.id); alerte = [`⏳ ${t.name}`, `${mienne.joueurs} : ont quitté la liste d'attente.`]; }
+      } else if (op === "prendre") {
+        if (!mienne?.jusqua) return json({ ok: false, reason: "Cette place n'est plus gardée pour toi. Recharge la page." }, 400);
+        if (placesLibres(d, t) <= 0) return json({ ok: false, reason: "Le tournoi est de nouveau complet." }, 400);
+        d.inscrits_tournoi = [...listeDe(d, "inscrits_tournoi"), { id: Date.now().toString(), tournoiId: t.id, joueurs: mienne.joueurs }];
+        alerte = [`🏸 ${t.name}`, `${mienne.joueurs} : inscrits depuis la liste d'attente (${inscritsAu(d, t.id).length}${t.quota ? ` sur ${t.quota}` : ""}).`];
+      } else return json({ ok: false, reason: "Action inconnue." }, 400);
+    }
+    const aPrevenir = avancerAttente(d);
+    const { error: saveError } = await saveDB(d);
+    if (saveError) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    if (alerte) alerterProprietaire(d, "tournois", alerte[0], alerte[1], `${action}-${t.id}-${moi.id}`, String(moi.email || ""));
+    prevenirAttente(d, supabaseAdmin, aPrevenir);
+    return json({ ok: true, ...listesPartenaires(d, moi) });
   }
 
   // ─── ACTION: Notifier les adhérents par email ───
@@ -5234,7 +5387,14 @@ async function traiter(req: Request): Promise<Response> {
     if (taches.controle !== jour) {
       results.controles = await controlesDuJour(d);
       taches.controle = jour;
+      // 🤝 Listes des tournois supprimés ou archivés, et des personnes qui ne sont plus dans la liste : plus utiles
+      const idsTournois = new Set(tournois.map((t) => t.id)), idsMembres = new Set(listeDe(d, "membres").map((m) => String(m.id)));
+      for (const cle of ["cherchePartenaire", "attenteTournois"]) {
+        if (Array.isArray(d[cle])) d[cle] = listeDe(d, cle).filter((x) => idsTournois.has(x.tournoiId) && idsMembres.has(String(x.membreId)));
+      }
     }
+    // ⏳ Place non prise dans les 48 h : au binôme suivant (jamais de mail la nuit)
+    const aPrevenir = heure >= 9 && heure <= 20 ? avancerAttente(d) : [];
     taches.vu = new Date(debutTache).toISOString();
     d.taches = taches;
 
@@ -5242,6 +5402,8 @@ async function traiter(req: Request): Promise<Response> {
     const rappels = rappelsAEnvoyer(d, jour);
     d.rappels = rappels;
     if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    prevenirAttente(d, supabaseAdmin, aPrevenir);
+    if (aPrevenir.length > 0) results.attente_prevenus = aPrevenir.length;
 
     const membres = (d.membres || []) as Record<string, unknown>[];
 

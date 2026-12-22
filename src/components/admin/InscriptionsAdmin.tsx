@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Pencil, Trash2, Users, Plus } from "lucide-react";
-import { DB, binomeCourt, nomsCourtsUniques } from "@/lib/types";
+import { DB, binomeCourt, joueursCourts, nomsCourtsUniques } from "@/lib/types";
 import ChampAdherent from "../ChampAdherent";
 
 export default function InscriptionsAdmin({
@@ -67,6 +67,8 @@ export default function InscriptionsAdmin({
       </div>
       {(db.config_tournois || []).map((t) => {
         const inscrits = db.inscrits_tournoi.filter((i) => i.tournoiId === t.id);
+        const attente = (db.attenteTournois ?? []).filter((e) => e.tournoiId === t.id);
+        const cherchent = (db.cherchePartenaire ?? []).filter((c) => c.tournoiId === t.id);
         return (
           <div key={t.id} className="mb-5">
             <div className="flex items-center justify-between mb-2">
@@ -146,6 +148,24 @@ export default function InscriptionsAdmin({
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+            {/* ⏳ Liste d'attente et 🤝 partenaires : remplies par les adhérents, à jour toutes seules */}
+            {attente.length > 0 && (
+              <div className="mt-2 px-1 text-sm text-slate-700">
+                <p className="font-semibold">Liste d&apos;attente</p>
+                <ol className="list-decimal pl-5">
+                  {attente.map((e) => (
+                    <li key={e.id}>{binomeCourt(e.joueurs, courts)}{e.jusqua && <span className="text-emerald-700"> : prévenus, place gardée jusqu&apos;au {new Date(e.jusqua).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "numeric" })}</span>}</li>
+                  ))}
+                </ol>
+                <p className="text-xs text-slate-500 mt-1">Si tu retires un binôme inscrit, le premier de cette liste reçoit un mail tout seul.</p>
+              </div>
+            )}
+            {cherchent.length > 0 && (
+              <div className="mt-2 px-1 text-sm text-slate-700">
+                <p className="font-semibold">Cherchent un partenaire</p>
+                <ul>{cherchent.map((c) => <li key={c.id}>{courts.get(c.nom.trim()) ?? joueursCourts(c.nom)} ({c.contact}){c.mot ? ` : ${c.mot}` : ""}</li>)}</ul>
               </div>
             )}
           </div>

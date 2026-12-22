@@ -54,6 +54,10 @@ const CAS = [
   { nom: "demande acceptée", avant: demande(), action: { action: "admin_inscription_decision", ...ADM, ids: ["d-lou"], accepter: true } },
   { nom: "demande acceptée (virement)", avant: demande({ paymentMethod: "virement" }), action: { action: "admin_inscription_decision", ...ADM, ids: ["d-lou"], accepter: true } },
   { nom: "demande refusée", avant: demande(), action: { action: "admin_inscription_decision", ...ADM, ids: ["d-lou"], accepter: false, message: "Le club est complet cette saison." } },
+  { nom: "place libérée (liste d'attente)", avant: (b) => { b.config_tournois[0].quota = 1; b.inscrits_tournoi = [{ id: "i1", tournoiId: "t1", joueurs: "Alex Admin / Lou Nouveau" }]; b.attenteTournois = [{ id: "a1", tournoiId: "t1", membreId: "m-camille", joueurs: "Camille Test / Max Exemple", le: "2026-12-01T10:00:00Z" }]; }, action: async () => {
+    const vue = (await appeler({ action: "admin_fetch", email: ADMIN.email, code: ADMIN.code })).json.data;
+    return appeler({ action: "admin_save", email: ADMIN.email, code: ADMIN.code, data: { ...structuredClone(vue), config_tournois: [{ ...vue.config_tournois[0], quota: 2 }] }, base: vue });
+  } },
   { nom: "réouverture des inscriptions", avant: (b) => { b.attenteReouverture = [{ id: "r1", email: "lou@exemple.fr", le: "2026-12-01T10:00:00Z" }]; }, action: { action: "admin_prevenir_reouverture", ...ADM, op: "envoyer" } },
   { nom: "inscription (virement)", avant: sansAccord, action: { action: "add_membre", conditionsAcceptees: true, nom: "Max Virement", email: "max@exemple.fr", tel: "0644556678", type: "Etudiant", paymentMethod: "virement", code: "CodeMax12" } },
   { nom: "renouvellement", action: { action: "add_membre", conditionsAcceptees: true, nom: "Sacha Essai", email: "sacha@exemple.fr", tel: "0622334455", type: "Adulte", paymentMethod: "virement", code: "CodeSacha" } },

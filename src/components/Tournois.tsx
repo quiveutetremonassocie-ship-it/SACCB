@@ -3,7 +3,8 @@
 import { ChevronDown, ChevronUp, CalendarPlus, Car, MapPin, Phone, BellOff, Bell, Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DB, Tournoi, InscritTournoi, joueursCourts } from "@/lib/types";
-import { publicRegisterTournoiWithCovoiturage, memberToggleTournoiIgnored } from "@/lib/db";
+import { publicRegisterTournoiWithCovoiturage, memberToggleTournoiIgnored, memberListeAttente, ListesTournois } from "@/lib/db";
+import { Partenaires, MonAttente, estMoi } from "./ListesTournoi";
 import { MemberSession, accesReserve } from "@/lib/useMemberSession";
 import ChampAdherent from "./ChampAdherent";
 import { premierDuMois } from "@/lib/premierDuMois";
@@ -177,6 +178,10 @@ export default function Tournois({
   const hasPast = done.length > 0 || archives.length > 0;
   const [tab, setTab] = useState<"avenir" | "passes">("avenir");
   const [openArchive, setOpenArchive] = useState<string | null>(null);
+  // 🤝 Partenaires et liste d'attente : la réponse du serveur remplace la version chargée avec la page
+  const [maj, setMaj] = useState<ListesTournois | null>(null);
+  useEffect(() => { setMaj(null); }, [db.cherchePartenaire, db.attenteTournois]);
+  const listes: ListesTournois = maj ?? db;
 
   return (
     <section id="tournois" className="bg-[#F2F6F9] scroll-mt-20" aria-labelledby="titre-tournois">
@@ -205,7 +210,7 @@ export default function Tournois({
             <div className="border-t-[3px] border-[#0F1B26]">
               {upcoming.map((t) => {
                 const inscrits = (db.inscrits_tournoi ?? []).filter((i) => i.tournoiId === t.id);
-                return <TournoiLigne key={t.id} t={t} inscrits={inscrits} memberSession={memberSession} onLoginRequest={onLoginRequest} membreNoms={membreNoms} readOnly={readOnly} />;
+                return <TournoiLigne key={t.id} t={t} inscrits={inscrits} memberSession={memberSession} onLoginRequest={onLoginRequest} membreNoms={membreNoms} readOnly={readOnly} listes={listes} onMaj={setMaj} />;
               })}
             </div>
           )
@@ -339,10 +344,17 @@ function TournoiTermineLigne({ t, inscrits, memberSession, onLoginRequest }: {
 }
 
 // ── Ligne d'un tournoi à venir (feuille de matchs) ───────────────
-function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms = [], readOnly = false }: {
+function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms = [], readOnly = false, listes, onMaj }: {
   t: Tournoi; inscrits: InscritTournoi[]; memberSession: MemberSession | null; onLoginRequest: () => void; membreNoms?: string[]; readOnly?: boolean;
+  listes: ListesTournois; onMaj: (l: ListesTournois) => void;
 }) {
-  const isFull = !!(t.quota && inscrits.length >= t.quota);
+  const attente = (listes.attenteTournois ?? []).filter((e) => e.tournoiId === t.id && (!e.jusqua || new Date(e.jusqua) > new Date()));
+  const cherchent = (listes.cherchePartenaire ?? []).filter((c) => c.tournoiId === t.id);
+  const monAttente = attente.find((e) => estMoi(e, memberSession));
+  const enAttente = !!monAttente;
+  const dejaInscrit = !!memberSession && inscrits.some((i) => (i.joueurs || "").split(" / ").some((n) => n.trim() === memberSession.nom.trim()));
+  // Une place libérée est gardée pour la liste d'attente : pour les autres, le tournoi reste complet
+  const isFull = !!(t.quota && inscrits.length + attente.length >= t.quota);
   const [ouvert, setOuvert] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showCovoiturage, setShowCovoiturage] = useState(false);
@@ -386,9 +398,17 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
     const p2 = joueur2.trim();
     if (!p1 || !p2) { alert("Choisis les deux joueurs."); setSubmitting(false); return; }
     const code = memberSession.memberCode || memberSession.adminCode || sessionStorage.getItem("saccb_member_code") || "";
-    if (!code) {
+    if (!code && !isFull) {
       alert("Vous devez être connecté à votre espace adhérent pour vous inscrire à un tournoi.");
       setSubmitting(false);
+      return;
+    }
+    if (isFull) {
+      const r = await memberListeAttente(memberSession, t.id, "inscrire", { p1, p2 });
+      setSubmitting(false);
+      if (!r.ok) { alert(r.reason || "Erreur."); return; }
+      setOuvert(false);
+      onMaj(r);
       return;
     }
     const covo = showCovoiturage && covoSeats && parseInt(covoSeats) > 0
@@ -402,8 +422,10 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
   }
 
   // État des inscriptions, en une phrase (couleur selon l'urgence)
-  const etat = isFull
-    ? { texte: "Complet", couleur: "text-[#C62828]" }
+  const etat = monAttente?.jusqua && !inscriptionsClosed
+    ? { texte: "Une place t'attend", couleur: "text-[#157A55]" }
+    : isFull
+    ? { texte: attente.length > 0 ? `Complet, ${attente.length} binôme${attente.length > 1 ? "s" : ""} en attente` : "Complet", couleur: "text-[#C62828]" }
     : inscriptionsClosed
     ? { texte: "Inscriptions fermées", couleur: "text-[#C62828]" }
     : daysLeft === 0
@@ -456,10 +478,21 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
               <p className="mt-3 text-sm text-slate-600">{memberSession ? "La liste des binômes inscrits est visible par les adhérents à jour de leur cotisation." : "La liste des binômes inscrits est visible par les adhérents connectés."}</p>
             )
           )}
+          {memberSession && accesReserve(memberSession) && !inscriptionsClosed && (
+            <>
+              <MonAttente t={t} moi={memberSession} liste={attente} readOnly={readOnly} onMaj={onMaj} />
+              {!enAttente && (
+                <Partenaires t={t} moi={memberSession} liste={cherchent} inscrit={dejaInscrit} noms={membreNoms} readOnly={readOnly} onMaj={onMaj}
+                  onChoisir={(nom) => { setJoueur2(nom); setOuvert(true); setTimeout(() => document.getElementById(panneauId)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50); }} />
+              )}
+            </>
+          )}
         </div>
         <div className="col-start-2 sm:col-start-3 sm:row-start-1 sm:self-center">
-          {isFull ? (
+          {enAttente ? null : isFull && (inscriptionsClosed || dejaInscrit) ? (
             <span className="inline-flex items-center gap-2 font-bold text-[#C62828] min-h-[48px]"><Lock className="w-4 h-4" /> Complet</span>
+          ) : isFull ? (
+            <button onClick={memberSession ? () => setOuvert((o) => !o) : onLoginRequest} aria-expanded={ouvert} aria-controls={panneauId} className="btn-ghost">{ouvert ? "Fermer" : "Liste d'attente"}</button>
           ) : inscriptionsClosed ? (
             <button onClick={() => setOuvert((o) => !o)} aria-expanded={ouvert} aria-controls={panneauId} className="btn-ghost">Me renseigner</button>
           ) : !memberSession ? (
@@ -484,6 +517,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
             </p>
           ) : memberSession ? (
             <form onSubmit={readOnly ? (e: React.FormEvent) => { e.preventDefault(); alert("Mode présentation : les inscriptions sont désactivées."); } : regT} className="space-y-4">
+              {isFull && <p className="text-slate-700"><strong>Ce tournoi est complet.</strong> Inscris ton binôme sur la liste d&apos;attente : si une place se libère, tu reçois un mail et elle vous est gardée 48 h.</p>}
               {/* La liste des adhérents s'ouvre sous le champ : évite les fautes de frappe */}
               <div className="grid sm:grid-cols-2 gap-3 items-start">
                 <div>
@@ -497,7 +531,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
               </div>
 
               {/* Covoiturage */}
-              <div>
+              {!isFull && <div>
                 <label className="inline-flex items-center gap-3 cursor-pointer min-h-[44px]">
                   <input type="checkbox" checked={showCovoiturage} onChange={(e) => setShowCovoiturage(e.target.checked)} className="w-5 h-5 rounded border-slate-400" />
                   <Car className="w-5 h-5 text-[#007DB0]" aria-hidden="true" />
@@ -510,10 +544,10 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
                     <label className="block"><span className="label">Contact (facultatif)</span><input className="input" value={covoContact} onChange={(e) => setCovoContact(e.target.value)} placeholder="Téléphone ou WhatsApp" /></label>
                   </div>
                 )}
-              </div>
+              </div>}
 
               <div className="flex flex-wrap items-center gap-3">
-                <button type="submit" className="btn-primary !px-6" disabled={submitting}>{submitting ? "Envoi…" : "Valider l'inscription"}</button>
+                <button type="submit" className="btn-primary !px-6" disabled={submitting}>{submitting ? "Envoi…" : isFull ? "Rejoindre la liste d'attente" : "Valider l'inscription"}</button>
                 <button type="button" onClick={() => downloadIcs(t)} className="btn-ghost" title="Fichier à ouvrir avec Google Agenda, iPhone ou Outlook">
                   <CalendarPlus className="w-4 h-4" /> Ajouter à mon agenda
                 </button>

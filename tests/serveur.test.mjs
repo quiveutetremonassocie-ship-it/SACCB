@@ -1631,7 +1631,7 @@ test("site : l'écran suit la même règle (binômes, résultats, covoiturages, 
   const lire = (f) => fs.readFileSync(path.join(RACINE, f), "utf8");
   assert.match(lire("src/lib/useMemberSession.ts"), /accesReserve = \(s\?: MemberSession \| null\): boolean => !!s && \(s\.paid === true \|\| s\.isAdmin === true\)/);
   const tournois = lire("src/components/Tournois.tsx");
-  assert.equal((tournois.match(/accesReserve\(memberSession\)/g) ?? []).length, 4, "saisons passées, résultats, covoiturages, binômes inscrits");
+  assert.equal((tournois.match(/accesReserve\(memberSession\)/g) ?? []).length, 5, "saisons passées, résultats, covoiturages, binômes inscrits, partenaires et liste d'attente");
   assert.ok(lire("src/components/Palmares.tsx").includes("!accesReserve(memberSession)"));
 });
 

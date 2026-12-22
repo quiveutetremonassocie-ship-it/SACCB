@@ -85,6 +85,11 @@ export type Tournoi = {
   archiveAuto?: boolean; // false = remis dans la saison par le bureau : plus rangé tout seul 3 jours après sa date
 };
 
+/** 🤝 « Je cherche un partenaire » (moi : envoyé aux adhérents ; membreId et le : admin seulement) */
+export type CherchePartenaire = { id: string; tournoiId: string; nom: string; contact: string; mot?: string; moi?: boolean; membreId?: string; le?: string };
+/** ⏳ Liste d'attente d'un tournoi complet (jusqua : une place est gardée pour ce binôme jusqu'à cette heure) */
+export type AttenteTournoi = { id: string; tournoiId: string; joueurs: string; jusqua?: string; moi?: boolean; membreId?: string; le?: string };
+
 export type InscritTournoi = {
   id: string;
   tournoiId: string;
@@ -464,6 +469,8 @@ export type DB = {
   validationInscriptions?: boolean;
   invitesInscription?: { id: string; nom: string; ajouteLe?: string }[]; // notées d'avance : inscription directe
   demandesInscription?: DemandeInscription[]; // tenu par le serveur
+  cherchePartenaire?: CherchePartenaire[]; // 🤝 tenu par le serveur (adhérents à jour seulement)
+  attenteTournois?: AttenteTournoi[]; // ⏳ tenu par le serveur, dans l'ordre d'arrivée
   attenteReouverture?: { id: string; email: string; le: string }[]; // « Me prévenir à la réouverture » (tenu par le serveur)
   mailsBloques?: { le: string; liste: { email: string; raison: string; le?: string }[] }; // 📭 adhérents que Brevo bloque (relevé chaque jour)
   sauvegardePC?: string; // 🌙 dernière sauvegarde faite par le PC du propriétaire
