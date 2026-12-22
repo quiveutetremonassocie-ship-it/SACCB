@@ -85,6 +85,9 @@ export type Tournoi = {
   archiveAuto?: boolean; // false = remis dans la saison par le bureau : plus rangé tout seul 3 jours après sa date
 };
 
+/** 🏸 Demande de séance d'essai (accepteLe : le bureau a dit oui) */
+export type DemandeEssai = { id: string; nom: string; email: string; tel?: string; mot?: string; date: string; demandeLe: string; accepteLe?: string };
+
 /** 🤝 « Je cherche un partenaire » (moi : envoyé aux adhérents ; membreId et le : admin seulement) */
 export type CherchePartenaire = { id: string; tournoiId: string; nom: string; contact: string; mot?: string; moi?: boolean; membreId?: string; le?: string };
 /** ⏳ Liste d'attente d'un tournoi complet (jusqua : une place est gardée pour ce binôme jusqu'à cette heure) */
@@ -471,6 +474,7 @@ export type DB = {
   demandesInscription?: DemandeInscription[]; // tenu par le serveur
   cherchePartenaire?: CherchePartenaire[]; // 🤝 tenu par le serveur (adhérents à jour seulement)
   attenteTournois?: AttenteTournoi[]; // ⏳ tenu par le serveur, dans l'ordre d'arrivée
+  demandesEssai?: DemandeEssai[]; // 🏸 séances d'essai (tenu par le serveur)
   attenteReouverture?: { id: string; email: string; le: string }[]; // « Me prévenir à la réouverture » (tenu par le serveur)
   mailsBloques?: { le: string; liste: { email: string; raison: string; le?: string }[] }; // 📭 adhérents que Brevo bloque (relevé chaque jour)
   sauvegardePC?: string; // 🌙 dernière sauvegarde faite par le PC du propriétaire
@@ -568,6 +572,7 @@ export type DB = {
     presentation?: boolean;
     inscription?: boolean;
     agenda?: boolean;
+    essai?: boolean; // 🏸 bouton « Demander une séance d'essai » (rubrique Horaires)
     questions?: boolean; // ❓ questions au bureau (espace adhérent)
     classementBwf?: boolean; // 🏸 classement mondial BWF + tournois (accueil)
   };

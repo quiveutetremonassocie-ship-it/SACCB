@@ -58,6 +58,13 @@ const CAS = [
     const vue = (await appeler({ action: "admin_fetch", email: ADMIN.email, code: ADMIN.code })).json.data;
     return appeler({ action: "admin_save", email: ADMIN.email, code: ADMIN.code, data: { ...structuredClone(vue), config_tournois: [{ ...vue.config_tournois[0], quota: 2 }] }, base: vue });
   } },
+  { nom: "séance d'essai acceptée", avant: (b) => { b.demandesEssai = [{ id: "e1", nom: "Lou Nouveau", email: "lou@exemple.fr", date: jour(7), demandeLe: "2026-12-01T10:00:00Z" }]; }, action: { action: "admin_essai_decision", ...ADM, id: "e1", accepter: true, message: "Demandez Hernan en arrivant." } },
+  { nom: "séance d'essai refusée", avant: (b) => { b.demandesEssai = [{ id: "e1", nom: "Lou Nouveau", email: "lou@exemple.fr", date: jour(7), demandeLe: "2026-12-01T10:00:00Z" }]; }, action: { action: "admin_essai_decision", ...ADM, id: "e1", accepter: false, message: "La salle est fermée ce soir-là." } },
+  { nom: "séance d'essai demandée", bureau: true, avant: (b) => { b.clubConfig = { horaires: ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"].map((j) => ({ jour: j, heure: "18h30 → Fermeture" })) }; }, action: { action: "demander_essai", nom: "Lou Nouveau", email: "lou@exemple.fr", tel: "0644556677", mot: "Je débute", date: jour(7) } },
+  { nom: "binôme désinscrit par l'autre joueur", avant: (b) => { b.membres[2].ok = true; b.inscrits_tournoi = [{ id: "i1", tournoiId: "t1", joueurs: "Sacha Essai / Camille Test" }]; }, action: async () => {
+    const { jeton } = (await appeler({ action: "verify_membre", email: "sacha@exemple.fr", code: "CodeSacha" })).json;
+    return appeler({ action: "tournoi_retrait", email: "sacha@exemple.fr", membreId: "m-sacha", jeton, inscritId: "i1" });
+  } },
   { nom: "réouverture des inscriptions", avant: (b) => { b.attenteReouverture = [{ id: "r1", email: "lou@exemple.fr", le: "2026-12-01T10:00:00Z" }]; }, action: { action: "admin_prevenir_reouverture", ...ADM, op: "envoyer" } },
   { nom: "inscription (virement)", avant: sansAccord, action: { action: "add_membre", conditionsAcceptees: true, nom: "Max Virement", email: "max@exemple.fr", tel: "0644556678", type: "Etudiant", paymentMethod: "virement", code: "CodeMax12" } },
   { nom: "renouvellement", action: { action: "add_membre", conditionsAcceptees: true, nom: "Sacha Essai", email: "sacha@exemple.fr", tel: "0622334455", type: "Adulte", paymentMethod: "virement", code: "CodeSacha" } },

@@ -3,7 +3,7 @@
 import { ChevronDown, ChevronUp, CalendarPlus, Car, MapPin, Phone, BellOff, Bell, Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DB, Tournoi, InscritTournoi, joueursCourts } from "@/lib/types";
-import { publicRegisterTournoiWithCovoiturage, memberToggleTournoiIgnored, memberListeAttente, ListesTournois } from "@/lib/db";
+import { publicRegisterTournoiWithCovoiturage, memberToggleTournoiIgnored, memberListeAttente, memberRetirerBinome, ListesTournois } from "@/lib/db";
 import { Partenaires, MonAttente, estMoi } from "./ListesTournoi";
 import { MemberSession, accesReserve } from "@/lib/useMemberSession";
 import ChampAdherent from "./ChampAdherent";
@@ -352,7 +352,8 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
   const cherchent = (listes.cherchePartenaire ?? []).filter((c) => c.tournoiId === t.id);
   const monAttente = attente.find((e) => estMoi(e, memberSession));
   const enAttente = !!monAttente;
-  const dejaInscrit = !!memberSession && inscrits.some((i) => (i.joueurs || "").split(" / ").some((n) => n.trim() === memberSession.nom.trim()));
+  const monBinome = memberSession ? inscrits.find((i) => (i.joueurs || "").split(" / ").some((n) => n.trim() === memberSession.nom.trim())) : undefined;
+  const dejaInscrit = !!monBinome;
   // Une place libérée est gardée pour la liste d'attente : pour les autres, le tournoi reste complet
   const isFull = !!(t.quota && inscrits.length + attente.length >= t.quota);
   const [ouvert, setOuvert] = useState(false);
@@ -385,6 +386,19 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
     setTogglingIgnored(false);
     if (r.ok) setIgnored(!ignored);
     else alert("Erreur : " + (r.reason || "inconnue"));
+  }
+
+  // ↩️ Retirer mon binôme (jusqu'à la date limite)
+  async function seDesinscrire() {
+    if (!memberSession || !monBinome || readOnly) return;
+    const autre = monBinome.joueurs.split(" / ").find((n) => n.trim() !== memberSession.nom.trim()) ?? "ton partenaire";
+    if (!confirm(`Désinscrire ton binôme de ${t.name} ?\n\n${joueursCourts(autre)} ne sera plus inscrit(e) non plus.`)) return;
+    setSubmitting(true);
+    const r = await memberRetirerBinome(memberSession, monBinome.id);
+    setSubmitting(false);
+    if (!r.ok) { alert(r.reason || "Erreur."); return; }
+    alert(r.partenairePrevenu ? `C'est fait. ${joueursCourts(autre)} est prévenu(e) par mail.` : `C'est fait. Pense à prévenir ${joueursCourts(autre)}.`);
+    window.location.reload();
   }
 
   // Offres de covoiturage pour ce tournoi
@@ -473,6 +487,9 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
               <div className="mt-3">
                 <p className="font-bold text-sm text-slate-700">Déjà inscrits</p>
                 <ListeBinomes inscrits={inscrits} />
+                {monBinome && !inscriptionsClosed && (
+                  <button type="button" onClick={seDesinscrire} disabled={submitting} className="text-slate-600 underline underline-offset-4 min-h-[44px]">Désinscrire mon binôme</button>
+                )}
               </div>
             ) : (
               <p className="mt-3 text-sm text-slate-600">{memberSession ? "La liste des binômes inscrits est visible par les adhérents à jour de leur cotisation." : "La liste des binômes inscrits est visible par les adhérents connectés."}</p>

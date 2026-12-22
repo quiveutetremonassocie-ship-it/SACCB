@@ -610,6 +610,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
               prixEtudiant={getEffectiveConfig(db).prix.Etudiant}
               salleName={getEffectiveConfig(db).salleName}
               salleAdresse={getEffectiveConfig(db).salleAdresse}
+              essai={publicCharge && !memberSession && db.presentationMode !== true && db.sectionsVisible?.essai !== false}
             />
           </FadeInSection>
         )}

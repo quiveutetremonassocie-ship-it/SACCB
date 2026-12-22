@@ -1096,6 +1096,7 @@ function SectionVisibilityToggles({
     { key: "agenda", label: "Agenda", emoji: "📅", description: "Calendrier des dates du club" },
     { key: "questions", label: "Questions au bureau", emoji: "❓", description: "Les adhérents posent leurs questions (espace adhérent)" },
     { key: "horaires", label: "Horaires", emoji: "🕐", description: "Créneaux & tarifs" },
+    { key: "essai", label: "Séances d'essai", emoji: "🙋", description: "Bouton « Demander une séance d'essai » sous les horaires" },
     { key: "palmares", label: "Palmarès", emoji: "🥇", description: "Résultats tournois extérieurs" },
     { key: "rules", label: "Règlement", emoji: "📜", description: "Texte + PDF" },
     { key: "inscription", label: "Inscription", emoji: "📝", description: "Formulaire public d'inscription" },

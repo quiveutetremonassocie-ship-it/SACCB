@@ -5,6 +5,7 @@ import { Pencil, Trash2, Receipt, Mail, Search, Users, CheckCircle2, Clock, Send
 import { DB, Membre, FormerMember, remiseSaison } from "@/lib/types";
 import { adminRemiseDecision, adminSendConfirmation, adminSendWelcome, adminResetMemberCode, adminSendPaymentReminder, adminSendVirementReminder, adminFactureFile } from "@/lib/db";
 import { DemandesInscription } from "./DemandesInscription";
+import { SeancesEssai } from "./SeancesEssai";
 import { telechargerTableurAdherents } from "@/lib/pdfAdmin";
 import { premierDuMois } from "@/lib/premierDuMois";
 
@@ -464,6 +465,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
   return (
     <div className="glass p-4 md:p-6">
       <DemandesInscription db={db} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />
+      <SeancesEssai db={db} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />
       {demandesRemise.length > 0 && (
         <div className="mb-4 rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-sm">
           <p className="font-semibold text-amber-900 mb-2">💶 {demandesRemise.length} demande{demandesRemise.length > 1 ? "s" : ""} de tarif adulte remisé</p>

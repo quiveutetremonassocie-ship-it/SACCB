@@ -1,26 +1,7 @@
 # Mails de contrôle envoyés au propriétaire du site, et à personne d'autre (voir .github/workflows/mails-de-test.yml).
 # Pour en renvoyer : changer cette liste et la mettre en ligne. Les noms sont dans tests/outils/tousLesMails.mjs.
 # Une ligne « Adresses bloquées » envoie aussi la liste des adresses que Brevo bloque.
-Brevo : inscription (virement)
-Brevo : renouvellement
-Brevo : RIB
-Brevo : rappel cotisation J-30
-Brevo : rappel cotisation J-15
-Brevo : rappel cotisation J-1
-Brevo : tarif remisé accepté
-Brevo : tarif remisé refusé
-Brevo : réponse FAQ
-Brevo : t-shirt : rappel de paiement
-Brevo : mail du bureau à une personne
-Brevo : rappel tournoi
-Brevo : tournoi du club
-Brevo : nouvelle saison
-Brevo : sondages + AG + comptes-rendus
-Brevo : sondages seuls
-Brevo : AG seule
-Brevo : comptes-rendus seuls
-Brevo : compte-rendu
-Brevo : mail du bureau à tous (urgent)
-Brevo : mail du bureau à tous (annonce)
-Brevo : mail du bureau à tous (bonne_nouvelle)
-Brevo : mail du bureau à tous (info)
+Brevo : séance d'essai acceptée
+Brevo : séance d'essai refusée
+Brevo : séance d'essai demandée
+Brevo : binôme désinscrit par l'autre joueur

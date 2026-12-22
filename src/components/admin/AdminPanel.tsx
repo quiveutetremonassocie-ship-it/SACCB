@@ -18,6 +18,7 @@ import GlobalSearch from "./GlobalSearch";
 import TournoisAdmin from "./TournoisAdmin";
 import InterclubsAdmin from "./InterclubsAdmin";
 import InscriptionsAdmin from "./InscriptionsAdmin";
+import { essaisATraiter } from "./SeancesEssai";
 import MembresAdmin from "./MembresAdmin";
 import ActualitesAdmin from "./ActualitesAdmin";
 import EngagementAdmin from "./EngagementAdmin";
@@ -385,7 +386,7 @@ export default function AdminPanel({
         {canSee("membres") && <AnciensAdherents db={db} />}
       </div>
     ) },
-    { id: "admin-membres", label: "Adhérents", icon: Users, groupe: "Adhérents", visible: canSee("membres"), badge: db.demandesInscription?.length, render: () => (
+    { id: "admin-membres", label: "Adhérents", icon: Users, groupe: "Adhérents", visible: canSee("membres"), badge: (db.demandesInscription?.length ?? 0) + essaisATraiter(db).length, render: () => (
       <>
         <MembresAdmin
                 db={db}

@@ -349,7 +349,7 @@ test("documents : plus aucune page « à imprimer » ni fichier Excel, sauf l'ex
 const source = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 test("admin : demandes d'inscription dans Adhérents, dans « À faire » et sur la pastille du menu", () => {
   assert.ok(source("src/components/admin/MembresAdmin.tsx").includes("<DemandesInscription db={db}"));
-  assert.ok(source("src/components/admin/AdminPanel.tsx").includes("badge: db.demandesInscription?.length"));
+  assert.ok(source("src/components/admin/AdminPanel.tsx").includes("badge: (db.demandesInscription?.length ?? 0) + essaisATraiter(db).length"));
   const accueil = source("src/components/admin/AdminAccueil.tsx");
   assert.match(accueil, /d'inscription`[^\n]*niveau: "urgent", visible: demandes\.length > 0 && peutVoir\("membres"\)/);
   assert.match(accueil, /plus les mails du club`[^\n]*peutVoir\("membres"\)/);

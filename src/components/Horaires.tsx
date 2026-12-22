@@ -1,6 +1,7 @@
 "use client";
 
 import { ScheduleSlot } from "@/lib/types";
+import SeanceEssai from "./SeanceEssai";
 
 /** 📍 La salle et les tarifs (horaires, tarifs et adresse réglés dans l'admin → Paramètres saison) */
 export default function Horaires({
@@ -9,7 +10,9 @@ export default function Horaires({
   prixEtudiant = 30,
   salleName = "Salle Paul Vatine",
   salleAdresse = "30bis Rue Georges Boissaye du Bocage, 76310 Sainte-Adresse",
+  essai = false,
 }: {
+  essai?: boolean; // bouton « Demander une séance d'essai »
   horaires?: ScheduleSlot[];
   prixAdulte?: number;
   prixEtudiant?: number;
@@ -56,6 +59,7 @@ export default function Horaires({
                 </li>
               ))}
             </ul>
+            {essai && <div className="mt-4"><SeanceEssai horaires={slots} /></div>}
           </div>
 
           <div>

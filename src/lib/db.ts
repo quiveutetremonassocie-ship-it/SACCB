@@ -415,6 +415,16 @@ export const memberChercherPartenaire = (moi: Moi, tournoiId: string, op: "cherc
 export const memberListeAttente = (moi: Moi, tournoiId: string, op: "inscrire" | "quitter" | "prendre", joueurs: { p1?: string; p2?: string } = {}) =>
   appelServeur<ListesTournois>({ action: "tournoi_attente", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), tournoiId, op, ...joueurs });
 
+/** ↩️ Retirer mon binôme d'un tournoi */
+export const memberRetirerBinome = (moi: Moi, inscritId: string) =>
+  appelServeur<{ partenairePrevenu?: boolean }>({ action: "tournoi_retrait", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), inscritId });
+
+// 🏸 Séances d'essai
+export const publicDemanderEssai = (demande: { nom: string; email: string; tel: string; mot: string; date: string; website: string }) =>
+  appelServeur<object>({ action: "demander_essai", ...demande });
+export const adminEssaiDecision = (adminEmail: string, adminCode: string, id: string, accepter: boolean, message: string) =>
+  appelServeur<{ mailEnvoye?: boolean }>({ action: "admin_essai_decision", adminEmail, adminCode, id, accepter, message });
+
 // 🎫 Mon bon de retrait en PDF (le même que dans les mails)
 export const memberBonRetrait = (email: string, code: string, membreId: string) =>
   appelServeur<{ fichier?: string; base64?: string }>({ action: "tshirt_bon", email, code, membreId });

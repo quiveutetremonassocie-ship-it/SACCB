@@ -997,7 +997,7 @@ function pastillesAdminServeur(d: Record<string, unknown>, email: string): numbe
     n += ((d.tshirtOrders || []) as Record<string, unknown>[]).filter((o) => (o.demande as Record<string, unknown> | undefined)?.statut === "en_attente").length;
   }
   if (voit("emailing")) n += ((d.contactMessages || []) as Record<string, unknown>[]).filter((m) => !m.archived && !m.respondedBy).length;
-  if (voit("membres")) n += demandesInscription(d).length;
+  if (voit("membres")) n += demandesInscription(d).length + listeDe(d, "demandesEssai").filter((x) => !x.accepteLe && String(x.date) >= aujourdhuiParis()).length;
   return n;
 }
 
@@ -1688,6 +1688,9 @@ async function controlesDuJour(d: Record<string, unknown>): Promise<Record<strin
   for (const [cle, date] of [["demandesInscription", "demandeLe"], ["attenteReouverture", "le"]]) {
     if (Array.isArray(d[cle])) d[cle] = (d[cle] as Record<string, unknown>[]).filter((x) => String(x[date] || "") >= limite);
   }
+  // 🏸 Séances d'essai : effacées un mois après la date
+  const ilYAUnMois = aujourdhuiParis(new Date(Date.now() - 30 * 86_400_000));
+  if (Array.isArray(d.demandesEssai)) d.demandesEssai = listeDe(d, "demandesEssai").filter((x) => String(x.date) >= ilYAUnMois);
   return bilan;
 }
 
@@ -1834,7 +1837,7 @@ function sectionInterdite(d: Record<string, unknown>, email: string, section: st
 }
 // 🔒 Tenu par le serveur seul : un admin ne peut ni l'effacer ni l'inventer, et une vieille sauvegarde ne le remplace pas
 const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "lastBackupExport", "sauvegardePC", "sauvegardeSecours"];
-const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
+const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois", "demandesEssai"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
 // Données sensibles et section d'admin requise pour les modifier
 const SECTION_DE_LA_CLE: Record<string, string> = {
   membres: "membres", formerMembers: "membres",
@@ -2342,6 +2345,60 @@ function mailDemandeRefusee(d: Record<string, unknown>, nom: unknown, message: s
       ${message ? `<p style="border-left: 3px solid #cbd5e1; padding-left: 14px;">${escapeHtml(message).replace(/\n/g, "<br/>")}</p>` : ""}
       <p>Les informations que vous aviez données sont effacées, et rien n'est à régler.</p>
       <p>Une question ? Répondez simplement à ce mail.</p>
+      <p>Le bureau du SACCB</p>`),
+  };
+}
+
+// ─── 🏸 Séances d'essai : { id, nom, email, tel?, mot?, date, demandeLe, accepteLe? } ───
+const HORAIRES_DEFAUT = [{ jour: "Lundi", heure: "18h30" }, { jour: "Jeudi", heure: "18h30" }, { jour: "Samedi", heure: "17h30" }]; // (comme DEFAULT_HORAIRES du site)
+/** Créneau du club ce jour-là (undefined : pas de séance) */
+function creneauDu(d: Record<string, unknown>, date: string): Record<string, unknown> | undefined {
+  const reglages = listeDe((d.clubConfig || {}) as Record<string, unknown>, "horaires");
+  const jour = dateLongueFr(date).split(" ")[0];
+  return (reglages.length ? reglages : HORAIRES_DEFAUT as Record<string, unknown>[]).find((h) => String(h.jour || "").toLowerCase().includes(jour));
+}
+/** Une vraie date de séance, de demain à dans 3 semaines */
+function seanceValide(d: Record<string, unknown>, date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return false;
+  const n = joursEntre(aujourdhuiParis(), date);
+  return n >= 1 && n <= 22 && !!creneauDu(d, date);
+}
+const motDuBureau = (message: string) => (message ? `<p style="border-left: 3px solid #cbd5e1; padding-left: 14px;">${escapeHtml(message).replace(/\n/g, "<br/>")}</p>` : "");
+function mailBureauEssai(x: Record<string, unknown>) {
+  return {
+    subject: `🏸 Séance d'essai : ${x.nom}, ${dateLongueFr(String(x.date))}`,
+    html: cadreMail(`<p><strong>${escapeHtml(String(x.nom))}</strong> voudrait essayer le <strong>${dateLongueFr(String(x.date))}</strong>.</p>
+      ${motDuBureau(String(x.mot || ""))}
+      <p>Mail : ${escapeHtml(String(x.email))}<br/>Téléphone : ${escapeHtml(String(x.tel || "non renseigné"))}</p>
+      <p>La personne attend ta réponse avant de venir.</p>
+      ${boutonMail("https://saccb.fr/admin/", "Accepter ou refuser")}`),
+  };
+}
+function mailEssaiAccepte(d: Record<string, unknown>, x: Record<string, unknown>, message: string) {
+  const c = (d.clubConfig || {}) as Record<string, unknown>;
+  const lieu = [c.salleName || "Salle Paul Vatine", c.salleAdresse || "30bis Rue Georges Boissaye du Bocage, 76310 Sainte-Adresse"].map(String);
+  const debut = String(creneauDu(d, String(x.date))?.heure || "").split(/→|-|–/)[0].trim();
+  return {
+    subject: `🏸 Votre séance d'essai au SACCB : ${dateLongueFr(String(x.date))}`,
+    html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(x.nom))}</p>
+      <p>C'est d'accord pour votre séance d'essai :</p>
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin: 16px 0;">
+        <p style="margin: 0; color: #1e293b; font-size: 18px; font-weight: 700;">${dateLongueFr(String(x.date))}${debut ? `, à partir de ${escapeHtml(debut)}` : ""}</p>
+        <p style="margin: 6px 0 0;">${escapeHtml(lieu[0])}<br/>${escapeHtml(lieu[1])}</p>
+      </div>
+      <p>Venez avec une raquette, une tenue de sport et des chaussures de salle. Les volants sont fournis.</p>
+      ${motDuBureau(message)}
+      <p>Un empêchement ou une question ? Répondez simplement à ce mail.</p>
+      <p>À bientôt sur les terrains,<br/>Le bureau du SACCB</p>`),
+  };
+}
+function mailEssaiRefuse(x: Record<string, unknown>, message: string) {
+  return {
+    subject: "Votre demande de séance d'essai au SACCB",
+    html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(x.nom))}</p>
+      <p>Ce n'est malheureusement pas possible pour la séance du ${dateLongueFr(String(x.date))}.</p>
+      ${motDuBureau(message)}
+      <p>Vous pouvez choisir une autre date sur <a href="https://saccb.fr/#horaires" style="color: #1e3a5f;">saccb.fr</a>, ou répondre à ce mail.</p>
       <p>Le bureau du SACCB</p>`),
   };
 }
@@ -4846,6 +4903,56 @@ async function traiter(req: Request): Promise<Response> {
     return json({ ok: true });
   }
 
+  // ─── ACTION: 🏸 Demander une séance d'essai (public) ───
+  if (action === "demander_essai") {
+    if (body.website) return json({ ok: true }); // 🛡️ robot : faux succès
+    const nom = sanitize(String(body.nom || "")).slice(0, 80), email = sanitize(String(body.email || "")).toLowerCase();
+    const tel = sanitize(String(body.tel || "")).slice(0, 20), mot = String(body.mot || "").replace(/[<>]/g, "").trim().slice(0, 300);
+    const date = String(body.date || "");
+    if (nom.length < 3) return json({ ok: false, reason: "Indiquez votre prénom et votre nom." }, 400);
+    if (!isValidEmail(email)) return json({ ok: false, reason: "Adresse mail invalide." }, 400);
+    if (extraireLiens(`${nom} ${mot}`).length > 0) return json({ ok: false, reason: "Les liens ne sont pas acceptés ici." }, 400);
+    if (isRegistrationRateLimited(`essai:${ip}`, 5)) return json({ ok: false, reason: "Trop d'essais. Réessayez plus tard." }, 429);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    if ((d.sectionsVisible as Record<string, unknown> | undefined)?.essai === false) return json({ ok: false, reason: "Les séances d'essai sont fermées pour le moment." }, 403);
+    if (!seanceValide(d, date)) return json({ ok: false, reason: "Choisissez une date dans la liste." }, 400);
+    if (expediteurBloque(d, email)) { noterBlocage(ip, "essai", "Séance d'essai : expéditeur bloqué"); return json({ ok: true }); }
+    const liste = listeDe(d, "demandesEssai");
+    if (liste.some((x) => x.email === email && !x.accepteLe && String(x.date) >= aujourdhuiParis())) return json({ ok: false, reason: "Votre demande est déjà reçue : le bureau vous répond par mail." }, 400);
+    if (liste.length >= 100) return json({ ok: false, reason: "Trop de demandes en ce moment. Écrivez-nous depuis la page Contact." }, 429);
+    const demande = { id: crypto.randomUUID(), nom, email, ...(tel ? { tel } : {}), ...(mot ? { mot } : {}), date, demandeLe: new Date(Date.now()).toISOString() };
+    d.demandesEssai = [...liste, demande];
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    alerterAdmins(d, "membres", "🏸 Séance d'essai demandée", `${nom}, ${dateLongueFr(date)}.`, `essai-${demande.id}`);
+    envoyerMailInscription(supabaseAdmin, "admin_demande_essai", mailsDuBureau(d), mailBureauEssai(demande));
+    return json({ ok: true });
+  }
+
+  // ─── ACTION: 🏸 [ADMIN] Accepter ou refuser une séance d'essai (la personne reçoit la réponse par mail) ───
+  if (action === "admin_essai_decision") {
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    const refusSection = sectionInterdite(d, qui, "membres");
+    if (refusSection) return refusSection;
+    const liste = listeDe(d, "demandesEssai");
+    const x = liste.find((e) => String(e.id) === String(body.id || "") && !e.accepteLe);
+    if (!x) return json({ ok: false, reason: "Demande introuvable : elle a peut-être déjà reçu une réponse." }, 404);
+    const accepter = body.accepter === true;
+    const message = String(body.message || "").replace(/[<>]/g, "").trim().slice(0, 500);
+    // Refusée : effacée tout de suite. Acceptée : gardée pour savoir qui vient.
+    d.demandesEssai = accepter ? liste.map((e) => (e === x ? { ...e, accepteLe: new Date(Date.now()).toISOString() } : e)) : liste.filter((e) => e !== x);
+    d.adminJournal = noterJournal(d.adminJournal, qui, ip, [`${accepter ? "✅ Séance d'essai acceptée" : "🚫 Séance d'essai refusée"} : ${x.nom}, ${dateLongueFr(String(x.date))}`]);
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    const mailEnvoye = await envoyerMailInscription(supabaseAdmin, accepter ? "essai_accepte" : "essai_refuse", [String(x.email)], accepter ? mailEssaiAccepte(d, x, message) : mailEssaiRefuse(x, message));
+    return json({ ok: true, mailEnvoye });
+  }
+
   // ─── ACTION: 🔔 [ADMIN] Prévenir ceux qui attendent (op "envoyer", 20 par appel) ou retirer une adresse (op "retirer") ───
   if (action === "admin_prevenir_reouverture") {
     const { data } = await loadDB();
@@ -5116,6 +5223,42 @@ async function traiter(req: Request): Promise<Response> {
     if (alerte) alerterProprietaire(d, "tournois", alerte[0], alerte[1], `${action}-${t.id}-${moi.id}`, String(moi.email || ""));
     prevenirAttente(d, supabaseAdmin, aPrevenir);
     return json({ ok: true, ...listesPartenaires(d, moi) });
+  }
+
+  // ─── ACTION: ↩️ Se désinscrire d'un tournoi (l'un des deux joueurs, jusqu'à la date limite) ───
+  if (action === "tournoi_retrait") {
+    if (isRegistrationRateLimited(`tournoi-listes:${ip}`, 60)) return json({ ok: false, reason: "Trop d'essais aujourd'hui. Réessaie plus tard." }, 429);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const membres = listeDe(d, "membres");
+    const moi = (await membreDeSession(membres, body, ip))?.membre;
+    if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
+    const binome = listeDe(d, "inscrits_tournoi").find((i) => String(i.id) === String(body.inscritId || ""));
+    const t = binome && listeDe(d, "config_tournois").find((x) => x.id === binome.tournoiId);
+    if (!t || !joueursDe(binome).some((n) => memeNom(n, moi.nom))) return json({ ok: false, reason: "Inscription introuvable. Recharge la page." }, 404);
+    if (!tournoiOuvert(t)) return json({ ok: false, reason: "La date limite est passée : écris au bureau pour te désinscrire." }, 403);
+    d.inscrits_tournoi = listeDe(d, "inscrits_tournoi").filter((i) => i !== binome);
+    d.adminJournal = noterJournal(d.adminJournal, String(moi.email || ""), ip, [`↩️ Binôme désinscrit par un joueur : ${binome.joueurs} (${t.name})`]);
+    const aPrevenir = avancerAttente(d);
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    alerterProprietaire(d, "tournois", `↩️ ${t.name}`, `${moi.nom} a retiré son binôme : ${binome.joueurs}.`, `retrait-${binome.id}`, String(moi.email || ""));
+    prevenirAttente(d, supabaseAdmin, aPrevenir);
+    // L'autre joueur doit le savoir (s'il est adhérent)
+    const autreNom = joueursDe(binome).find((n) => !memeNom(n, moi.nom));
+    const autre = membres.find((m) => m !== moi && memeNom(m.nom, autreNom) && m.email);
+    const previent = !!autre && String(autre.email).toLowerCase() !== String(moi.email).toLowerCase();
+    if (previent) {
+      envoyerMailInscription(supabaseAdmin, "binome_retire", [String(autre!.email)], {
+        subject: `🏸 Votre binôme n'est plus inscrit : ${t.name}`,
+        html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(autre!.nom))}</p>
+      <p><strong>${escapeHtml(String(moi.nom))}</strong> a désinscrit votre binôme de <strong>${escapeHtml(String(t.name))}</strong>${dateAgendaISO(t.date) ? ` (${dateLongueFr(dateAgendaISO(t.date))})` : ""}.</p>
+      <p>Vous voulez toujours jouer ? Sur la page des tournois, vous pouvez vous inscrire avec quelqu'un d'autre ou toucher « Je cherche un partenaire ».</p>
+      ${boutonMail("https://saccb.fr/tournois/", "Voir le tournoi")}
+      <p>Le bureau du SACCB</p>`),
+      });
+    }
+    return json({ ok: true, partenairePrevenu: previent });
   }
 
   // ─── ACTION: Notifier les adhérents par email ───

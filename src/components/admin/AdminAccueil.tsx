@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight, CheckCircle2, Circle, Radio } from "lucide-react";
 import { DB, remiseSaison, questionsAGATraiter, questionsBureauATraiter } from "@/lib/types";
 import { premierDuMois } from "@/lib/premierDuMois";
+import { essaisATraiter } from "./SeancesEssai";
 
 /** 🕒 Date et heure actuelles, rafraîchies à chaque minute (pour éviter de consommer pour rien). */
 function MaintenantFR() {
@@ -113,7 +114,9 @@ export default function AdminAccueil({
 
   // ✅ À faire, du plus urgent au moins urgent (urgent = rouge, à traiter = orange, à surveiller = gris)
   type Tache = { texte: string; detail?: string; section: string; niveau: "urgent" | "traiter" | "info"; visible: boolean };
+  const essais = essaisATraiter(db); // 🏸 séances d'essai
   const taches: Tache[] = [
+    { texte: `${pluriel(essais.length, "demande")} de séance d'essai`, detail: "À accepter ou refuser, un mail part à la personne", section: "admin-membres", niveau: "urgent", visible: essais.length > 0 && peutVoir("membres") },
     { texte: `${pluriel(demandes.length, "demande")} d'inscription`, detail: "À accepter ou refuser, un mail part à la personne", section: "admin-membres", niveau: "urgent", visible: demandes.length > 0 && peutVoir("membres") },
     { texte: `Tournoi inter-clubs en cours : ${interclubEnCours?.name}`, detail: "Ouvrir la table de marque", section: "admin-interclubs", niveau: "urgent", visible: !!interclubEnCours && peutVoir("tournois") },
     { texte: `${pluriel(remises.length, "demande")} de tarif adulte remisé`, detail: "À accepter ou refuser, un mail part à l'adhérent", section: "admin-membres", niveau: "urgent", visible: remises.length > 0 && peutVoir("membres") },
