@@ -1179,7 +1179,7 @@ test("t-shirts : « arrivés au magasin » ne prévient que les commandes payée
   assert.equal(encore.json.total, 0, "personne n'est prévenu deux fois");
 });
 
-test("t-shirts : le mail « paiement confirmé » est un bon de retrait (nom, taille, flocage, n° de bon, magasin)", async () => {
+test("t-shirts : le mail « paiement confirmé » porte le bon de retrait en PDF, sans montant", async () => {
   etat.mailsReussis = true;
   etat.base.tshirtPrice = 15;
   etat.base.tshirtOrders = [{ id: "tshirt-123-abc9xz", membreId: "m-marie", prenom: "Marie", nom: "Secrète", taille: "M", sexe: "F", couleur: "Bleu", nomFloque: "MARIE", createdAt: "2026-11-01T00:00:00Z" }];
@@ -1187,12 +1187,9 @@ test("t-shirts : le mail « paiement confirmé » est un bon de retrait (nom, ta
   assert.equal(r.json?.ok, true, r.texte);
   assert.equal(r.json.mailEnvoye, true);
   const m = mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c)).find((x) => /paiement de ton t-shirt/.test(x.subject));
-  for (const attendu of ["Marie Secrète", "Taille : M", "Coupe : Femme", "Couleur : Bleu", "« MARIE »", "chez Intersport"]) {
-    assert.ok(m.textContent.includes(attendu), `le bon contient « ${attendu} »`);
-  }
-  assert.match(m.htmlContent, /Bon de retrait/);
-  assert.ok(!/N° de bon/.test(m.textContent), "plus de numéro de bon");
+  assert.match(m.textContent, /bon de retrait joint à ce mail[\s\S]*chez Intersport/);
   assert.ok(!/15 €|15€/.test(m.textContent + m.htmlContent), "pas de montant sur le bon de retrait");
+  assert.equal(m.attachment?.[0]?.name, "bon-de-retrait-tshirt-saccb.pdf", "le bon est joint en PDF");
 });
 
 test("désinscription : chaque mail groupé porte SON lien signé (bouton « Se désabonner » de Gmail), qui coupe seulement les nouvelles et est noté au journal", async () => {

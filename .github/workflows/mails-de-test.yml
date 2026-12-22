@@ -5,7 +5,8 @@ name: Mails de test (au propriétaire du site seulement)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    # Branche « essai-… » : voir un nouveau mail dans sa boîte AVANT de le mettre en ligne
+    branches: [main, "essai-**"]
     paths:
       - ".github/mails-de-test.txt"
 

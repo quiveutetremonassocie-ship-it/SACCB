@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Buffer } from "node:buffer"; // conversion base64 native (rapide) pour la sauvegarde des fichiers
+import { dessinerBonPdf } from "./bonPdf.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -1824,29 +1825,31 @@ function tshirtSlugOf(url: unknown): string {
   }
 }
 
-// 🎫 BON DE RETRAIT à présenter au magasin (dans le mail « paiement confirmé » et dans le mail « ton t-shirt est arrivé »)
-function bonRetraitTshirt(o: Record<string, unknown>): { texte: string; html: string } {
-  const lignes: [string, string][] = [
-    ["Nom", `${String(o.prenom || "")} ${String(o.nom || "")}`.trim()],
-    ["Taille", String(o.taille || "")],
-    ...(o.sexe === "H" || o.sexe === "F" ? [["Coupe", o.sexe === "H" ? "Homme" : "Femme"] as [string, string]] : []),
-    ...(o.couleur ? [["Couleur", String(o.couleur)] as [string, string]] : []),
-    ["Flocage", o.nomFloque ? `« ${String(o.nomFloque)} »` : "Sans flocage"],
-    // (pas de montant sur le bon : souhait du bureau)
-    ...(o.paidAt ? [["Payé le", new Date(String(o.paidAt)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })] as [string, string]] : []),
-  ];
-  return {
-    texte: `— BON DE RETRAIT T-SHIRT SACCB —\n${lignes.map(([k, v]) => `${k} : ${v}`).join("\n")}\nPayé`,
-    html: `<table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border: 2px dashed #0F1B26; border-radius: 10px; margin: 16px 0; border-collapse: separate;">
-        <tr><td style="padding: 12px 16px; background: #0F1B26; color: #ffffff; font-weight: bold; font-size: 16px; border-radius: 8px 8px 0 0;">🎫 Bon de retrait T-shirt SACCB</td></tr>
-        <tr><td style="padding: 12px 16px;">
-          <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; font-size: 15px;">
-            ${lignes.map(([k, v]) => `<tr><td style="padding: 4px 0; color: #6b7280; width: 40%;">${escapeHtml(k)}</td><td style="padding: 4px 0; font-weight: bold; color: #111827;">${escapeHtml(v)}</td></tr>`).join("")}
-          </table>
-        </td></tr>
-        <tr><td style="padding: 8px 16px; background: #E8F6EF; color: #157A55; font-weight: bold; border-radius: 0 0 8px 8px;">✓ Payé</td></tr>
-      </table>`,
+// 🎫 BON DE RETRAIT à présenter au magasin : un PDF (bonPdf.ts) joint aux mails « paiement confirmé » et « ton t-shirt est arrivé ».
+// `ou` dit où il est. Si le PDF ne peut pas être fabriqué, le bon est écrit dans le mail (texte, html) : personne ne reste sans bon.
+function bonRetraitTshirt(o: Record<string, unknown>, d: Record<string, unknown>): { attachments?: { filename: string; content: string }[]; ou: string; texte: string; html: string } {
+  const couleurs = Array.isArray(d.tshirtColors) ? (d.tshirtColors as unknown[]).map(String).filter(Boolean) : [];
+  // (pas de montant sur le bon : souhait du bureau)
+  const bon = {
+    nom: `${String(o.prenom || "")} ${String(o.nom || "")}`.trim(),
+    taille: String(o.taille || ""),
+    coupe: o.sexe === "H" ? "Homme" : o.sexe === "F" ? "Femme" : "",
+    couleur: String(o.couleur || (couleurs.length === 1 ? couleurs[0] : "")), // une seule couleur proposée : c'est forcément elle
+    flocage: String(o.nomFloque || ""),
+    payeLe: o.paidAt ? new Date(String(o.paidAt)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "",
+    lieu: tshirtLieuRetraitOf(d),
   };
+  try {
+    return { attachments: [{ filename: "bon-de-retrait-tshirt-saccb.pdf", content: btoa(dessinerBonPdf(bon)) }], ou: "joint à ce mail (le PDF)", texte: "", html: "" };
+  } catch (e) {
+    console.error("[bon t-shirt] PDF", e);
+    const lignes = [["Nom", bon.nom], ["Taille", bon.taille], ["Coupe", bon.coupe], ["Couleur", bon.couleur], ["Flocage", bon.flocage ? `« ${bon.flocage} »` : "Sans flocage"], ["Payé le", bon.payeLe]].filter(([, v]) => v);
+    return {
+      ou: "écrit plus bas",
+      texte: `— BON DE RETRAIT T-SHIRT SACCB —\n${lignes.map(([k, v]) => `${k} : ${v}`).join("\n")}\nPayé\n\n`,
+      html: `<p style="border: 2px dashed #0F1B26; border-radius: 10px; padding: 12px 16px;"><strong>Bon de retrait T-shirt SACCB</strong><br/>${lignes.map(([k, v]) => `${escapeHtml(k)} : <strong>${escapeHtml(v)}</strong>`).join("<br/>")}<br/><strong>Payé</strong></p>`,
+    };
+  }
 }
 
 // ✅ Mail « paiement du t-shirt confirmé », avec le bon de retrait
@@ -1854,17 +1857,19 @@ async function sendTshirtPaidMail(brevoKey: string, to: string, o: Record<string
   const prenom = String(o.prenom || "");
   const hello = prenom ? `Bonjour ${prenom},` : "Bonjour,";
   const lieu = tshirtLieuRetraitOf(d);
-  const bon = bonRetraitTshirt({ ...o, paidAt: o.paidAt || new Date().toISOString() });
+  const bon = bonRetraitTshirt({ ...o, paidAt: o.paidAt || new Date().toISOString() }, d);
   await sendBrevo(brevoKey, {
     from: "SACCB <contact@saccb.fr>",
     to: [to],
+    attachments: bon.attachments,
     subject: `${prenom ? prenom + ", " : ""}paiement de ton t-shirt confirmé`,
-    text: `${hello}\n\nLe bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton bon de retrait, à présenter chez ${lieu} (sur ton téléphone ou imprimé) :\n\n${bon.texte}\n\nOn te préviendra par mail dès que ton t-shirt sera arrivé chez ${lieu}. Tu retrouves aussi ce bon dans ton espace adhérent sur saccb.fr.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
+    text: `${hello}\n\nLe bureau confirme la bonne réception du paiement de ton t-shirt SACCB.\n\nGarde bien le bon de retrait ${bon.ou} : tu le présenteras chez ${lieu} pour récupérer ton t-shirt, sur ton téléphone ou imprimé.\n\n${bon.texte}On te préviendra par mail dès que ton t-shirt sera arrivé. Tu retrouves aussi ce bon dans ton espace adhérent sur saccb.fr.\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
     html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
       <p>${escapeHtml(hello)}</p>
-      <p>Le bureau confirme la bonne réception du paiement de ton t-shirt SACCB. Voici ton <strong>bon de retrait</strong>, à présenter chez <strong>${escapeHtml(lieu)}</strong> (sur ton téléphone ou imprimé) :</p>
+      <p>Le bureau confirme la bonne réception du paiement de ton t-shirt SACCB.</p>
+      <p style="background: #E6F4FB; border-radius: 10px; padding: 12px 16px;">🎫 <strong>Garde bien le bon de retrait ${bon.ou}</strong> : tu le présenteras chez <strong>${escapeHtml(lieu)}</strong> pour récupérer ton t-shirt, sur ton téléphone ou imprimé.</p>
       ${bon.html}
-      <p>On te préviendra par mail dès que ton t-shirt sera arrivé chez ${escapeHtml(lieu)}. Tu retrouves aussi ce bon dans ton <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">espace adhérent</a>.</p>
+      <p>On te préviendra par mail dès que ton t-shirt sera arrivé. Tu retrouves aussi ce bon dans ton <a href="https://saccb.fr/?member=1" style="color: #1e3a5f;">espace adhérent</a>.</p>
       <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
     </div>`,
   }).catch(() => {});
@@ -7569,16 +7574,17 @@ async function traiter(req: Request): Promise<Response> {
       if (!to) continue;
       const prenom = String(o.prenom || "");
       const hello = prenom ? `Bonjour ${prenom},` : "Bonjour,";
-      const bon = bonRetraitTshirt(o);
+      const bon = bonRetraitTshirt(o, d);
       const r = await sendBrevo(brevoKey, {
         from: "SACCB <contact@saccb.fr>",
         to: [to],
+        attachments: bon.attachments,
         subject: `${prenom ? prenom + ", " : ""}ton t-shirt du club est arrivé`,
-        text: `${hello}\n\nBonne nouvelle : ton t-shirt SACCB est arrivé chez ${lieu}. Tu peux passer le récupérer dès maintenant. Voici ton bon de retrait, à présenter au magasin (sur ton téléphone ou imprimé) :\n\n${bon.texte}\n\nÀ très vite sur les terrains 🏸\nLe bureau du SACCB`,
+        text: `${hello}\n\nBonne nouvelle : ton t-shirt SACCB est arrivé chez ${lieu}. Tu peux passer le récupérer dès maintenant.\n\nPrésente au magasin le bon de retrait ${bon.ou}, sur ton téléphone ou imprimé.\n\n${bon.texte}À très vite sur les terrains 🏸\nLe bureau du SACCB`,
         html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
           <p>${escapeHtml(hello)}</p>
           <p>Bonne nouvelle : ton t-shirt SACCB est arrivé chez <strong>${escapeHtml(lieu)}</strong>. Tu peux passer le récupérer dès maintenant.</p>
-          <p>Voici ton <strong>bon de retrait</strong>, à présenter au magasin (sur ton téléphone ou imprimé) :</p>
+          <p style="background: #E6F4FB; border-radius: 10px; padding: 12px 16px;">🎫 <strong>Présente au magasin le bon de retrait ${bon.ou}</strong>, sur ton téléphone ou imprimé.</p>
           ${bon.html}
           <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>
         </div>`,

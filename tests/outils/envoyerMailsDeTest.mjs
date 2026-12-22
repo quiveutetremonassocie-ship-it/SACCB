@@ -28,14 +28,16 @@ const envois = lignes.flatMap((ligne) => {
     // Par Resend, la personne inventée s'appelle toujours « Dominique » : on reconnaît ces mails dans la boîte
     return service === "Resend" ? t.replace(/\b(Camille|Sacha|Lou)\b/g, "Dominique").replaceAll("CAMILLE", "DOMINIQUE") : t;
   };
-  return [{ resend: service === "Resend", sujet: preparer(m.sujet), html: preparer(m.html), texte: preparer(m.texte) }];
+  return [{ resend: service === "Resend", sujet: preparer(m.sujet), html: preparer(m.html), texte: preparer(m.texte),
+    // Seul le bon de retrait est un vrai PDF (les autres pièces jointes sont inventées, donc illisibles)
+    pieces: m.pieces.filter((p) => p.filename.startsWith("bon-de-retrait")) }];
 });
 if (!envois.length) throw new Error("Aucun mail dans .github/mails-de-test.txt");
 
 const { SERVEUR, CRON_SECRET, SUPABASE_ANON_KEY } = process.env;
 if (!SERVEUR || !CRON_SECRET) {
   console.log(`Essai à blanc (rien n'est envoyé) : ${envois.length} mails prêts${bloques ? " + la liste des adresses bloquées" : ""}`);
-  for (const m of envois) console.log(`- ${m.resend ? "[Resend] " : "[Brevo]  "}${m.sujet}`);
+  for (const m of envois) console.log(`- ${m.resend ? "[Resend] " : "[Brevo]  "}${m.sujet}${m.pieces.length ? ` (+ ${m.pieces[0].filename})` : ""}`);
   process.exit(0);
 }
 let rates = 0;

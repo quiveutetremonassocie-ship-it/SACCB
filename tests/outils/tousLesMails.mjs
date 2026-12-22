@@ -30,7 +30,7 @@ function base() {
   b.faqPending = [{ id: "fp1", question: "Faut-il venir avec ses volants ?", membreEmail: "camille@exemple.fr", membreNom: "Camille Test", createdAt: "2026-12-01T10:00:00Z" }];
   b.tshirtLieuRetrait = "Intersport Montivilliers";
   b.tshirtOrders = [
-    { id: "ts1", membreId: "m-camille", prenom: "Camille", nom: "Test", taille: "M", sexe: "F", couleur: "Bleu", nomFloque: "CAMILLE", createdAt: "2026-11-20T10:00:00Z", paid: true, paidAt: "2026-12-02T10:00:00Z" },
+    { id: "ts1", membreId: "m-camille", prenom: "Camille", nom: "Test", taille: "M", sexe: "F", couleur: "Noir", nomFloque: "CAMILLE", createdAt: "2026-11-20T10:00:00Z", paid: true, paidAt: "2026-12-02T10:00:00Z" },
     { id: "ts2", membreId: "m-sacha", prenom: "Sacha", nom: "Essai", taille: "L", sexe: "F", couleur: "Blanc", createdAt: "2026-11-21T10:00:00Z" },
   ];
   b.tshirtPrice = 15;
@@ -95,7 +95,7 @@ const CAS = [
 
 const BUREAU = [ADMIN.email, PROPRIO.email, "hernancm68@hotmail.com"];
 
-/** Renvoie [{ nom, groupe, bureau, reponse, sujet, a, html, texte, entetes, piecesJointes }], un élément par mail */
+/** Renvoie [{ nom, groupe, bureau, reponse, sujet, a, html, texte, entetes, pieces }], un élément par mail */
 export async function tousLesMails(seulement = null) {
   const vraieAttente = globalThis.setTimeout;
   // Le serveur laisse 0,6 s entre deux mails : inutile ici
@@ -126,7 +126,7 @@ export async function tousLesMails(seulement = null) {
         const m = typeof brut === "string" ? JSON.parse(brut) : brut;
         const a = m.to.map((d) => d.email ?? d); // Brevo : objets ; Resend : adresses
         const bureau = !!cas.bureau || a.every((x) => BUREAU.includes(x)) && cas.nom !== "nouvelle saison" && cas.nom !== "code de connexion";
-        resultats.push({ nom: cas.nom, groupe: !!cas.groupe, bureau, reponse, sujet: m.subject, a, html: m.htmlContent ?? m.html, texte: m.textContent ?? m.text, parResend: !m.htmlContent, entetes: m.headers || {}, piecesJointes: (m.attachment || []).map((p) => p.name) });
+        resultats.push({ nom: cas.nom, groupe: !!cas.groupe, bureau, reponse, sujet: m.subject, a, html: m.htmlContent ?? m.html, texte: m.textContent ?? m.text, parResend: !m.htmlContent, entetes: m.headers || {}, pieces: (m.attachment ?? m.attachments ?? []).map((p) => ({ filename: p.name ?? p.filename, content: p.content })) });
       }
       if (!resultats.some((r) => r.nom === cas.nom)) resultats.push({ nom: cas.nom, manquant: true, reponse });
     }

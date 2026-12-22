@@ -90,7 +90,7 @@ export default function GuideAdmin() {
           <AutoItem icon={<MailIcon className="w-4 h-4 text-emerald-600" />} title="✅ Email de confirmation de paiement"
             desc="Envoyé quand un paiement HelloAsso aboutit OU quand un admin valide un virement (bouton « Marquer payé »). Les PDF marqués « 📎 Joindre » sont aussi attachés." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-amber-600" />} title="👕 T-shirt payé sur HelloAsso"
-            desc="Quand un adhérent paie son t-shirt sur la campagne HelloAsso, sa commande passe toute seule en « payée » et il reçoit un mail avec son bon de retrait. Quand les t-shirts arrivent, le bouton « 📦 Prévenir… » (page T-shirts) envoie un deuxième mail, avec le même bon. L'argent des t-shirts ne compte pas dans la comptabilité des adhésions." />
+            desc="Quand un adhérent paie son t-shirt sur la campagne HelloAsso, sa commande passe toute seule en « payée » et il reçoit un mail avec son bon de retrait en PDF, à présenter au magasin. Quand les t-shirts arrivent, le bouton « 📦 Prévenir… » (page T-shirts) envoie un deuxième mail, avec le même bon. L'argent des t-shirts ne compte pas dans la comptabilité des adhésions." />
           <AutoItem icon={<Bell className="w-4 h-4 text-rose-600" />} title="🚨 Rappels de cotisation J-30 / J-15 / J-5 / J-1"
             desc="Envoyés aux adhérents NON PAYÉS quand la date limite d'inscription approche (Paramètres saison). Exclus : ceux qui ont coché « Je ne souhaite pas reconduire » dans leur espace adhérent." />
           <AutoItem icon={<Bell className="w-4 h-4 text-amber-600" />} title="🏆 Rappel tournoi 5 jours avant la fin des inscriptions (un seul)"

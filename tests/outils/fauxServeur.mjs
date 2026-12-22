@@ -129,8 +129,11 @@ export async function demarrer() {
     env: { get: (k) => ENV[k] },
     serve: (f) => { gestionnaire = f; },
   };
+  // Le serveur est en plusieurs fichiers : chacun est compilé, et les liens entre eux suivent
+  const liens = (s) => s.replace(/from "\.\/(\w+)\.ts"/g, 'from "./$1.mjs"');
+  for (const nom of ["bonPdfDonnees", "bonPdf"]) compiler(`supabase/functions/public-api/${nom}.ts`, `${nom}.mjs`, liens);
   const url = compiler("supabase/functions/public-api/index.ts", "serveur.mjs", (s) =>
-    s.replace(`import { createClient } from "https://esm.sh/@supabase/supabase-js@2";`, `import { createClient } from "@supabase/supabase-js";`)
+    liens(s).replace(`import { createClient } from "https://esm.sh/@supabase/supabase-js@2";`, `import { createClient } from "@supabase/supabase-js";`)
       + "\nexport { merge3, erreurScoreLive, lireClassementBwf, lireCalendrierBwf, actualiserClassementBwf, jetonDesabonnement, derniereAlerte, texteDepuisHtml };\n");
   const mod = await import(url);
   if (!gestionnaire) throw new Error("Le serveur n'a pas démarré");

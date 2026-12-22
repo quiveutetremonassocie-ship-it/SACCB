@@ -2,10 +2,11 @@
 import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
+import zlib from "node:zlib";
 import ts from "typescript";
 import { demarrer, appeler, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
 import { tousLesMails } from "./outils/tousLesMails.mjs";
-import { RACINE } from "./outils/compiler.mjs";
+import { RACINE, compiler } from "./outils/compiler.mjs";
 import { ADMIN, baseDeTest } from "./outils/donnees.mjs";
 
 const PROPRIO = "gabin.binay@gmail.com";
@@ -100,12 +101,11 @@ test("nouvelle saison : l'envoi va au bout (avant, le serveur plantait après le
 });
 
 test("aucune variable inconnue dans le serveur (une seule suffit à le faire planter en pleine action)", () => {
-  const f = path.join(RACINE, "supabase/functions/public-api/index.ts");
-  const prog = ts.createProgram([f], { noEmit: true, skipLibCheck: true, noResolve: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"], types: [] });
-  const src = prog.getSourceFile(f);
-  const inconnues = prog.getSemanticDiagnostics(src)
+  const fichiers = ["index.ts", "bonPdf.ts"].map((f) => path.join(RACINE, "supabase/functions/public-api", f));
+  const prog = ts.createProgram(fichiers, { noEmit: true, skipLibCheck: true, noResolve: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"], types: [] });
+  const inconnues = fichiers.flatMap((f) => prog.getSemanticDiagnostics(prog.getSourceFile(f)))
     .filter((d) => [2304, 2552, 18004].includes(d.code))
-    .map((d) => `ligne ${src.getLineAndCharacterOfPosition(d.start).line + 1} : ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`)
+    .map((d) => `${path.basename(d.file.fileName)} ligne ${d.file.getLineAndCharacterOfPosition(d.start).line + 1} : ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`)
     .filter((t) => !t.includes("'Deno'"));
   assert.deepEqual(inconnues, []);
 });
@@ -151,20 +151,108 @@ test("code oublié : le lien ne contient pas l'adresse, marche une seule fois, e
 
 // ─── T-shirt arrivé ───
 
-test("t-shirt arrivé : le mail contient le bon de retrait, sans montant", () => {
-  const m = tous.find((x) => x.nom === "t-shirt arrivé");
-  for (const attendu of ["arrivé chez Intersport Montivilliers", "BON DE RETRAIT", "Nom : Camille Test", "Taille : M", "Coupe : Femme", "Couleur : Bleu", "« CAMILLE »", "Payé le : 02/12/2026"]) {
-    assert.ok(m.texte.includes(attendu), `le mail contient « ${attendu} »`);
+test("t-shirt : les deux mails disent de présenter le bon joint, sans le recopier et sans montant", () => {
+  for (const [nom, phrase] of [["t-shirt arrivé", "Présente au magasin le bon de retrait joint à ce mail (le PDF)"], ["t-shirt payé (bon de retrait)", "Garde bien le bon de retrait joint à ce mail (le PDF)"]]) {
+    const m = tous.find((x) => x.nom === nom);
+    for (const t of [m.texte, m.html]) {
+      assert.ok(t.includes(phrase), `${nom} : « ${phrase} »`);
+      assert.ok(t.includes("chez Intersport Montivilliers") || t.includes("chez <strong>Intersport Montivilliers</strong>"), `${nom} : le magasin`);
+      assert.ok(!/Taille|Flocage|BON DE RETRAIT|écrit plus bas|15 ?€/.test(t), `${nom} : le bon n'est plus écrit dans le mail`);
+    }
   }
-  assert.match(m.html, /Bon de retrait/);
-  assert.ok(!/15 ?€/.test(m.texte + m.html), "pas de montant");
 });
 
-test("t-shirt arrivé : une commande cochée « payée » sans date ne montre pas de fausse date", async () => {
-  etat.base.tshirtOrders = [{ id: "ts1", membreId: "m-marie", prenom: "Marie", nom: "Secrète", taille: "M", sexe: "F", createdAt: "2026-11-01T00:00:00Z", paid: true }];
+test("t-shirt : si le PDF ne peut pas être fabriqué, le bon est écrit dans le mail", async () => {
+  etat.base.tshirtOrders = [{ id: "ts1", membreId: "m-marie", prenom: "Marie", nom: "Secrète", taille: "M", sexe: "F", nomFloque: "MARIE", createdAt: "2026-11-01T00:00:00Z", paid: true }];
+  const vrai = globalThis.atob; // sert seulement à lire le logo et la police du PDF
+  globalThis.atob = () => { throw new Error("essai"); };
+  try {
+    const r = await appeler({ action: "admin_tshirt_arrivee", ...ADM });
+    assert.equal(r.json?.sent, 1, r.texte);
+  } finally { globalThis.atob = vrai; }
+  const [m] = recus();
+  assert.equal(m.attachment, undefined);
+  assert.match(m.textContent, /bon de retrait écrit plus bas[\s\S]*BON DE RETRAIT[\s\S]*Nom : Marie Secrète\nTaille : M\nCoupe : Femme\nFlocage : « MARIE »\nPayé\n/);
+  assert.match(m.htmlContent, /Nom : <strong>Marie Secrète<\/strong>/);
+});
+
+// ─── Bon de retrait en PDF ───
+
+/** Relit le PDF comme le fait un lecteur : chaque morceau doit être à la place annoncée. Renvoie les textes écrits, avec leur place. */
+function relirePdf({ filename, content }) {
+  assert.equal(filename, "bon-de-retrait-tshirt-saccb.pdf");
+  const f = Buffer.from(content, "base64").toString("latin1");
+  assert.match(f, /^%PDF-1\.4\n/);
+  const table = Number(f.match(/startxref\n(\d+)\n%%EOF\n$/)[1]);
+  assert.ok(f.startsWith("xref\n0 ", table), "la table est à la place annoncée");
+  const places = [...f.slice(table).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+  assert.equal(places.length, 11);
+  places.forEach((p, i) => assert.ok(f.startsWith(`${i + 1} 0 obj\n`, p), `morceau ${i + 1} à sa place`));
+  for (const m of f.matchAll(/\/Length (\d+) >>\nstream\n/g)) assert.ok(f.startsWith("\nendstream", m.index + m[0].length + Number(m[1])), "longueur juste");
+  assert.ok(!/NaN|undefined|Infinity/.test(f.slice(places[3], places[4])), "dessin sans nombre cassé");
+  // Les lettres sont écrites en numéros : on les retraduit avec les tables du PDF
+  const lettres = Object.fromEntries([...f.matchAll(/^<([0-9a-f]{4})> <([0-9a-f]{4})>$/gm)].map((m) => [m[1], String.fromCharCode(parseInt(m[2], 16))]));
+  const largeurs = Object.fromEntries([...f.match(/\/W \[(.*)\] >>/)[1].matchAll(/(\d+) \[(\d+)\]/g)].map((m) => [m[1], Number(m[2])]));
+  const ecrits = [...f.matchAll(/\/B ([\d.]+) Tf ([\d.-]+) [\d.-]+ Td <([0-9a-f]*)> Tj/g)].map((m) => {
+    const codes = m[3].match(/.{4}/g) ?? [];
+    return { taille: Number(m[1]), x: Number(m[2]), texte: codes.map((k) => lettres[k]).join(""), largeur: codes.reduce((t, k) => t + largeurs[parseInt(k, 16)], 0) / 1000 * Number(m[1]) };
+  });
+  return { f, ecrits, textes: ecrits.map((e) => e.texte) };
+}
+
+test("bon en PDF : joint aux deux mails t-shirt, avec les mêmes informations, le cachet du club et sans montant", () => {
+  for (const [nom, attendus] of [
+    ["t-shirt arrivé", ["Bon de retrait", "Intersport Montivilliers", "Camille Test", "T-shirt payé le 02/12/2026", "M", "Femme", "Noir", "CAMILLE", "« CAMILLE »", "SACCB", "PAYÉ", "02/12/2026", "Pour l'association,"]],
+    ["t-shirt payé (bon de retrait)", ["Bon de retrait", "Intersport Montivilliers", "Sacha Essai", "L", "Femme", "Blanc", "Sans flocage", "SACCB", "PAYÉ", "Pour l'association,"]],
+  ]) {
+    const m = tous.find((x) => x.nom === nom);
+    assert.equal(m.pieces.length, 1, `${nom} : une pièce jointe`);
+    const { f, textes } = relirePdf(m.pieces[0]);
+    for (const a of attendus) assert.ok(textes.includes(a), `${nom} : le PDF contient « ${a} » (${textes})`);
+    assert.ok(f.includes("/DCTDecode"), `${nom} : logo`);
+    assert.ok(!textes.join(" ").includes("€"), `${nom} : pas de montant`);
+    assert.ok(Buffer.from(m.pieces[0].content, "base64").length < 60_000, `${nom} : pièce jointe légère`);
+  }
+});
+
+test("bon en PDF : noms très longs, parenthèses, emoji et lettres rares ne cassent rien et ne débordent pas", async () => {
+  etat.base.tshirtLieuRetrait = "Magasin de sport du Grand Centre commercial (rez-de-chaussée)";
+  etat.base.tshirtOrders = [{ id: "ts1", membreId: "m-marie", prenom: "Marie-Clémentine Łucja", nom: "MONTMORENCY-WAMBERGUE DE LA MOTTE", taille: "3XL", sexe: "F", couleur: "Bleu 🏸", nomFloque: "L'ŒIL (7) \\o/", createdAt: "2026-11-01T00:00:00Z", paid: true, paidAt: "2026-12-02T10:00:00Z" }];
   const r = await appeler({ action: "admin_tshirt_arrivee", ...ADM });
   assert.equal(r.json?.sent, 1, r.texte);
-  assert.ok(!recus()[0].textContent.includes("Payé le"));
+  const [p] = recus()[0].attachment;
+  const { ecrits, textes } = relirePdf({ filename: p.name, content: p.content });
+  for (const a of ["Marie-Clémentine Lucja MONTMORENCY-WAMBERGUE DE LA MOTTE", "Bleu", "« L'ŒIL (7) \\o/ »"]) assert.ok(textes.includes(a), `« ${a} » dans ${JSON.stringify(textes)}`);
+  for (const e of ecrits) {
+    // Textes centrés (t-shirt, cachet) : x négatif ; les autres partent de la marge et s'arrêtent avant le bord
+    assert.ok(e.x < 0 ? e.largeur <= 97 : e.x + e.largeur <= 378, `« ${e.texte} » reste dans le cadre (${e.x} + ${e.largeur})`);
+    assert.ok(e.taille >= 8, `« ${e.texte} » reste lisible (taille ${e.taille})`);
+  }
+});
+
+test("bon en PDF : une commande presque vide donne un bon correct, avec la couleur si une seule est proposée", async () => {
+  etat.base.tshirtColors = ["Noir"];
+  etat.base.tshirtOrders = [{ id: "ts1", membreId: "m-marie", prenom: "", nom: "", createdAt: "2026-11-01T00:00:00Z", paid: true }];
+  const r = await appeler({ action: "admin_tshirt_arrivee", ...ADM });
+  assert.equal(r.json?.sent, 1, r.texte);
+  const [p] = recus()[0].attachment;
+  const { textes } = relirePdf({ filename: p.name, content: p.content });
+  assert.ok(textes.includes("T-shirt payé") && textes.includes("Noir") && !textes.some((t) => /undefined|null|Invalid/.test(t)), textes.join(" | "));
+});
+
+test("bon en PDF : le logo et la police rangés dans le code sont entiers", async () => {
+  const { LOGO, POLICE } = await import(compiler("supabase/functions/public-api/bonPdfDonnees.ts", "bonPdfDonnees.mjs"));
+  const b = Buffer.from(LOGO, "base64");
+  assert.equal(b.toString("hex", 0, 2), "ffd8");
+  let i = 2;
+  while (!(b[i + 1] >= 0xc0 && b[i + 1] <= 0xc3)) i += 2 + b.readUInt16BE(i + 2);
+  assert.deepEqual([b[i + 1], b.readUInt16BE(i + 7), b.readUInt16BE(i + 5), b[i + 9]], [0xc0, 240, 240, 3], "logo : JPEG simple, 240 × 240, en couleurs");
+  const ttf = zlib.inflateSync(Buffer.from(POLICE.ttf, "base64"));
+  assert.equal(ttf.length, POLICE.taille);
+  const table = (nom) => { for (let k = 0; k < ttf.readUInt16BE(4); k++) if (ttf.toString("latin1", 12 + 16 * k, 16 + 16 * k) === nom) return ttf.readUInt32BE(20 + 16 * k); };
+  const derniere = ttf.readUInt16BE(table("hhea") + 34) - 1;
+  for (const [k, [num, largeur]] of Object.entries(POLICE.lettres)) assert.equal(ttf.readUInt16BE(table("hmtx") + 4 * Math.min(num, derniere)), largeur, `largeur de « ${k} »`);
+  for (const k of "ABCXYZabcxyz0123456789éèàçêîôûÉÈÀÇŒœ'’-«» .,()/") assert.ok(POLICE.lettres[k], `la police a « ${k} »`);
 });
 
 // ─── Date limite d'inscription ───
