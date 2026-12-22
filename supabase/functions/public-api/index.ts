@@ -1420,10 +1420,12 @@ async function logEmailToHistory(
 async function findMembreByCredentials(
   membres: Record<string, unknown>[],
   email: string,
-  code: string
+  code: string,
+  membreId = "" // 👥 compte à plusieurs : la personne choisie d'abord (son code est vérifié comme les autres)
 ): Promise<Record<string, unknown> | undefined> {
   const lowerEmail = email.toLowerCase();
-  for (const m of membres) {
+  const choisie = membreId ? membres.filter((m) => String(m.id) === membreId) : [];
+  for (const m of [...choisie, ...membres.filter((x) => !choisie.includes(x))]) {
     if (String(m.email || "").toLowerCase() !== lowerEmail) continue;
     if (await verifyCode(String(m.code || ""), code)) return m;
   }
@@ -2491,7 +2493,7 @@ async function resolveTshirtMembre(
 ): Promise<Record<string, unknown> | null> {
   if (isAccountLocked(email).locked) return null; // 🔒 trop de codes faux
   const membres = (d.membres || []) as Record<string, unknown>[];
-  const membre = await findMembreByCredentials(membres, email, code);
+  const membre = await findMembreByCredentials(membres, email, code, membreId);
   if (membre && String(membre.id) === membreId) return membre;
   const legacyAdminId = membreId === `admin-${email}`; // anciennes sessions admin
   // Session admin (ancienne) + code personnel d'adhérent du même email → sa fiche adhérent
@@ -3174,15 +3176,16 @@ async function traiter(req: Request): Promise<Response> {
   // Un admin peut ainsi voir les actus réservées, voter, s'inscrire aux tournois, etc.
   // 🔒 Toutes les vérifications de code d'adhérent passent par ici : après 5 codes faux en 15 min,
   // le compte est bloqué 30 min, quelle que soit l'action utilisée (empêche de deviner un code).
-  const findMembreOuAdmin = async (membres: Record<string, unknown>[], email: string, code: string): Promise<Record<string, unknown> | undefined> => {
+  // 👥 Plusieurs personnes avec le même mail et le même mot de passe : c'est celle de la session (body.membreId) qui compte.
+  const findMembreOuAdmin = async (membres: Record<string, unknown>[], email: string, code: string, membreId = String(body.membreId || "")): Promise<Record<string, unknown> | undefined> => {
     const e = String(email || "").toLowerCase().trim();
     if (!e || isAccountLocked(e).locked) return undefined;
-    const m = await findMembreByCredentials(membres, email, code);
+    const m = await findMembreByCredentials(membres, email, code, membreId);
     if (m) return m;
     const creds = ((dbAccess.snapshot()?.adminCredentials || []) as { email: string; code: string }[]);
     if (!(await findAdminCredByCredentials(creds, email, code))) { recordLoginFailure(e); return undefined; }
     const same = membres.filter((x) => String(x.email || "").toLowerCase() === e);
-    return same.find((x) => x.ok === true) || same[0];
+    return same.find((x) => String(x.id) === membreId) || same.find((x) => x.ok === true) || same[0];
   };
 
 
@@ -3250,16 +3253,30 @@ async function traiter(req: Request): Promise<Response> {
     const tshirtSlug = tshirtSlugOf(currentData.tshirtPaymentUrl);
     if (formSlug && tshirtSlug && formSlug === tshirtSlug) {
       const orders = (currentData.tshirtOrders || []) as Record<string, unknown>[];
+      // HelloAsso prévient deux fois du même achat (Order puis Payment) : le 2e message ne doit pas valider un autre t-shirt
+      const refAchat = String((body.eventType === "Order" ? paymentData?.id : order?.id) || "");
+      if (refAchat && orders.some((o) => o.paiementRef === refAchat)) return json({ ok: true, tshirt: true, matched: 0, dejaVu: true });
+      const norm = (s: unknown) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      const nomPayeur = `${norm(payer?.firstName)} ${norm(payer?.lastName)}`;
+      const participants = new Set(((paymentData?.items || order?.items || []) as Record<string, unknown>[]).map((it) => { const u = it.user as Record<string, unknown> | undefined; return `${norm(u?.firstName)} ${norm(u?.lastName)}`; }));
+      const nomCommande = (o: Record<string, unknown>) => `${norm(o.prenom)} ${norm(o.nom)}`;
       const membresDuPayeur = new Set(membres.filter((m) => String(m.email || "").toLowerCase() === payerEmail).map((m) => String(m.id)));
       const duPayeur = orders.filter((o) => membresDuPayeur.has(String(o.membreId)));
       let aMarquer = duPayeur.filter((o) => o.paid !== true);
+      // 👥 Plusieurs commandes sur la même adresse, mais pas assez d'argent pour toutes : seulement celle(s) au nom indiqué
+      const prixTshirt = Number(currentData.tshirtPrice) || 0;
+      if (aMarquer.length > 1 && prixTshirt > 0 && Number.isFinite(recu) && recu > 0 && recu + 0.01 < prixTshirt * aMarquer.length) {
+        const couverts = Math.floor((recu + 0.01) / prixTshirt);
+        const enAttente = aMarquer;
+        aMarquer = [enAttente.filter((o) => participants.has(nomCommande(o))), enAttente.filter((o) => nomCommande(o) === nomPayeur)].find((l) => l.length > 0 && l.length === couverts) || [];
+        if (aMarquer.length === 0) {
+          signalerProbleme(`tshirt-${payerEmail}`, "💳 T-shirt payé : pour qui ?", `HelloAsso a reçu ${montant} de ${payerEmail}, mais il y a ${enAttente.length} commandes à cette adresse : ${enAttente.map((o) => `${o.prenom || ""} ${o.nom || ""}`.trim()).join(", ")}. Marque « payé » la bonne personne dans l'admin.`, { heures: 72 });
+          return json({ ok: true, tshirt: true, matched: 0 });
+        }
+      }
       if (aMarquer.length === 0) {
         // Repli : payé avec une autre adresse → on compare les nom/prénom des participants HelloAsso
-        const norm = (s: unknown) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-        const items = ((paymentData?.items || order?.items || []) as Record<string, unknown>[]);
-        const noms = new Set(items.map((it) => { const u = it.user as Record<string, unknown> | undefined; return `${norm(u?.firstName)} ${norm(u?.lastName)}`; }));
-        noms.add(`${norm(payer?.firstName)} ${norm(payer?.lastName)}`);
-        const memesNoms = orders.filter((o) => noms.has(`${norm(o.prenom)} ${norm(o.nom)}`));
+        const memesNoms = orders.filter((o) => participants.has(nomCommande(o)) || nomCommande(o) === nomPayeur);
         aMarquer = memesNoms.filter((o) => o.paid !== true);
         // (HelloAsso prévient deux fois : une commande déjà marquée payée est normale)
         if (duPayeur.length === 0 && memesNoms.length === 0) signalerProbleme(`tshirt-${payerEmail}`, "💳 T-shirt payé sans commande", `HelloAsso a reçu ${montant} de ${payerEmail} pour un t-shirt, mais cette personne n'a pas de commande sur le site.`, { heures: 72 });
@@ -3268,7 +3285,7 @@ async function traiter(req: Request): Promise<Response> {
         console.warn("[HelloAsso webhook] paiement t-shirt sans commande à marquer");
         return json({ ok: true, tshirt: true, matched: 0 });
       }
-      for (const o of aMarquer) { o.paid = true; o.paidAt = new Date().toISOString(); o.paidVia = "helloasso"; }
+      for (const o of aMarquer) { o.paid = true; o.paidAt = new Date().toISOString(); o.paidVia = "helloasso"; if (refAchat) o.paiementRef = refAchat; }
       await saveDB(currentData);
       const brevoKeyT = Deno.env.get("BREVO_API_KEY");
       alerterProprietaire(currentData, "tshirts", "👕 T-shirt payé", `${aMarquer.map((o) => `${o.prenom || ""} ${o.nom || ""}`.trim()).join(", ")} : ${montant} par HelloAsso.`, `tshirt-${aMarquer[0].id}`);
@@ -5118,6 +5135,38 @@ async function traiter(req: Request): Promise<Response> {
     return json({ ok: true, ...listesPartenaires(d, moi) });
   }
 
+  // ─── ACTION: 👥 Passer à une autre personne du même compte (même mail, même mot de passe) ───
+  if (action === "changer_profil") {
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const membres = listeDe(d, "membres");
+    const moi = (await membreDeSession(membres, body, ip))?.membre;
+    if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
+    const email = String(moi.email || "").toLowerCase();
+    const cible = membres.find((m) => String(m.id) === String(body.vers || "") && String(m.email || "").toLowerCase() === email);
+    if (!cible) return json({ ok: false, reason: "Cette personne n'est pas sur ton compte. Recharge la page." }, 404);
+    const code = sanitize(String(body.code || ""));
+    if (!code) return json({ ok: false, reason: "Déconnecte-toi puis reconnecte-toi pour changer de personne." }, 401);
+    const trouve = await findMembreOuAdmin(membres, email, code, String(cible.id));
+    if (!trouve) return json({ ok: false, reason: "Mot de passe à confirmer : déconnecte-toi puis reconnecte-toi." }, 401);
+    if (trouve !== cible) return json({ ok: false, reason: `${extractFirstName(String(cible.nom || "")) || "Cette personne"} a un autre mot de passe. Pour remettre le même à tout le monde : déconnecte-toi, puis « Code oublié ? ».` }, 403);
+    if (needsRehash(String(cible.code || "")) && await verifyCode(String(cible.code || ""), code)) {
+      const nouveau = await migrateCodeIfNeeded(supabaseAdmin, d, { type: "membre", id: String(cible.id), plainCode: code });
+      if (nouveau) cible.code = nouveau;
+    }
+    return json({
+      ok: true,
+      paid: cible.ok === true,
+      membre: {
+        id: cible.id, nom: cible.nom, type: cible.type, email: cible.email, newsOptIn: cible.newsOptIn !== false,
+        tournoisIgnored: Array.isArray(cible.tournoisIgnored) ? cible.tournoisIgnored : [],
+        renewalSkippedFor: cible.renewalSkippedFor ? String(cible.renewalSkippedFor) : undefined,
+      },
+      jeton: needsRehash(String(cible.code || "")) ? undefined : await creerJetonSession(cible),
+    });
+  }
+
   // ─── ACTION: ↩️ Se désinscrire d'un tournoi (l'un des deux joueurs, jusqu'à la date limite) ───
   if (action === "tournoi_retrait") {
     if (isRegistrationRateLimited(`tournoi-listes:${ip}`, 60)) return json({ ok: false, reason: "Trop d'essais aujourd'hui. Réessaie plus tard." }, 429);
@@ -6294,6 +6343,10 @@ async function traiter(req: Request): Promise<Response> {
 
     // 🔒 SÉCURITÉ : hasher le nouveau code avant stockage
     const hashedNew = await hashCode(newCode);
+    // 👥 Compte à plusieurs : le nouveau mot de passe vaut pour toutes les personnes qui avaient l'ancien
+    for (const x of membres) {
+      if (x !== membre && String(x.email || "").toLowerCase() === email.toLowerCase() && await verifyCode(String(x.code || ""), oldCode)) x.code = hashedNew;
+    }
     if (membre) {
       membre.code = hashedNew;
       // Si l'utilisateur change son code après un reset → on retire le flag (déjà retiré au verify mais ceinture-bretelles)
@@ -7571,6 +7624,11 @@ async function traiter(req: Request): Promise<Response> {
         infosConfirmees: renouvellementConfirme(d, m),
         conditionsAFaire: m.ok === true && !conditionsDeLaSaison(d, m), // 📜 bandeau (non payé : c'est la case du renouvellement)
         remise: (remiseSaison(d, m)?.statut as string | undefined) || undefined, lienRemise: remiseSaison(d, m)?.statut === "acceptee" ? lienRemise(d) : undefined } : undefined;
+    // 👥 Les personnes inscrites avec la même adresse (rien si on est seul)
+    const profilsDe = (m: Record<string, unknown>) => {
+      const l = membres.filter((x) => String(x.email || "").toLowerCase() === String(m.email || "").toLowerCase());
+      return l.length > 1 ? l.map((x) => ({ id: String(x.id), nom: String(x.nom || "") })) : undefined;
+    };
     // 🎓 État du justificatif d'une fiche étudiante pour la saison en cours
     const justifInfo = (m: Record<string, unknown> | undefined) => {
       if (!m || m.type !== "Etudiant") return { manquant: false, info: undefined };
@@ -7594,7 +7652,7 @@ async function traiter(req: Request): Promise<Response> {
       await noterVisite(fiche);
       const jf = justifInfo(fiche);
       const jetonFiche = session?.membre === fiche ? session?.nouveauJeton : (!needsRehash(String(fiche.code || "")) ? await creerJetonSession(fiche) : undefined);
-      return json({ ok: true, whatsappLink, adherent: adherentInfo(fiche), justificatifManquant: jf.manquant, justificatif: jf.info, agenda, membreNoms, questions: questionsOuvertes ? vueQuestionsAdherent(d, String(fiche.id || "")) : undefined, jeton: jetonFiche });
+      return json({ ok: true, profils: profilsDe(fiche), whatsappLink, adherent: adherentInfo(fiche), justificatifManquant: jf.manquant, justificatif: jf.info, agenda, membreNoms, questions: questionsOuvertes ? vueQuestionsAdherent(d, String(fiche.id || "")) : undefined, jeton: jetonFiche });
     }
 
     // Vérifier la session : jeton signé (ou ancienne session email + id pendant la transition)
@@ -7611,6 +7669,7 @@ async function traiter(req: Request): Promise<Response> {
     return json({
       ok: true,
       jeton: sessionMembre?.nouveauJeton,
+      profils: profilsDe(membre),
       paid: membre.ok === true,
       whatsappLink: membre.ok === true ? whatsappLink : undefined,
       justificatifManquant,
@@ -8161,7 +8220,7 @@ async function traiter(req: Request): Promise<Response> {
     if (!o) return json({ ok: false, reason: "Commande introuvable." }, 404);
     const devientPaye = body.paid === true && o.paid !== true;
     if (body.paid === true) { o.paid = true; o.paidAt = new Date().toISOString(); }
-    else { delete o.paid; delete o.paidAt; delete o.paidVia; }
+    else { delete o.paid; delete o.paidAt; delete o.paidVia; delete o.paiementRef; }
     const { error } = await saveDB(d);
     if (error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
     // ✅ Mail « paiement confirmé » si l'admin l'a demandé

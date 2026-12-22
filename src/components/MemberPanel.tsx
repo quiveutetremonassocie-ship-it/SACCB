@@ -17,7 +17,8 @@ import ProcurationModal from "./modals/ProcurationModal";
 import BandeauConditions from "@/components/BandeauConditions";
 import TournoisInternes from "./TournoisInternes";
 import MonParcours from "./MonParcours";
-import { membreInterne } from "@/lib/db";
+import { membreInterne, type ProfilCompte } from "@/lib/db";
+import ChoixPersonne from "./ChoixPersonne";
 import { premierDuMois } from "@/lib/premierDuMois";
 
 export default function MemberPanel({
@@ -49,7 +50,11 @@ export default function MemberPanel({
   onConditionsAcceptees,
   ouvrirSur,
   onOuvert,
+  profils = [],
+  onChangerProfil,
 }: {
+  profils?: ProfilCompte[]; // 👥 personnes inscrites avec le même mail
+  onChangerProfil?: (s: MemberSession) => void;
   ouvrirSur?: import("@/lib/liensActu").DestinationEspace | null; // 🔗 endroit à ouvrir directement (bouton d'une actu)
   onOuvert?: () => void;
   session: MemberSession;
@@ -560,6 +565,8 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
             )}
           </div>
         </div>
+
+        {profils.length > 1 && onChangerProfil && <ChoixPersonne profils={profils} session={session} code={storedCode} onChange={onChangerProfil} />}
 
         {/* 🗂 Onglets de l'espace membre */}
         <div className="flex gap-1 p-1 mb-6 bg-slate-100 rounded-2xl sticky top-0 z-10">

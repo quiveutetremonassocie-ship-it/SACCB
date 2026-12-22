@@ -256,6 +256,7 @@ export type TshirtOrder = {
   paid?: boolean;          // 💳 payé (coché par le bureau)
   paidAt?: string;
   relances?: string[];     // dates des relances de paiement envoyées
+  paiementRef?: string; // numéro d'achat HelloAsso (le même achat est annoncé deux fois)
   paidVia?: string;        // "helloasso" si marqué payé automatiquement par HelloAsso
   notes?: string;          // note admin libre
   saison?: string;

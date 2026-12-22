@@ -72,6 +72,12 @@ export function jetonSession(email: string): string | undefined {
   return s && s.email.toLowerCase().trim() === email.toLowerCase().trim() ? s.jeton : undefined;
 }
 
+/** 👥 Personne de la session enregistrée (plusieurs personnes peuvent partager le même mail et le même mot de passe) */
+export function ficheSession(email: string): string | undefined {
+  const s = getMemberSession();
+  return s && s.email.toLowerCase().trim() === email.toLowerCase().trim() ? s.membreId : undefined;
+}
+
 /** 🎫 Le serveur a donné un jeton (ancienne session mise à niveau) : on le range sans changer la durée de la session */
 export function enregistrerJetonSession(email: string, jeton: unknown): void {
   if (typeof window === "undefined" || typeof jeton !== "string" || !jeton) return;

@@ -1,6 +1,6 @@
 import { supabaseClient, SUPA_URL, SUPA_KEY, EDGE_FUNCTION_URL } from "./supabase";
 import { DB, SeasonArchive, inscritsAvecNoms } from "./types";
-import { jetonSession, enregistrerJetonSession } from "./useMemberSession";
+import { jetonSession, enregistrerJetonSession, ficheSession } from "./useMemberSession";
 
 export const emptyDB = (): DB => ({
   membres: [],
@@ -415,6 +415,12 @@ export const memberChercherPartenaire = (moi: Moi, tournoiId: string, op: "cherc
 export const memberListeAttente = (moi: Moi, tournoiId: string, op: "inscrire" | "quitter" | "prendre", joueurs: { p1?: string; p2?: string } = {}) =>
   appelServeur<ListesTournois>({ action: "tournoi_attente", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), tournoiId, op, ...joueurs });
 
+/** 👥 Personnes du même compte, et passage de l'une à l'autre */
+export type ProfilCompte = { id: string; nom: string };
+export const memberChangerProfil = (moi: Moi, vers: string, code: string) =>
+  appelServeur<{ paid?: boolean; jeton?: string; membre?: { id: string; nom: string; type: string; email: string; newsOptIn?: boolean; tournoisIgnored?: string[]; renewalSkippedFor?: string } }>(
+    { action: "changer_profil", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), vers, code });
+
 /** ↩️ Retirer mon binôme d'un tournoi */
 export const memberRetirerBinome = (moi: Moi, inscritId: string) =>
   appelServeur<{ partenairePrevenu?: boolean }>({ action: "tournoi_retrait", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), inscritId });
@@ -559,7 +565,7 @@ export async function publicRegisterTournoi(tournoiId: string, p1: string, p2: s
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "register_tournoi", tournoiId, p1, p2, email: email.toLowerCase().trim(), code }),
+    body: JSON.stringify({ action: "register_tournoi", tournoiId, p1, p2, email: email.toLowerCase().trim(), membreId: ficheSession(email), code }),
   });
   return res.json();
 }
@@ -674,7 +680,7 @@ export async function accepterConditions(email: string, membreId: string): Promi
 }
 
 // ─── Vérification session membre (existe encore en DB ? statut payé à jour ?) ───
-export async function checkMemberSession(email: string, membreId: string, code?: string): Promise<{ valid: boolean; paid?: boolean; whatsappLink?: string; justificatifManquant?: boolean; justificatif?: { fourni: boolean; date?: string; nom?: string }; adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean; conditionsAFaire?: boolean }; agenda?: AgendaAdherent; membreNoms?: string[]; questions?: QuestionAdherent[] }> {
+export async function checkMemberSession(email: string, membreId: string, code?: string): Promise<{ valid: boolean; profils?: ProfilCompte[]; paid?: boolean; whatsappLink?: string; justificatifManquant?: boolean; justificatif?: { fourni: boolean; date?: string; nom?: string }; adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean; conditionsAFaire?: boolean }; agenda?: AgendaAdherent; membreNoms?: string[]; questions?: QuestionAdherent[] }> {
   try {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
@@ -683,7 +689,7 @@ export async function checkMemberSession(email: string, membreId: string, code?:
     });
     const data = await res.json();
     if (data.ok === true) enregistrerJetonSession(email, data.jeton);
-    return { valid: data.ok === true, paid: data.paid, whatsappLink: typeof data.whatsappLink === "string" ? data.whatsappLink : undefined, justificatifManquant: data.justificatifManquant === true, justificatif: data.justificatif, adherent: data.adherent, agenda: data.agenda, membreNoms: Array.isArray(data.membreNoms) ? data.membreNoms : undefined, questions: Array.isArray(data.questions) ? data.questions : undefined };
+    return { valid: data.ok === true, profils: Array.isArray(data.profils) ? data.profils : undefined, paid: data.paid, whatsappLink: typeof data.whatsappLink === "string" ? data.whatsappLink : undefined, justificatifManquant: data.justificatifManquant === true, justificatif: data.justificatif, adherent: data.adherent, agenda: data.agenda, membreNoms: Array.isArray(data.membreNoms) ? data.membreNoms : undefined, questions: Array.isArray(data.questions) ? data.questions : undefined };
   } catch {
     return { valid: true }; // En cas d'erreur réseau, on laisse passer pour ne pas bloquer l'accès
   }
@@ -791,7 +797,7 @@ export async function memberChangeCode(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "change_code", email, oldCode, newCode }),
+    body: JSON.stringify({ action: "change_code", email, membreId: ficheSession(email), oldCode, newCode }),
   });
   return res.json();
 }
@@ -1247,7 +1253,7 @@ export async function publicRegisterTournoiWithCovoiturage(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "register_tournoi", tournoiId, p1, p2, email: email.toLowerCase().trim(), code, covoiturage: covoiturage || undefined }),
+    body: JSON.stringify({ action: "register_tournoi", tournoiId, p1, p2, email: email.toLowerCase().trim(), membreId: ficheSession(email), code, covoiturage: covoiturage || undefined }),
   });
   return res.json();
 }
@@ -1387,7 +1393,7 @@ export async function membreInterne(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action, email: email.toLowerCase().trim(), code, ...extra }),
+      body: JSON.stringify({ action, email: email.toLowerCase().trim(), membreId: ficheSession(email), code, ...extra }),
     });
     return await res.json();
   } catch {

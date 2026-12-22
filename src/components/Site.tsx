@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { DB, QUOTA_DEFAULT, getEffectiveConfig, getEffectiveHoraires, getEffectivePrix } from "@/lib/types";
-import { emptyDB, fetchAdminDBByMember, fetchPublicDB, saveDBByMember, checkMemberSession, fetchPrivateActualites, trackView, membreInterne, type AgendaAdherent, type QuestionAdherent } from "@/lib/db";
+import { emptyDB, fetchAdminDBByMember, fetchPublicDB, saveDBByMember, checkMemberSession, fetchPrivateActualites, trackView, membreInterne, type ProfilCompte, type AgendaAdherent, type QuestionAdherent } from "@/lib/db";
 import { supabaseClient } from "@/lib/supabase";
 import ResetCodeLinkModal from "./modals/ResetCodeLinkModal";
 import { getMemberSession, clearMemberSession, setMemberSession as persistMemberSession, MemberSession } from "@/lib/useMemberSession";
@@ -65,6 +65,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   // 📅 Agenda : réservé aux adhérents connectés (envoyé par le serveur avec la session)
   const [memberAgenda, setMemberAgenda] = useState<AgendaAdherent | undefined>(undefined);
   const [memberQuestions, setMemberQuestions] = useState<QuestionAdherent[] | undefined>(undefined); // ❓ questions au bureau
+  const [profils, setProfils] = useState<ProfilCompte[]>([]); // 👥 personnes du même compte
   const [membreNoms, setMembreNoms] = useState<string[]>([]); // 🔒 noms des adhérents : seulement une fois connecté
   // 🎓 Étudiant sans justificatif pour la saison en cours
   const [justificatifManquant, setJustificatifManquant] = useState(false);
@@ -96,7 +97,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   }, [memberSession?.email, memberSession?.membreId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [memberAdherent, setMemberAdherent] = useState<{ id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean; conditionsAFaire?: boolean } | undefined>(undefined);
   useEffect(() => {
-    if (!memberSession) { setMemberWhatsapp(undefined); setJustificatifManquant(false); setJustificatifInfo(undefined); setMembreNoms([]); setMemberAgenda(undefined); setMemberQuestions(undefined); return; }
+    if (!memberSession) { setMemberWhatsapp(undefined); setJustificatifManquant(false); setJustificatifInfo(undefined); setMembreNoms([]); setMemberAgenda(undefined); setMemberQuestions(undefined); setProfils([]); return; }
     let cancelled = false;
     // Compte admin : le code permet de retrouver sa fiche adhérent même avec une ancienne session
     let adminSessionCode: string | undefined;
@@ -108,6 +109,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       if (cancelled) return;
       setMemberWhatsapp(res.valid ? res.whatsappLink : undefined);
       setMemberAgenda(res.valid ? res.agenda : undefined);
+      if (res.valid) setProfils(res.profils ?? []);
       setMemberQuestions(res.valid ? res.questions : undefined);
       setMembreNoms(res.valid && res.membreNoms ? res.membreNoms : []);
       setJustificatifManquant(res.valid && res.justificatifManquant === true);
@@ -368,6 +370,16 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     void adminCode;
   };
 
+  // 👥 Autre personne du même compte : tout l'espace se recharge pour elle (rien de la précédente ne reste)
+  const onChangerProfil = (s: MemberSession) => {
+    setMemberAdherent(undefined);
+    setJustificatifManquant(false);
+    setJustificatifInfo(undefined);
+    setMemberQuestions(undefined);
+    setBandeauTournoi(null);
+    setMemberSession(s);
+  };
+
   const onMemberPanelClose = () => {
     setMemberSession(null);
     setMemberPanelOpen(false);
@@ -619,6 +631,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
         {(mode === "tournois" || (mode === "full" && (db.presentationMode || db.sectionsVisible?.tournois !== false))) && (
           <FadeInSection>
             <Tournois
+              key={memberSession?.membreId ?? "visiteur"}
               titrePrincipal={mode === "tournois"}
               db={db}
               memberSession={displaySession}
@@ -724,6 +737,9 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       />
       {memberSession && memberPanelOpen && (
         <MemberPanel
+          key={memberSession.membreId}
+          profils={profils}
+          onChangerProfil={onChangerProfil}
           session={memberSession}
           y1={db.y1}
           y2={db.y2}
