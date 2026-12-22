@@ -6248,6 +6248,7 @@ async function traiter(req: Request): Promise<Response> {
       subject: String(m.sujet || "").slice(0, 200),
       html: String(m.html || ""),
       text: String(m.texte || ""),
+      ...(Array.isArray(m.pieces) && m.pieces.length ? { attachments: m.pieces as { filename: string; content: string }[] } : {}),
     })).status;
     const statuts: number[] = [];
     for (const m of (Array.isArray(body.mails) ? body.mails as Record<string, unknown>[] : []).slice(0, 5)) {
