@@ -223,6 +223,31 @@ function RequetesBloquees({ blocages }: { blocages: NonNullable<DB["securiteBloc
   );
 }
 
+/** 👀 Adhérents venus sur leur espace ces 7 derniers jours (le site ne garde que le jour de la dernière visite) */
+function VisitesSemaine({ membres }: { membres: DB["membres"] }) {
+  const jourIso = (n: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12).toLocaleDateString("sv-SE"); };
+  const jours = [0, 1, 2, 3, 4, 5, 6]
+    .map((n) => ({ n, iso: jourIso(n), noms: membres.filter((m) => m.vuLe === jourIso(n)).map((m) => m.nom).sort((a, b) => a.localeCompare(b, "fr")) }))
+    .filter((j) => j.noms.length > 0);
+  const total = jours.reduce((s, j) => s + j.noms.length, 0);
+  const titre = (j: { n: number; iso: string }) => (j.n === 0 ? "Aujourd'hui" : j.n === 1 ? "Hier" : premierDuMois(new Date(j.iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })));
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white px-4 py-3" aria-labelledby="titre-visites">
+      <h3 id="titre-visites" className="text-sm font-bold text-slate-800">👀 Connectés ces 7 derniers jours : {total} adhérent{total > 1 ? "s" : ""}</h3>
+      {total === 0 && <p className="text-sm text-slate-600 mt-1">Personne pour le moment.</p>}
+      <dl className="mt-2 space-y-2">
+        {jours.map((j) => (
+          <div key={j.iso}>
+            <dt className="text-xs font-semibold text-slate-600 first-letter:uppercase">{titre(j)} ({j.noms.length})</dt>
+            <dd className="text-sm text-slate-800">{j.noms.join(", ")}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-slate-500 mt-2">Chaque personne est au jour de sa dernière visite sur l&apos;espace adhérent. Toi seul vois cette liste.</p>
+    </section>
+  );
+}
+
 /** 📊 Jauge de place utilisée sur le serveur */
 function Jauge({ titre, utilise, limite, details }: { titre: string; utilise: number; limite: number; details?: React.ReactNode }) {
   const pc = Math.min(100, (utilise / limite) * 100);
@@ -357,6 +382,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
         {heures > 26 && <span className="block mt-0.5">Plus de 24 h : vérifie que le PC est allumé et connecté. {secours?.mailLe ? `En attendant, le site t'envoie sa sauvegarde par mail chaque jour (dernier envoi : ${new Date(secours.mailLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}).` : "Le site va t'envoyer sa sauvegarde par mail."}</span>}
       </div>
 
+      <VisitesSemaine membres={db.membres} />
       <FicheSite db={db} adminEmail={adminEmail} adminCode={adminCode} />
       <PlaceServeur adminEmail={adminEmail} adminCode={adminCode} />
       <RequetesBloquees blocages={db.securiteBlocages || []} />

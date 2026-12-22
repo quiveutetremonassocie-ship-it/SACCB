@@ -370,3 +370,9 @@ test("alertes : les 5 familles proposées à l'écran sont celles du serveur", (
   assert.deepEqual(ecran.sort(), serveur.sort());
   assert.equal(ecran.length, 5);
 });
+
+test("admin : la liste des connectés de la semaine est dans le Journal (propriétaire seul), nulle part ailleurs", () => {
+  const journal = source("src/components/admin/JournalAdmin.tsx");
+  assert.ok(journal.includes("<VisitesSemaine membres={db.membres} />"));
+  assert.ok(!source("src/components/admin/AdminAccueil.tsx").includes("vuLe"));
+});
