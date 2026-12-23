@@ -20,19 +20,22 @@
 .qs-decor .astre { position: absolute; left: 68%; bottom: calc(100% - 4vw); width: 130px; height: 130px; width: clamp(84px, 10.5vw, 170px); height: clamp(84px, 10.5vw, 170px); border-radius: 50%; background: var(--astre); }
 [data-saison="ete"] .qs-decor .astre { left: 70%; bottom: calc(100% + 1.5vw); }
 [data-saison="hiver"] .qs-decor .astre { left: 69%; bottom: calc(100% + 4vw); width: clamp(52px, 6vw, 100px); height: clamp(52px, 6vw, 100px); }
-.qs-decor .falaise, .qs-decor .plage, .qs-decor .bat, .qs-decor .cerf, .qs-decor .moue { position: absolute; display: block; }
+.qs-decor .falaise, .qs-decor .ville, .qs-decor .plage, .qs-decor .bat, .qs-decor .cerf, .qs-decor .moue { position: absolute; display: block; }
 .qs-decor .falaise { left: 0; bottom: calc(100% - 3px); width: 27vw; width: clamp(150px, 27vw, 500px); }
 .qs-decor .plage { right: 0; bottom: calc(100% - 26px); width: 25vw; width: clamp(150px, 25vw, 470px); }
+/* L'église et la mairie de Sainte-Adresse, derrière les cabines (accueil seulement) */
+.qs-decor .ville { right: 0; bottom: calc(100% - 3px); width: 26vw; width: clamp(230px, 26vw, 480px); }
+[data-saison="hiver"] .qs-decor .ville { --herbe: #c3d4ea; --herbe2: #aac0dd; }
 .qs-decor .bat { bottom: calc(100% - 13px); }
 .qs-decor .b1 { left: 30%; width: 4.2vw; width: clamp(40px, 4.2vw, 76px); }
 .qs-decor .b2 { left: 63%; width: 2.4vw; width: clamp(26px, 2.4vw, 44px); }
-.qs-decor .cerf { right: 20.5%; bottom: calc(100% + 6.5vw); width: 6vw; width: clamp(48px, 6vw, 100px); }
+.qs-decor .cerf { left: 24.5%; bottom: calc(100% + 4.2vw); width: 6vw; width: clamp(48px, 6vw, 100px); }
 .qs-decor .moue { left: 13%; bottom: calc(100% + 14vw); width: 8vw; width: clamp(70px, 8vw, 130px); }
 .qs-decor .etoiles { opacity: .65; position: absolute; top: 0; left: 0; width: 100%; height: 46%; }
 .qs-decor .phare-feu { opacity: 0; }
 [data-saison="hiver"] .qs-decor .phare-feu { opacity: .75; animation: qs-feu 5s ease-in-out infinite alternate; transform-origin: 92px 26px; }
 @keyframes qs-feu { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
-.qs-decor .vol { position: absolute; z-index: 2; right: 9%; top: 16%; width: 11vw; width: clamp(92px, 11vw, 164px); transform: rotate(52deg); color: var(--ink); overflow: visible; }
+.qs-decor .vol { position: absolute; z-index: 2; right: 2.5%; top: 14%; width: 11vw; width: clamp(92px, 11vw, 164px); transform: rotate(52deg); color: var(--ink); overflow: visible; }
 [data-saison="hiver"] .qs-decor .vol { color: #0a1a38; }
 
 /* Détails d'une seule saison */
@@ -73,7 +76,7 @@
 .court .qs-decor .b2 { display: none; }
 .court .qs-decor .falaise, .court .qs-decor .plage { width: 20vw; width: clamp(130px, 20vw, 370px); }
 .court .qs-decor .astre { left: 74%; bottom: calc(100% + .5vw); width: clamp(60px, 7vw, 120px); height: clamp(60px, 7vw, 120px); }
-.court .qs-decor .cerf { right: 2.5%; bottom: calc(100% + 8vw); }
+.court .qs-decor .cerf { left: auto; right: 2.5%; bottom: calc(100% + 8vw); }
 .court .qs-decor .moue { left: auto; right: 2.5%; bottom: calc(100% + 10vw); }
 .court .qs-decor .b1 { left: 27%; }
 .qs-titre { position: relative; z-index: 3; text-align: center; padding: 16px 20px 0; padding: clamp(6px, 2.4vh, 26px) 20px 0; }
@@ -83,17 +86,18 @@
 @media (max-width: 1060px) { .qs-hero { padding-top: 134px; } }
 @media (max-width: 900px) {
   .qs-hero { min-height: 850px; }
-  .qs-decor .mer { height: 36%; }
+  .qs-decor .mer { height: 25%; }
   .qs-decor .pluie i:nth-child(2n) { display: none; }
   .qs-decor .falaise { width: 44vw; max-width: 270px; }
   .qs-decor .plage { width: 41vw; max-width: 250px; }
   .qs-decor .b1 { left: 46%; }
   .qs-decor .b2 { display: none; }
   .qs-decor .astre { left: 60%; bottom: calc(100% - 26px); }
-  [data-saison="ete"] .qs-decor .astre { left: 8%; bottom: auto; top: -410px; width: 62px; height: 62px; }
-  [data-saison="hiver"] .qs-decor .astre { left: 9%; bottom: auto; top: -404px; width: 52px; height: 52px; }
-  .qs-decor .cerf { right: 3%; bottom: calc(100% + 40px); width: 42px; }
-  .qs-decor .moue { left: 36%; bottom: auto; top: -398px; width: 58px; }
+  [data-saison="ete"] .qs-decor .astre { left: 8%; bottom: auto; top: -504px; width: 62px; height: 62px; }
+  [data-saison="hiver"] .qs-decor .astre { left: 9%; bottom: auto; top: -498px; width: 52px; height: 52px; }
+  .qs-decor .ville { width: 44vw; max-width: 262px; }
+  .qs-decor .cerf { left: 36%; bottom: calc(100% + 40px); width: 34px; }
+  .qs-decor .moue { left: 36%; bottom: auto; top: -492px; width: 58px; }
   .qs-decor .vol { width: 86px; top: 138px; right: 12%; }
   .qs-accueil { padding-top: 72px; }
   .qs-accueil h1 { font-size: 60px; font-size: clamp(48px, 15.4vw, 92px); }

@@ -2,7 +2,7 @@ import { DESSINS as D, OBJETS, type NomObjet } from "./dessins";
 
 /** 🌊 Le paysage derrière les titres : ciel, falaise, phare, mer, plage. Le décor suit la saison (paysage.css). */
 export function Paysage({ objet, volant = false, panneau = "Bienvenue" }: { objet?: NomObjet; volant?: boolean; panneau?: "Ouvert" | "Fermé" | "Bienvenue" }) {
-  const mer = `<div class="astre"></div>${D.moue}${D.cerf}${D.falaise}${D.eau}${D.plage}${D.bat1}${D.bat2}${objet ? `<div class="objet">${OBJETS[objet].replace(">Fermé<", panneau === "Bienvenue" ? ` textLength="82" lengthAdjust="spacingAndGlyphs">${panneau}<` : `>${panneau}<`)}</div>` : ""}`;
+  const mer = `<div class="astre"></div>${D.moue}${D.cerf}${D.falaise}${volant ? D.ville : ""}${D.eau}${D.plage}${D.bat1}${D.bat2}${objet ? `<div class="objet">${OBJETS[objet].replace(">Fermé<", panneau === "Bienvenue" ? ` textLength="82" lengthAdjust="spacingAndGlyphs">${panneau}<` : `>${panneau}<`)}</div>` : ""}`;
   // (dessins fixes du site, aucun texte venant des adhérents)
   return <div className="qs-decor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `${D.etoiles}<div class="mer">${mer}</div>${D.pluie}${volant ? D.vol : ""}` }} />;
 }
