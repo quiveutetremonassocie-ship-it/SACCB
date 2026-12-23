@@ -8,7 +8,7 @@ import ts from "typescript";
 import { demarrer, appeler, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
 import { tousLesMails } from "./outils/tousLesMails.mjs";
 import { RACINE, compiler } from "./outils/compiler.mjs";
-import { ADMIN, baseDeTest } from "./outils/donnees.mjs";
+import { ADMIN, baseDeTest, jourParis as jour } from "./outils/donnees.mjs";
 
 const PROPRIO = "gabin.binay@gmail.com";
 const ADM = { adminEmail: ADMIN.email, adminCode: ADMIN.code };
@@ -18,7 +18,6 @@ before(async () => { serveur = await demarrer(); tous = await tousLesMails(); })
 beforeEach(() => { etat.base = baseDeTest(); etat.ecritures = 0; etat.appelsExterieurs = []; etat.fichiers = {}; etat.mailsReussis = true; etat.externe = null; });
 
 const recus = () => mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c));
-const jour = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 test("chaque mail du site part, et l'action qui l'envoie va jusqu'au bout", () => {
   assert.ok(tous.length >= 50, `${tous.length} mails`);
@@ -304,7 +303,7 @@ test("date limite : le dernier jour compte, personne n'est retiré avant le lend
   const r = await appeler({ action: "cleanup_expired", ...CRON });
   assert.equal(r.json?.ok, true, r.texte);
   assert.ok(etat.base.membres.some((m) => m.id === "m-paul"), "le jour J, on peut encore payer");
-  etat.base.insc_close_date = jour(-1);
+  etat.base.insc_close_date = jour(-2); // (le serveur compte ici à l'heure universelle : une ou deux heures plus tard que Paris)
   await appeler({ action: "cleanup_expired", ...CRON });
   assert.ok(!etat.base.membres.some((m) => m.id === "m-paul"));
   assert.ok(etat.base.formerMembers.some((m) => m.email === "paul.attente@exemple.fr"), "sa fiche est gardée dans les anciens adhérents");

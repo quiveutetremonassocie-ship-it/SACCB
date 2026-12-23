@@ -1,12 +1,11 @@
 // 📬 Déclenche TOUS les mails du site, avec des personnes inventées (rien ne part : voir fauxServeur.mjs).
 // Sert au test « mails propres » (mails.test.mjs) et aux aperçus. Nouveau mail sur le site = nouveau cas ici.
 import { appeler, etat, mailsIntercepte } from "./fauxServeur.mjs";
-import { ADMIN, baseDeTest, chiffrer } from "./donnees.mjs";
+import { ADMIN, baseDeTest, chiffrer, jourParis as jour } from "./donnees.mjs";
 
 const PROPRIO = { email: "gabin.binay@gmail.com", code: "CodeProprio" };
 const ADM = { adminEmail: ADMIN.email, adminCode: ADMIN.code };
 const CRON = { secret: "secret-taches-test" };
-const jour = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const PDF = Buffer.from("%PDF-1.4 essai").toString("base64");
 
 /** Base inventée : le bureau n'est pas abonné aux nouvelles, donc chaque mail groupé part en un seul exemplaire (à Camille) */

@@ -51,3 +51,6 @@ export function baseDeTest() {
     polls: [{ id: "p1", question: "Soirée ?", options: ["Oui", "Non"], votes: [{ membreId: "m-marie", optionIdx: 0 }] }],
   };
 }
+
+/** Date dans n jours, comptée comme le site : à l'heure de Paris, même quand les tests tournent la nuit (GitHub est à l'heure universelle) */
+export const jourParis = (n = 0) => new Date(Date.parse(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" })) + n * 86_400_000).toISOString().slice(0, 10);

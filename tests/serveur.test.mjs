@@ -6,7 +6,7 @@ import path from "node:path";
 import { demarrer, appeler, appelerAdresse, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
 import { RACINE, compiler } from "./outils/compiler.mjs";
 import { b64u, dechiffrerAlerte, deB64u, fauxTelephone, lireMessage } from "./outils/fauxTelephone.mjs";
-import { ADMIN, SECRETS, baseDeTest, chiffrer } from "./outils/donnees.mjs";
+import { ADMIN, SECRETS, baseDeTest, chiffrer, jourParis } from "./outils/donnees.mjs";
 
 let serveur;
 before(async () => { serveur = await demarrer(); });
@@ -427,7 +427,7 @@ test("au renouvellement, l'adhérent revoit ses informations, peut corriger son 
 // ─── 🏆 Rappel tournoi : un seul, 5 jours avant la fin des inscriptions ───
 
 test("rappels tournois : un seul mail, 5 jours avant la date limite (rien à 30, 15 ou 1 jour)", async () => {
-  const dans = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const dans = jourParis;
   etat.base.membres.find((m) => m.id === "m-marie").newsOptIn = true;
   etat.base.config_tournois = [30, 15, 5, 1].map((n) => ({ id: "t" + n, name: "Tournoi J-" + n, dateLimit: dans(n) }));
   const r = await appeler({ action: "check_reminders", heure: 10, secret: "secret-taches-test" });
@@ -438,7 +438,6 @@ test("rappels tournois : un seul mail, 5 jours avant la date limite (rien à 30,
 
 // ─── 🗃️ Tournois passés rangés dans les archives 3 jours après leur date ───
 
-const jourParis = (n) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(Date.now() + n * 86400000));
 const enFrancais = (iso) => iso.split("-").reverse().join("/");
 const tacheDuJour = () => appeler({ action: "cleanup_expired", secret: "secret-taches-test" });
 

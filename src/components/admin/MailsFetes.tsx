@@ -49,7 +49,7 @@ export default function MailsFetes({ adminEmail, adminCode, readOnly }: { adminE
               <span aria-hidden="true" className="text-2xl">{m.emoji}</span>
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-lg leading-tight text-encre">{m.nom}</p>
-                <p className="text-sm text-slate-600">{m.programme ? "✅ Prêt, il part tout seul " : m.actif ? "Partira tout seul " : "Éteint. Il serait parti "}{quand(m)}</p>
+                <p className="text-sm text-slate-600">{m.programme ? "✅ Prêt, il part tout seul " : m.actif ? "Partira tout seul " : "Éteint : il ne partira pas "}{quand(m)}</p>
               </div>
               <button type="button" role="switch" aria-checked={m.actif} aria-label={`Envoyer le mail « ${m.nom} »`} disabled={occupe || m.programme} onClick={() => basculer(m)}
                 className={`relative shrink-0 w-14 h-8 !min-h-0 rounded-full transition-colors disabled:opacity-60 ${m.actif ? "bg-emerald-600" : "bg-slate-500"}`}>

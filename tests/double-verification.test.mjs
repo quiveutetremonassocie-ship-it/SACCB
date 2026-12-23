@@ -164,7 +164,10 @@ test("code du mail : 5 essais, puis il ne vaut plus rien ; et si le mail ne part
 
 const exporter = (code, plus = {}, entetes = {}) => appeler({ action: "admin_export_backup", adminEmail: PROPRIO.email, adminCode: code, ...plus }, undefined, entetes);
 
-test("PC de sauvegarde : l'ancienne méthode marche jusqu'à la première sauvegarde avec la clé, puis plus jamais", async () => {
+test("PC de sauvegarde : l'ancienne méthode marche jusqu'à la première sauvegarde avec la clé, puis plus jamais", async (t) => {
+  // (la date limite de l'ancienne méthode est le 10 janvier 2027 : ce test se place toujours avant)
+  const ecart = Date.parse("2027-01-02T00:00:00Z") - Date.now();
+  avancerHorloge(ecart); t.after(() => avancerHorloge(-ecart));
   assert.equal((await exporter(PROPRIO.code)).json?.ok, true, "le PC n'a pas encore sa clé : la sauvegarde de nuit n'est pas perdue");
   assert.match((await exporter(PROPRIO.code, {}, { origin: "https://saccb.fr" })).json.reason, REFUS, "depuis un navigateur : refusé");
   const { cle } = (await admin(PROPRIO, "admin_cle_pc", { op: "creer", trustToken: await verifier(PROPRIO) })).json;

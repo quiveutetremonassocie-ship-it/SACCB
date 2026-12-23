@@ -8,9 +8,9 @@ on:
     # En journée, deux passages de plus par heure : GitHub en saute la plupart (un seul entre 9 h et 20 h le 23/12/2026),
     # et un mail daté (rappel de tournoi, Noël, bonne année) doit partir le bon jour
     - cron: '23,53 7-19 * * *'
-  # Et juste après les deux tâches quotidiennes, qui passent toujours dans la journée
+  # Et juste après les deux tâches quotidiennes, qui passent presque toujours dans la journée, et après chaque mise en ligne du serveur
   workflow_run:
-    workflows: ["Classement mondial BWF", "Nettoyage membres non payés"]
+    workflows: ["Classement mondial BWF", "Nettoyage membres non payés", "Deploy Supabase Edge Functions"]
     types: [completed]
   workflow_dispatch: # permet de lancer manuellement pour tester
 

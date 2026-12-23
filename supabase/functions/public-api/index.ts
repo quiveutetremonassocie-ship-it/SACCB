@@ -2183,7 +2183,7 @@ function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
 // Le bandeau de couleur ne gêne pas. Ne rien changer ici sans refaire un essai.
 // 🕛 Ils arrivent à MINUIT PILE (demande du bureau). GitHub passe à n'importe quelle heure : dès 2 jours avant, le premier passage confie
 // les mails au service d'envoi avec l'heure de départ. S'il n'a pas pu, ils partent le jour même entre 9 h et 20 h.
-const FETES_AVANCE = 0; // jours
+const FETES_AVANCE = 2; // jours
 const minuitParis = (date: string) => new Date(`${date}T00:00:00+01:00`).toISOString(); // (25 décembre et 1er janvier : toujours l'heure d'hiver)
 const quandFete = (f: MailFete, date: string) => `${f.nuit} ${date.slice(0, 4)}, à 00 h`;
 type MailFete = { id: string; nom: string; date: (annee: number) => string; nuit: string; emoji: string; objet: string; bandeau: string; couleur: string; titre: string; texte: string[]; fin: string };

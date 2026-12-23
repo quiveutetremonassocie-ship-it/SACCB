@@ -1,5 +1,5 @@
-// 🎄 Mails de fête : allumés d'office, un seul par adresse, jamais deux fois, jamais la nuit (fausses données, rien ne part).
-import { test, before, beforeEach } from "node:test";
+// 🎄 Mails de fête : allumés d'office, un seul par adresse, jamais deux fois, programmés pour minuit pile (fausses données, rien ne part).
+import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -102,6 +102,62 @@ test("dates : 25 décembre et 1er janvier, et chaque mail annonce sa prochaine d
   for (const m of vus) assert.ok(m.date >= hier, `${m.nom} : ${m.date}`);
 });
 
+// 🕛 Minuit pile. Ici, l'ordinateur croit vraiment être à une autre date.
+const passage = async (quand, plus = {}) => {
+  mock.timers.enable({ apis: ["Date"], now: new Date(quand) });
+  try { return (await appeler({ action: "check_reminders", ...CRON, ...plus })).json; } finally { mock.timers.reset(); }
+};
+const programmes = () => etat.appelsExterieurs.filter((a) => a.corps?.subject && !/prêt|envoyé/.test(a.corps.subject)).map((a) => [a.corps.subject, a.corps.scheduled_at ?? a.corps.scheduledAt ?? "tout de suite", a.corps.html ?? a.corps.htmlContent]);
+
+test("tous les ans : Noël le 25 décembre à 00 h, bonne année le 1er janvier à 00 h, avec la bonne année écrite dedans", async () => {
+  etat.base.membres = [fiche(1)];
+  for (let an = 2026; an <= 2032; an++) {
+    etat.appelsExterieurs = [];
+    // GitHub passe à n'importe quelle heure, même la nuit ; tous ces passages ne font partir chaque mail qu'une fois
+    for (const quand of [`${an}-12-01T10:00:00Z`, `${an}-12-22T12:00:00Z`]) await passage(quand);
+    assert.deepEqual(programmes(), [], `${an} : trop tôt`);
+    for (const quand of [`${an}-12-23T02:07:00Z`, `${an}-12-24T13:00:00Z`, `${an}-12-24T22:59:30Z`, `${an}-12-25T09:00:00Z`, `${an}-12-26T10:00:00Z`, `${an}-12-30T03:00:00Z`, `${an}-12-31T18:00:00Z`, `${an + 1}-01-01T09:00:00Z`, `${an + 1}-01-02T10:00:00Z`]) await passage(quand);
+    const vus = programmes();
+    assert.deepEqual(vus.map((v) => v.slice(0, 2)), [
+      ["Un petit mot de votre bureau pour les fêtes", `${an}-12-24T23:00:00.000Z`], // = 25 décembre, 00 h à Paris
+      ["Un petit mot de votre bureau pour la nouvelle année", `${an}-12-31T23:00:00.000Z`], // = 1er janvier, 00 h à Paris
+    ], String(an));
+    assert.deepEqual([...new Set(vus[0][2].match(/\b20\d\d\b/g) ?? [])], [], "aucune année dans celui de Noël");
+    assert.deepEqual([...new Set(vus[1][2].match(/\b20\d\d\b/g))], [String(an + 1)], "seulement la nouvelle année");
+  }
+});
+
+test("programmé : l'écran du bureau le dit et ne le change plus ; le mot du bureau ne ressort pas l'année d'après", async () => {
+  etat.base.membres = [fiche(1), { ...fiche(7), email: ADMIN.email, code: chiffrer(ADMIN.code), newsOptIn: false }];
+  await fetes("regler", "noel", { mot: "La salle rouvre le 4 janvier." });
+  await passage("2026-12-23T12:00:00Z");
+  assert.ok(programmes()[0][2].includes("La salle rouvre le 4 janvier."));
+  mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-24T12:00:00Z") });
+  try {
+    const noel = (await fetes("voir")).json.mails.find((m) => m.id === "noel");
+    assert.deepEqual([noel.programme, noel.quand, noel.mot], [true, "dans la nuit du 24 au 25 décembre 2026, à 00 h", ""]);
+    assert.match((await fetes("regler", "noel", { actif: false })).json.reason, /déjà programmé/);
+    assert.equal((await fetes("regler", "nouvelan", { mot: "À lundi" })).json.ok, true, "l'autre se change encore");
+  } finally { mock.timers.reset(); }
+  etat.appelsExterieurs = [];
+  await passage("2027-12-24T12:00:00Z");
+  assert.ok(programmes().length === 1 && !programmes()[0][2].includes("4 janvier"));
+});
+
+test("services de mail en panne la veille : rien n'est perdu ; pas de passage avant minuit : il part le jour même, en journée", async () => {
+  etat.base.membres = [fiche(1), fiche(2)];
+  etat.mailsReussis = false;
+  await passage("2026-12-23T12:00:00Z");
+  etat.mailsReussis = true; etat.appelsExterieurs = [];
+  await passage("2026-12-24T03:00:00Z");
+  assert.deepEqual(programmes().map((p) => p[1]), Array(2).fill("2026-12-24T23:00:00.000Z"));
+  delete etat.base.mailsFetesPartis; etat.appelsExterieurs = [];
+  await passage("2026-12-25T02:00:00Z");
+  assert.deepEqual(programmes(), [], "pas à 3 h du matin");
+  await passage("2026-12-25T08:10:00Z");
+  assert.deepEqual(programmes().map((p) => p[1]), ["tout de suite", "tout de suite"]);
+});
+
 test("pour la boîte principale de Gmail : objet tout simple, aucun lien, envoi par Resend", async () => {
   etat.base.membres = [fiche(1)];
   await tache(); await tache({ fete: "nouvelan" });
@@ -121,6 +177,6 @@ test("tâches automatiques : plusieurs déclencheurs en journée (GitHub en saut
   assert.match(t, /cron: '23,53 7-19 \* \* \*'/);
   assert.match(t, /concurrency:\n {2}group: taches-automatiques\n {2}cancel-in-progress: false/);
   const suivies = JSON.parse(t.match(/workflows: (\[.*\])/)[1]);
-  const noms = ["classement-bwf.yml", "cleanup-expired.yml"].map((f) => lireTache(f).match(/^name: (.+)$/m)[1].trim());
+  const noms = ["classement-bwf.yml", "cleanup-expired.yml", "deploy-edge-functions.yml"].map((f) => lireTache(f).match(/^name: (.+)$/m)[1].trim());
   assert.deepEqual([...suivies].sort(), [...noms].sort(), "le nom doit être exactement celui de l'autre tâche");
 });
