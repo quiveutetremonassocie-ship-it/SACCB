@@ -518,9 +518,9 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
           overscrollBehavior: "contain",
         }}
       >
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between gap-2 mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-clair flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-full bg-clair hidden sm:flex items-center justify-center shrink-0">
               <UserCircle2 className="w-6 h-6 text-fort" aria-hidden="true" />
             </div>
             <div>
@@ -528,10 +528,10 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
               <p className="text-sm">Saison {y1}–{y2}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={logout}
-              className="flex items-center gap-1.5 text-sm font-semibold underline underline-offset-4 min-h-[44px] px-2"
+              className="flex shrink-0 whitespace-nowrap items-center gap-1.5 text-sm font-semibold underline underline-offset-4 min-h-[44px] px-2"
               title="Se déconnecter"
             >
               <LogOut className="w-4 h-4" />
@@ -563,7 +563,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
               onClick={() => setOnglet(id)}
               className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 px-1 min-h-[46px] rounded-full text-sm sm:text-base font-semibold transition ${onglet === id ? "bg-encre text-white" : "hover:bg-white"}`}
             >
-              <Icone className="w-4 h-4 shrink-0" /> {label}
+              <Icone className="w-4 h-4 shrink-0 hidden min-[360px]:block" /> {label}
               {id === "tournois" && tournoiEnDirect && <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />}
             </button>
           ))}

@@ -1,5 +1,7 @@
 "use client";
 
+import { dateISO } from "@/lib/agenda";
+import { premierDuMois } from "@/lib/premierDuMois";
 import { Vague } from "./decor/Paysage";
 import { ChevronDown, ChevronUp, Lock } from "lucide-react";
 import { useState } from "react";
@@ -84,7 +86,7 @@ function SeasonBlock({
             <li key={i} className="grid grid-cols-[46px_minmax(0,1fr)_auto] gap-x-4 items-center py-3 border-t-2 border-white">
               {/* Or, argent, bronze pour les trois premiers */}
               <span aria-hidden="true" className="row-span-2 w-[46px] h-[46px] rounded-full flex items-center justify-center font-bold text-2xl leading-none text-[#10264a]" style={{ background: MEDAILLES[r.rank] ?? "#fff" }}>{r.rank}</span>
-              <span className="font-bold text-lg leading-snug">{r.tournoiName}{r.tournoiDate && <span className="font-normal text-base">, {r.tournoiDate}</span>}</span>
+              <span className="font-bold text-lg leading-snug">{r.tournoiName}{r.tournoiDate && <span className="font-normal text-base">, {dateLisible(r.tournoiDate)}</span>}</span>
               <strong className="row-span-2 text-lg tabular-nums whitespace-nowrap">{r.rank}{r.rank === 1 ? "er" : "e"} sur {r.total}</strong>
               <span className="text-lg leading-snug">{joueursCourts(r.joueurs)}</span>
             </li>
@@ -93,6 +95,18 @@ function SeasonBlock({
       )}
     </div>
   );
+}
+
+/** « 2026-12-03 » → « 3 décembre 2026 » (une date écrite autrement reste telle quelle) */
+function dateLisible(date: string): string {
+  const iso = dateISO(date);
+  return iso ? premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : date;
+}
+
+/** Y a-t-il des résultats à montrer à cette personne ? Sinon ni rubrique ni lien « Palmarès » dans le menu (il ne mènerait nulle part) */
+export function aUnPalmares(db: DB): boolean {
+  return buildResults(db.config_tournois ?? [], db.inscrits_tournoi ?? []).length > 0
+    || (db.archives ?? []).some((a) => buildResults(a.config_tournois, a.inscrits_tournoi).length > 0);
 }
 
 // ─── Composant principal ─────────────────────────────────
@@ -105,11 +119,7 @@ export default function Palmares({ db, memberSession, onLoginRequest }: {
   const currentResults = buildResults(db.config_tournois ?? [], db.inscrits_tournoi ?? []);
   const archives = db.archives ?? [];
 
-  const hasAnyData = currentResults.length > 0 || archives.some((a) =>
-    buildResults(a.config_tournois, a.inscrits_tournoi).length > 0
-  );
-
-  if (!hasAnyData) return null;
+  if (!aUnPalmares(db)) return null;
 
   return (
     <section id="palmares" className="qs-bande blanc">

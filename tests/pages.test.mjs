@@ -53,6 +53,13 @@ test("chaque page a un titre principal (h1) : Tournois, Actualités, Adhésion, 
   for (const f of ["Tournois", "Actualites", "Inscription", "FAQ", "ContactSection", "Agenda", "Palmares", "Horaires", "BureauPublic", "Presentation", "Footer"]) assert.ok(!lire(`src/components/${f}.tsx`).includes("<h1"), f);
 });
 
+test("menu : pas de lien « Palmarès » quand il n'y a aucun résultat à montrer (visiteur), sinon il ne mène nulle part", () => {
+  const site = lire("src/components/Site.tsx"), palmares = lire("src/components/Palmares.tsx");
+  assert.ok(site.includes(`palmares: visibleRubrique("palmares") && aUnPalmares(db)`), "le lien suit la rubrique");
+  assert.ok(palmares.includes("if (!aUnPalmares(db)) return null;"), "la rubrique et le lien ont la même règle");
+  assert.ok(palmares.includes("{dateLisible(r.tournoiDate)}"), "date écrite en français, pas « 2026-12-03 »");
+});
+
 // ─── 🔎 Google : plan du site à jour, bonnes adresses, admin caché ───
 test("Google : le plan du site liste les vraies pages, les pages légales ont leur propre adresse, l'admin n'est pas indexé", () => {
   const plan = fs.readFileSync(path.join(RACINE, "public/sitemap.xml"), "utf8");

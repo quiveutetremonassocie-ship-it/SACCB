@@ -28,7 +28,7 @@ const Chargement = () => (
 );
 const AdminPanel = dynamic(() => import("./admin/AdminPanel"), { ssr: false, loading: Chargement });
 const MemberPanel = dynamic(() => import("./MemberPanel"), { ssr: false, loading: Chargement });
-import Palmares from "./Palmares";
+import Palmares, { aUnPalmares } from "./Palmares";
 import Engagement from "./Engagement";
 import Rules from "./Rules";
 import ContactSection from "./ContactSection";
@@ -87,7 +87,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     db.presentationMode === true || db.sectionsVisible?.[k] !== false;
   const rubriques = {
     presentation: visibleRubrique("presentation"), actualites: visibleRubrique("actualites"), horaires: visibleRubrique("horaires"),
-    tournois: visibleRubrique("tournois"), palmares: visibleRubrique("palmares"), inscription: visibleRubrique("inscription"),
+    tournois: visibleRubrique("tournois"), palmares: visibleRubrique("palmares") && aUnPalmares(db), inscription: visibleRubrique("inscription"),
     agenda: visibleRubrique("agenda") && !!memberSession,
   };
 
