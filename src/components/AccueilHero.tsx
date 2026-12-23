@@ -1,5 +1,6 @@
 "use client";
 import { Paysage } from "./decor/Paysage";
+import { DESSINS } from "./decor/dessins";
 
 type Props = {
   seasonY1: number;
@@ -38,7 +39,7 @@ export default function AccueilHero({ seasonY1, seasonY2, inscOpen, statutConnu 
           </p>
         )}
         <h1 id="titre-accueil">Le badminton<br />côté mer</h1>
-        <p>À Sainte&#8209;Adresse, {n > 0 ? `${EN_LETTRES[n] ?? n} soir${n > 1 ? "s" : ""} par semaine` : "plusieurs soirs par semaine"}, pour tous les niveaux.</p>
+        <p><span dangerouslySetInnerHTML={{ __html: DESSINS.blason }} />À Sainte&#8209;Adresse, {n > 0 ? `${EN_LETTRES[n] ?? n} soir${n > 1 ? "s" : ""} par semaine` : "plusieurs soirs par semaine"}, pour tous les niveaux.</p>
         {statutConnu && inscOpen && !isMember && (
           <a href="/inscription" className="btn-primary !text-lg !px-7">S&apos;inscrire pour la saison</a>
         )}
