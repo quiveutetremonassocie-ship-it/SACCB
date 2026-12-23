@@ -8,6 +8,13 @@ import { RACINE, compiler } from "./outils/compiler.mjs";
 const T = await import(compiler("src/lib/types.ts", "types-noms.mjs"));
 const G = await import(compiler("src/lib/agenda.ts", "agenda-noms.mjs"));
 
+test("joueur tapé à la main : l'adhérent reprend son nom exact, un prénom seul ne suffit pas pour s'inscrire", () => {
+  const noms = ["Max Modèle", "Léa Exemple", "Jean-Baptiste De La Tour "];
+  for (const [t, n] of [["max modele", "Max Modèle"], ["  Modèle  Max", "Max Modèle"], ["LÉA EXEMPLE", "Léa Exemple"], ["jean baptiste de la tour", "Jean-Baptiste De La Tour"], ["Paul Extérieur", "Paul Extérieur"], ["Max / Paul", "Max Paul"]]) assert.equal(T.nomJoueurSaisi(t, noms, true), n, t);
+  assert.equal(T.nomJoueurSaisi("Max", noms, true), null);
+  assert.equal(T.nomJoueurSaisi("Max", noms), "Max", "le bureau peut noter un prénom seul");
+});
+
 test("agenda : une soirée qui finit après minuit se termine le lendemain", () => {
   const ev = (heureDebut, heureFin) => G.fichierIcs({ id: "e", titre: "Soirée", date: "2026-12-31", heureDebut, heureFin, genre: "club", modifiable: true });
   assert.match(ev("19:00", "01:00"), /DTSTART;TZID=Europe\/Paris:20261231T190000\r\nDTEND;TZID=Europe\/Paris:20270101T010000/);

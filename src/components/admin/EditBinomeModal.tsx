@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Membre } from "@/lib/types";
+import { Membre, nomJoueurSaisi } from "@/lib/types";
 import { ChampsBinome, binomePropre } from "../ChampAdherent";
 
 export default function EditBinomeModal({
@@ -26,7 +26,7 @@ export default function EditBinomeModal({
         </div>
         <button
           onClick={() => {
-            const propre = binomePropre(joueurs);
+            const propre = binomePropre(joueurs).split(" / ").map((n) => nomJoueurSaisi(n, membres.map((m) => m.nom))).filter(Boolean).join(" / ");
             if (!propre) { alert("Le nom des joueurs est requis."); return; }
             onSave({ id: bin.id, joueurs: propre });
           }}

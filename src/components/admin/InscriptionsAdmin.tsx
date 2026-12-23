@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Pencil, Trash2, Users, Plus } from "lucide-react";
-import { DB, binomeCourt, confirmerBinome, joueursCourts, nomsCourtsUniques, resultatSaisi } from "@/lib/types";
+import { DB, binomeCourt, confirmerBinome, joueursCourts, nomJoueurSaisi, nomsCourtsUniques, resultatSaisi } from "@/lib/types";
 import ChampAdherent from "../ChampAdherent";
 
 export default function InscriptionsAdmin({
@@ -46,11 +46,12 @@ export default function InscriptionsAdmin({
       alert("Les deux noms sont requis.");
       return;
     }
-    if (!confirmerBinome(db.inscrits_tournoi, tournoiId, [p1.trim(), p2.trim()])) return;
+    const j1 = nomJoueurSaisi(p1, nomsMembres) ?? "", j2 = nomJoueurSaisi(p2, nomsMembres) ?? "";
+    if (!confirmerBinome(db.inscrits_tournoi, tournoiId, [j1, j2])) return;
     const newInscrit = {
       id: Date.now().toString(),
       tournoiId,
-      joueurs: `${p1.trim()} / ${p2.trim()}`,
+      joueurs: `${j1} / ${j2}`,
     };
     const next = {
       ...db,

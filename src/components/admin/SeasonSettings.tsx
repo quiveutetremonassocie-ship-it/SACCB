@@ -199,6 +199,8 @@ export default function SeasonSettings({
   }
 
   async function saveArchiveEdit(idx: number) {
+    if (!(editArchiveY1 >= 2000 && editArchiveY1 <= 2100) || editArchiveY2 !== editArchiveY1 + 1) { alert(`Années à vérifier : ${editArchiveY1} – ${editArchiveY2}. Exemple : 2025 et 2026.`); return; }
+    if ((db.archives ?? []).some((a, i) => i !== idx && Number(a.y1) === editArchiveY1)) { alert(`Il y a déjà une archive ${editArchiveY1}–${editArchiveY2}.`); return; }
     const newArchives = (db.archives ?? []).map((a, i) =>
       i === idx ? { ...a, y1: editArchiveY1, y2: editArchiveY2 } : a
     );
@@ -1244,6 +1246,10 @@ function ClubConfigSection({
   }
 
   async function save() {
+    // Un champ effacé vaut 0 : l'adhésion deviendrait gratuite sur le site et dans les mails
+    if (!(prixAdulte > 0) || !(prixEtudiant > 0) || (prixRemise !== "" && !(prixRemise > 0))) { alert("Tarif à vérifier : un tarif doit être plus grand que 0 €."); return; }
+    const lienFaux = [helloassoPage, helloassoMixte, helloassoAdulte, helloassoEtudiant, helloassoRemise].map((l) => l.trim()).find((l) => l && !/^https:\/\/[^\s]+\.[^\s]+$/.test(l));
+    if (lienFaux) { alert(`Lien HelloAsso à vérifier : « ${lienFaux} »\n\nIl doit commencer par https://`); return; }
     const newConfig: ClubConfig = {
       prixAdulte,
       prixEtudiant,
@@ -1264,7 +1270,7 @@ function ClubConfigSection({
           : undefined,
     };
     await onPersist({ ...db, clubConfig: newConfig });
-    alert("Configuration du club mise a jour !");
+    alert("Configuration du club mise à jour !");
   }
 
   return (

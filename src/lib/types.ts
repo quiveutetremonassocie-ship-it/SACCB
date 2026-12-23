@@ -788,6 +788,15 @@ export function lireResultat(r?: string | null): { rank: number; total: number }
   const rank = m ? parseInt(m[1]) : 0, total = m ? parseInt(m[2]) : 0;
   return rank >= 1 && rank <= total ? { rank, total } : null;
 }
+/** Nom de joueur tapé à la main : un adhérent (à une majuscule, un accent ou un espace près) reprend son nom exact, sinon il ne verrait pas
+ *  le tournoi dans son espace et n'aurait pas de rappel. Joueur extérieur : gardé tel quel. complet : un seul mot ne suffit pas → null */
+export function nomJoueurSaisi(saisie: string, noms: string[], complet = false): string | null {
+  const cle = (n: string) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\s-]+/g, " ").trim();
+  const propre = saisie.replace(/\//g, " ").replace(/\s+/g, " ").trim();
+  const adherent = noms.find((n) => n.trim() === propre) ?? noms.find((n) => cle(n) === cle(propre) || cle(n).split(" ").reverse().join(" ") === cle(propre));
+  if (adherent) return adherent.trim();
+  return complet && !propre.includes(" ") ? null : propre;
+}
 /** Ajout d'un binôme par le bureau : demande confirmation si l'un des deux est déjà inscrit à ce tournoi */
 export function confirmerBinome(inscrits: InscritTournoi[], tournoiId: string, noms: string[]): boolean {
   const cle = (n: string) => n.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

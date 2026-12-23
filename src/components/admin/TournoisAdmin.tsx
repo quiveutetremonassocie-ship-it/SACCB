@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Plus, Trophy, Trash2, Bell, Pencil, Check, X, ChevronDown, ChevronUp, Archive, PackageCheck, Lock, Unlock, ArrowUpFromLine } from "lucide-react";
-import { DB, Tournoi, InscritTournoi, binomeCourt, confirmerBinome, nomsCourtsUniques, resultatSaisi } from "@/lib/types";
+import { DB, Tournoi, InscritTournoi, binomeCourt, confirmerBinome, nomJoueurSaisi, nomsCourtsUniques, resultatSaisi } from "@/lib/types";
 import { dateISO } from "@/lib/agenda";
 import ChampAdherent from "../ChampAdherent";
 import { notifyMembres } from "@/lib/db";
@@ -391,8 +391,8 @@ export default function TournoisAdmin({
 
   async function addInscritManuel(tournoiId: string) {
     if (readOnly) return;
-    const j1 = newInscritJoueur1.trim();
-    const j2 = newInscritJoueur2.trim();
+    const j1 = nomJoueurSaisi(newInscritJoueur1, nomsMembres);
+    const j2 = nomJoueurSaisi(newInscritJoueur2, nomsMembres);
     if (!j1 || !j2) { alert("Les deux joueurs sont requis."); return; }
     const resultat = resultatSaisi(newInscritResultat);
     if (resultat === undefined) return;

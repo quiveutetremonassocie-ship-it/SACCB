@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronUp, CalendarPlus, Car, MapPin, Phone, BellOff, Bell, Lock } from "lucide-react";
 import { useEffect, useState } from "react";
-import { DB, Tournoi, InscritTournoi, joueursCourts } from "@/lib/types";
+import { DB, Tournoi, InscritTournoi, joueursCourts, nomJoueurSaisi } from "@/lib/types";
 import { publicRegisterTournoiWithCovoiturage, memberToggleTournoiIgnored, memberListeAttente, memberRetirerBinome, ListesTournois } from "@/lib/db";
 import { Partenaires, MonAttente, estMoi } from "./ListesTournoi";
 import { MemberSession, accesReserve } from "@/lib/useMemberSession";
@@ -408,9 +408,10 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
     e.preventDefault();
     if (!memberSession) return;
     setSubmitting(true);
-    const p1 = joueur1.trim();
-    const p2 = joueur2.trim();
-    if (!p1 || !p2) { alert("Choisis les deux joueurs."); setSubmitting(false); return; }
+    if (!joueur1.trim() || !joueur2.trim()) { alert("Choisis les deux joueurs."); setSubmitting(false); return; }
+    const p1 = nomJoueurSaisi(joueur1, membreNoms, true);
+    const p2 = nomJoueurSaisi(joueur2, membreNoms, true);
+    if (!p1 || !p2) { alert(`« ${(p1 ? joueur2 : joueur1).trim()} » : choisis la personne dans la liste, ou écris son prénom et son nom.`); setSubmitting(false); return; }
     const code = memberSession.memberCode || memberSession.adminCode || sessionStorage.getItem("saccb_member_code") || "";
     if (!code && !isFull) {
       alert("Vous devez être connecté à votre espace adhérent pour vous inscrire à un tournoi.");
