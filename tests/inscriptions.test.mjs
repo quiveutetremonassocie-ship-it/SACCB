@@ -36,6 +36,24 @@ test("une personne inconnue n'entre pas dans la liste : sa demande attend, elle 
   assert.ok(etat.base.emailHistory.some((h) => h.type === "demande_inscription"));
 });
 
+test("les mails d'inscription sont partis AVANT la réponse : rien ne dépend de ce qui se passe après", async () => {
+  const retenir = globalThis.EdgeRuntime.waitUntil;
+  globalThis.EdgeRuntime.waitUntil = () => {}; // rien n'est garanti après la réponse
+  etat.externe = async () => { await new Promise((r) => setTimeout(r, 60)); return null; }; // service de mail un peu lent
+  const partis = () => (etat.base.emailHistory ?? []).filter((h) => h.status === "sent").map((h) => h.type).sort();
+  try {
+    assert.equal((await inscrire()).json.demande, true);
+    assert.deepEqual(partis(), ["admin_demande_inscription", "demande_inscription"]);
+    etat.base = { ...baseDeTest(), validationInscriptions: false };
+    assert.equal((await inscrire()).json.ok, true);
+    assert.deepEqual(partis(), ["admin_new_registration_notif", "registration_pending"]);
+    etat.base = { ...baseDeTest() };
+    const r = await inscrire({ nom: "Paul Attente", email: "paul.attente@exemple.fr", code: "CodePaul" });
+    assert.equal(r.json.renewed, true, r.texte);
+    assert.deepEqual(partis(), ["registration_pending"]);
+  } finally { globalThis.EdgeRuntime.waitUntil = retenir; etat.externe = null; }
+});
+
 test("demande : invisible du public, sans mot de passe dans l'admin, et impossible à effacer ou inventer en enregistrant l'admin", async () => {
   await inscrire();
   const pub = await appeler({ action: "fetch_public" });

@@ -35,6 +35,17 @@ test("désinscription : par l'un des deux joueurs ; l'autre et le premier de la 
   assert.match(JSON.stringify(etat.base.adminJournal), /désinscrit par un joueur : Tom Essai \/ Lea Essai/);
 });
 
+test("désinscription : les deux mails sont partis avant la réponse", async () => {
+  const { lea } = await preparer();
+  const retenir = globalThis.EdgeRuntime.waitUntil;
+  globalThis.EdgeRuntime.waitUntil = () => {};
+  etat.externe = async () => { await new Promise((r) => setTimeout(r, 60)); return null; };
+  try {
+    assert.equal((await appeler({ action: "tournoi_retrait", ...lea, inscritId: "i1" })).json.ok, true);
+    assert.deepEqual((etat.base.emailHistory ?? []).map((h) => h.type).sort(), ["binome_retire", "place_liberee"]);
+  } finally { globalThis.EdgeRuntime.waitUntil = retenir; etat.externe = null; }
+});
+
 test("désinscription refusée : pas son binôme, sans session, date limite passée", async () => {
   const { lea, zoe } = await preparer();
   assert.equal((await appeler({ action: "tournoi_retrait", ...zoe, inscritId: "i1" })).status, 404);

@@ -239,6 +239,47 @@ test("nouveaux mots de passe : 8 caractères ; les anciens plus courts marchent 
   assert.match(change.json.reason, /8 caractères/);
 });
 
+// ─── Code provisoire donné par le bureau ───
+
+test("code provisoire : demandé à CHAQUE connexion tant qu'il n'est pas changé, même après un enregistrement admin ; ensuite plus jamais", async () => {
+  const preuve = { trustToken: await verifier(ADMIN) };
+  const ecranOuvertAvant = (await admin(ADMIN, "admin_fetch", preuve)).json.data;
+  const { id, email } = etat.base.membres.find((m) => m.email === "marie.secrete@exemple.fr");
+  assert.equal((await connexion({ email, code: "CodeMarieXy" })).json.codeJustReset, false, "connexion normale : rien à changer");
+  assert.equal((await admin(ADMIN, "admin_reset_code", { ...preuve, membreId: id })).json.ok, true);
+  const html = mailsIntercepte().map((m) => m.htmlContent ?? m.html).at(-1);
+  assert.match(html, /Il est provisoire : à votre prochaine connexion, vous choisirez votre propre code/);
+  const provisoire = html.match(/>(\d{6})</)[1];
+  const marie = { email, code: provisoire };
+  assert.equal((await connexion(marie)).json.codeJustReset, true);
+  assert.equal((await connexion(marie)).json.codeJustReset, true, "fenêtre fermée sans changer : redemandé");
+  // Un admin enregistre depuis un écran ouvert avant la réinitialisation (avec, puis sans, la version de départ)
+  for (const base of [ecranOuvertAvant, undefined]) {
+    const r = await admin(ADMIN, "admin_save", { ...preuve, base, data: { ...structuredClone(ecranOuvertAvant), quota: 71 } });
+    assert.equal(r.json.ok, true, r.texte);
+    assert.equal((await connexion(marie)).json.codeJustReset, true, "la marque reste");
+  }
+  assert.match((await appeler({ action: "change_code", email, oldCode: provisoire, newCode: "123456" })).json.reason, /8 caractères/);
+  assert.equal((await connexion(marie)).json.codeJustReset, true, "changement refusé : toujours provisoire");
+  assert.equal((await appeler({ action: "change_code", email, oldCode: provisoire, newCode: "VolantBleu8" })).json.ok, true);
+  assert.equal((await connexion({ email, code: "VolantBleu8" })).json.codeJustReset, false);
+  assert.equal((await connexion(marie)).json.ok, false, "le code provisoire ne marche plus");
+});
+
+test("code provisoire : « Code oublié » le remplace aussi, et un admin n'est jamais bloqué par cette étape", async () => {
+  const marie = etat.base.membres.find((m) => m.email === "marie.secrete@exemple.fr");
+  marie.codeJustReset = true;
+  await appeler({ action: "forgot_code", email: marie.email });
+  const jeton = mailsIntercepte().at(-1).html.match(/reset=([0-9a-f]{64})/)[1];
+  assert.equal((await appeler({ action: "reset_code_token", token: jeton, newCode: "NouveauMdp8" })).json.ok, true);
+  assert.equal((await connexion({ email: marie.email, code: "NouveauMdp8" })).json.codeJustReset, false);
+  Object.assign(etat.base.membres[2], { codeJustReset: true, code: chiffrer("CodePaul") });
+  etat.base.adminEmails.push(etat.base.membres[2].email);
+  etat.base.require2FA = false;
+  const paul = (await connexion({ email: etat.base.membres[2].email, code: "CodePaul" })).json;
+  assert.deepEqual([paul.ok, paul.isAdmin, paul.codeJustReset], [true, true, false]);
+});
+
 // ─── Personne ne peut deviner si une adresse est inscrite ───
 
 test("code oublié : le mail part PENDANT la demande, même si le travail après la réponse est coupé ; et la durée est la même pour tous", async () => {

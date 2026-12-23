@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { UserCircle2, X, KeyRound, ShieldCheck } from "lucide-react";
+import { UserCircle2, X, KeyRound } from "lucide-react";
 import { verifyMembre, publicForgotCode, memberChangeCode } from "@/lib/db";
 import { MemberSession, setMemberSession, sessionDurationMs } from "@/lib/useMemberSession";
 
-type View = "login" | "forgot" | "resetPrompt" | "changeCode";
+type View = "login" | "forgot" | "changeCode";
 
 export default function MemberLoginModal({
   open,
@@ -78,19 +78,6 @@ export default function MemberLoginModal({
     }
   }
 
-  function finalizeLogin() {
-    if (!pendingSession) return;
-    const { session, adminCode } = pendingSession;
-    // 🔑 Pour les membres non-admin, on persiste le code dans la session localStorage
-    // pour qu'il survive aux nouveaux onglets/pages (charger les actus privees, FAQ, etc.)
-    const finalSession = !session.isAdmin ? { ...session, memberCode: code } : session;
-    setMemberSession(finalSession);
-    // Code gardé le temps de l'onglet (admins compris : un admin est aussi adhérent)
-    sessionStorage.setItem("saccb_member_code", code);
-    onSuccess({ ...finalSession, expiry: Date.now() + sessionDurationMs(session.isAdmin === true) }, adminCode);
-    resetAll();
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -124,10 +111,10 @@ export default function MemberLoginModal({
     };
     const adminCode = r.isAdmin ? code : undefined;
 
-    // 🔑 Si la connexion fait suite à une réinitialisation → proposer de personnaliser le code
+    // 🔑 Code provisoire donné par le bureau → il faut choisir le sien avant d'entrer
     if (r.codeJustReset === true && !r.isAdmin) {
       setPendingSession({ session, adminCode });
-      setView("resetPrompt");
+      setView("changeCode");
       return;
     }
 
@@ -195,7 +182,7 @@ export default function MemberLoginModal({
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0F1B26] to-emerald-600 flex items-center justify-center">
-              {view === "resetPrompt" || view === "changeCode" ? (
+              {view === "changeCode" ? (
                 <KeyRound className="w-5 h-5 text-white" />
               ) : (
                 <UserCircle2 className="w-5 h-5 text-white" />
@@ -204,14 +191,12 @@ export default function MemberLoginModal({
             <h3 className="font-display text-xl tracking-wider text-slate-800">
               {view === "forgot"
                 ? "Code oublié"
-                : view === "resetPrompt"
-                ? "Personnaliser le code"
                 : view === "changeCode"
                 ? "Nouveau code"
                 : "Espace adhérent"}
             </h3>
           </div>
-          {view !== "resetPrompt" && view !== "changeCode" && (
+          {view !== "changeCode" && (
             <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
               <X className="w-5 h-5" />
             </button>
@@ -296,7 +281,7 @@ export default function MemberLoginModal({
         {view === "forgot" && (
           <>
             <p className="text-xs text-slate-400 mb-5">
-              Entrez votre email d&apos;adhérent et nous vous enverrons un nouveau code par email.
+              Entrez votre email d&apos;adhérent et nous vous enverrons un lien pour choisir un nouveau code.
             </p>
             <form onSubmit={submitForgot} className="space-y-3">
               <input
@@ -313,7 +298,7 @@ export default function MemberLoginModal({
                 </p>
               )}
               <button type="submit" className="btn-primary w-full" disabled={forgotLoading}>
-                {forgotLoading ? "Envoi..." : "Recevoir mon code par email"}
+                {forgotLoading ? "Envoi..." : "Recevoir le lien par email"}
               </button>
             </form>
             <button
@@ -325,35 +310,10 @@ export default function MemberLoginModal({
           </>
         )}
 
-        {view === "resetPrompt" && (
-          <>
-            <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-4 flex gap-3">
-              <ShieldCheck className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-amber-800 leading-relaxed">
-                Votre code a été réinitialisé par email. Pour plus de sécurité, nous vous recommandons de le <strong>personnaliser maintenant</strong>.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <button
-                onClick={() => { setNewCode(""); setNewCode2(""); setChangeError(""); setView("changeCode"); }}
-                className="btn-primary w-full"
-              >
-                Oui, choisir un nouveau code
-              </button>
-              <button
-                onClick={finalizeLogin}
-                className="btn-ghost w-full"
-              >
-                Plus tard
-              </button>
-            </div>
-          </>
-        )}
-
         {view === "changeCode" && (
           <>
             <p className="text-xs text-slate-400 mb-5">
-              Choisissez un nouveau code personnel (minimum 8 caractères). Vous l&apos;utiliserez à chaque connexion.
+              Votre code actuel est provisoire. Pour continuer, choisissez votre code personnel (8 caractères ou plus). Vous l&apos;utiliserez à chaque connexion.
             </p>
             <form onSubmit={submitChangeCode} className="space-y-3">
               <input
@@ -385,10 +345,10 @@ export default function MemberLoginModal({
               </button>
             </form>
             <button
-              onClick={finalizeLogin}
+              onClick={resetAll}
               className="block text-xs text-slate-400 hover:text-slate-600 text-center mt-3 w-full transition"
             >
-              ← Plus tard
+              ← Retour à la connexion
             </button>
           </>
         )}

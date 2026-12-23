@@ -2110,13 +2110,14 @@ function avancerAttente(d: Record<string, unknown>): { t: Record<string, unknown
   return aPrevenir;
 }
 /** ⏳ « Une place s'est libérée » : un mail au binôme (à la personne qui l'a mis sur la liste) et une alerte au propriétaire */
-function prevenirAttente(d: Record<string, unknown>, sb: unknown, aPrevenir: { t: Record<string, unknown>; e: Record<string, unknown> }[]) {
+async function prevenirAttente(d: Record<string, unknown>, sb: unknown, aPrevenir: { t: Record<string, unknown>; e: Record<string, unknown> }[]): Promise<void> {
+  const envois: Promise<unknown>[] = [];
   for (const { t, e } of aPrevenir) {
     const m = listeDe(d, "membres").find((x) => String(x.id) === String(e.membreId));
     const jour = dateAgendaISO(t.date);
     alerterProprietaire(d, "tournois", `⏳ Une place libre : ${t.name}`, `${e.joueurs} : prévenus par mail, place gardée jusqu'au ${quandFr(e.jusqua)}.`, `attente-${e.id}`);
     if (!m?.email) continue;
-    envoyerMailInscription(sb, "place_liberee", [String(m.email)], {
+    envois.push(envoyerMailInscription(sb, "place_liberee", [String(m.email)], {
       subject: `🏸 Une place s'est libérée : ${t.name}`,
       html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(m.nom))}</p>
       <p style="margin: 0 0 14px;">Une place s'est libérée pour <strong>${escapeHtml(String(t.name))}</strong>${jour ? ` (${dateLongueFr(jour)})` : ""}. Votre binôme était sur la liste d'attente : elle est pour vous.</p>
@@ -2124,8 +2125,9 @@ function prevenirAttente(d: Record<string, unknown>, sb: unknown, aPrevenir: { t
       <p style="margin: 0;">Elle vous est gardée jusqu'au <strong>${quandFr(e.jusqua)}</strong>. Ouvrez la page des tournois avec votre espace adhérent, puis touchez « Prendre la place ».</p>
       ${boutonMail("https://saccb.fr/tournois/", "Voir ma place")}
       <p style="margin: 0; font-size: 13px; color: #64748b;">Vous ne pouvez plus venir ? Touchez « Laisser la place » : le binôme suivant sera prévenu. Sans réponse, c'est fait tout seul après cette date.</p>`),
-    });
+    }));
   }
+  await mailsPartis(...envois);
 }
 /** Les deux listes, pour un adhérent à jour : ni identifiant, ni adresse mail */
 function listesPartenaires(d: Record<string, unknown>, moi?: Record<string, unknown>) {
@@ -2332,7 +2334,14 @@ const AVIS_DON_HELLOASSO = `<div style="background: #fffbeb; border: 1px solid #
         <p style="margin: 0 0 6px; color: #92400e; font-size: 13px;"><strong>⚠️ Attention au don pré-coché par HelloAsso</strong></p>
         <p style="margin: 0; color: #92400e; font-size: 13px; line-height: 1.5;">À la fin du paiement, HelloAsso propose une « contribution au fonctionnement » qui leur revient (et pas au SACCB). Elle est cochée par défaut. Pensez à la mettre à <strong>0&nbsp;€</strong> si vous voulez juste régler votre cotisation.</p>
       </div>`;
-/** Envoi en tâche de fond, noté dans l'historique des mails */
+/** 📬 Attend que ces mails soient partis (5 s au plus) : ce qui se passe APRÈS la réponse du serveur n'est pas garanti */
+async function mailsPartis(...envois: Promise<unknown>[]): Promise<void> {
+  if (envois.length === 0) return;
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([Promise.allSettled(envois), new Promise((r) => { minuteur = setTimeout(r, 5000); })]);
+  clearTimeout(minuteur);
+}
+/** Envoi noté dans l'historique des mails (à passer à mailsPartis avant de répondre) */
 function envoyerMailInscription(sb: unknown, type: string, a: string[], mail: { subject: string; html: string; attachments?: { filename: string; content: string }[] }): Promise<boolean> {
   const brevoKey = Deno.env.get("BREVO_API_KEY");
   if (!brevoKey) return Promise.resolve(false);
@@ -4140,13 +4149,13 @@ async function traiter(req: Request): Promise<Response> {
     d.faqPending = pending.filter((p) => p.id !== pendingId);
     await saveDB(d);
 
-    // 📧 Notifier l'adhérent que sa question a été répondue (fire and forget) — sauf si l'admin a refusé l'envoi
+    // 📧 Notifier l'adhérent que sa question a été répondue — sauf si l'admin a refusé l'envoi
     const brevoKey = Deno.env.get("BREVO_API_KEY");
     if (brevoKey && entry.membreEmail && body.notify !== false) {
       const safeName = escapeHtml(String(entry.membreNom || ""));
       const safeQ = escapeHtml(entry.question);
       const safeA = escapeHtml(answer.trim()).replace(/\n/g, "<br/>");
-      sendBrevo(brevoKey, {
+      await mailsPartis(sendBrevo(brevoKey, {
         from: "SACCB <contact@saccb.fr>",
         to: [entry.membreEmail],
         subject: "💬 Le bureau a répondu à ta question",
@@ -4171,7 +4180,7 @@ async function traiter(req: Request): Promise<Response> {
             <p style="margin: 4px 0 0; color: #64748b; font-size: 13px;">Le bureau du SACCB</p>
           </div>
         </div>`,
-      }).catch(() => {});
+      }).catch(() => {}));
     }
 
     return json({ ok: true });
@@ -4396,7 +4405,9 @@ async function traiter(req: Request): Promise<Response> {
     const adminVerrouille = adminEmails.includes(email) && verrouAdminActif(currentData) && email !== JOURNAL_PROPRIETAIRE;
     if (adminVerrouille) noterBlocage(ip, "verify_membre", "Verrou d'urgence : connexion admin refusée");
     const isAdmin = adminEmails.includes(email) && !adminVerrouille;
-    const codeJustReset = membre.codeJustReset === true;
+    // 🔑 Code provisoire (donné par le bureau) : la marque reste sur la fiche tant que la personne n'a pas choisi son propre code.
+    // Pas pour les admins : ils ont la double vérification, qui bloquerait le changement pendant un verrou d'urgence.
+    const codeJustReset = membre.codeJustReset === true && !estAdminSite(currentData, email);
 
     // 🔑 Gate 2FA pour admin via membre
     if (isAdmin) {
@@ -4410,24 +4421,14 @@ async function traiter(req: Request): Promise<Response> {
         const log = ((currentData.adminLoginLog || []) as { email: string; date: string; ip?: string }[]);
         log.unshift({ email, date: new Date().toISOString(), ip });
         currentData.adminLoginLog = log.slice(0, 50);
-        // sera persisté en même temps que codeJustReset ci-dessous
+        // enregistré juste après
       } catch { /* best-effort */ }
     }
     // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte à l'administration
     if (isAdmin && email === JOURNAL_PROPRIETAIRE) await alerteConnexionProprietaire(ip, req.headers.get("user-agent") || "");
     if (isAdmin) alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, email);
 
-    // Si le flag est levé, on le retire en base : la popup ne s'affichera qu'une fois après reset
-    if (codeJustReset) {
-      const idx = membres.findIndex((m) => m.id === membre.id);
-      if (idx !== -1) {
-        const { codeJustReset: _drop, ...rest } = membres[idx] as Record<string, unknown>;
-        membres[idx] = rest;
-        currentData.membres = membres;
-      }
-    }
-    // Persist si nécessaire (codeJustReset OU log admin ajouté)
-    if (codeJustReset || isAdmin) {
+    if (isAdmin) {
       try {
         await saveDB(currentData);
       } catch { /* best-effort */ }
@@ -4825,6 +4826,9 @@ async function traiter(req: Request): Promise<Response> {
       const ancienne = oldMembresMap.get(String(m.id || ""));
       if (ancienne?.vuLe) m.vuLe = ancienne.vuLe;
       else delete m.vuLe;
+      // 🔑 Code provisoire : pareil, un écran admin ouvert avant la réinitialisation ne doit pas effacer la marque
+      if (ancienne?.codeJustReset) m.codeJustReset = true;
+      else delete m.codeJustReset;
       // 📜 Preuve d'acceptation des CGV : jamais effacée ni inventée depuis l'admin
       if (ancienne?.conditionsAcceptees) m.conditionsAcceptees = ancienne.conditionsAcceptees;
       else delete m.conditionsAcceptees;
@@ -4866,7 +4870,7 @@ async function traiter(req: Request): Promise<Response> {
     const brevoAlerte = Deno.env.get("BREVO_API_KEY");
     if (suppressions.length > 0 && email !== JOURNAL_PROPRIETAIRE && brevoAlerte) {
       const liste = suppressions.slice(0, 20);
-      sendBrevo(brevoAlerte, {
+      await mailsPartis(sendBrevo(brevoAlerte, {
         from: "SACCB <contact@saccb.fr>",
         to: [JOURNAL_PROPRIETAIRE],
         subject: `🗑 ${email} a supprimé ${suppressions.length > 1 ? suppressions.length + " éléments" : "un élément"} sur le site`,
@@ -4877,14 +4881,14 @@ async function traiter(req: Request): Promise<Response> {
           <p>Si c'est une erreur, va dans <strong>Admin → Journal (privé)</strong> et clique sur <strong>↩️ Annuler</strong> à côté de cette action.</p>
           <p><a href="https://saccb.fr/admin/" style="display:inline-block;background:#1e3a5f;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Ouvrir l'admin</a></p>
         </div>`,
-      }).catch((e) => console.warn("[admin_save] alerte suppression:", e));
+      }).catch((e) => console.warn("[admin_save] alerte suppression:", e)));
     }
 
     // ⏳ Binôme retiré ou places ajoutées : la place est gardée pour le premier de la liste d'attente, prévenu par mail
     const aPrevenir = avancerAttente(newData);
     const { error: saveError } = await saveDB(newData);
     if (saveError) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
-    prevenirAttente(newData, supabaseAdmin, aPrevenir);
+    await prevenirAttente(newData, supabaseAdmin, aPrevenir);
 
     // 🔄 Sync Google Sheets en temps réel après chaque modification admin (fire and forget)
     const sheetsWebhookSync = Deno.env.get("SHEETS_WEBHOOK");
@@ -4988,9 +4992,10 @@ async function traiter(req: Request): Promise<Response> {
       else delete fiche.remise;
       if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
       if (remiseDemandee) await notifierDemandeRemise(d, fiche);
-      envoyerMailInscription(supabaseAdmin, "registration_pending", [email], mailInscriptionEnregistree(d, fiche, true));
+      const mail = envoyerMailInscription(supabaseAdmin, "registration_pending", [email], mailInscriptionEnregistree(d, fiche, true));
       alerterProprietaire(d, "adherents", "🔁 Renouvellement", resume, `inscription-${fiche.id}`);
       versSheets();
+      await mailsPartis(mail);
       return json({ ok: true, membreId: String(fiche.id), renewed: true });
     }
 
@@ -5031,9 +5036,12 @@ async function traiter(req: Request): Promise<Response> {
       const ensemble = groupe.filter((p) => p.email === email && !dejaDansLaListe(p)).map((p) => p.nom);
       if (ensemble.length === 0 || memeNom(ensemble[0], nom)) {
         const noms = ensemble.length > 1 ? ensemble : [nom];
-        envoyerMailInscription(supabaseAdmin, "demande_inscription", [email], mailDemandeRecue(d, demande, noms));
-        envoyerMailInscription(supabaseAdmin, "admin_demande_inscription", mailsDuBureau(d), mailBureauDemande(d, demande, noms));
+        const mails = [
+          envoyerMailInscription(supabaseAdmin, "demande_inscription", [email], mailDemandeRecue(d, demande, noms)),
+          envoyerMailInscription(supabaseAdmin, "admin_demande_inscription", mailsDuBureau(d), mailBureauDemande(d, demande, noms)),
+        ];
         alerterAdmins(d, "membres", "📝 Demande d'inscription", `${noms.join(", ")} : accepte ou refuse dans l'admin.`, `demande-${demande.id}`);
+        await mailsPartis(...mails);
       }
       return json({ ok: true, demande: true, membreId: String(demande.id) });
     }
@@ -5043,11 +5051,14 @@ async function traiter(req: Request): Promise<Response> {
     retirerInvitation(d, nom);
     if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
     if (remiseDemandee) await notifierDemandeRemise(d, nouveau);
-    envoyerMailInscription(supabaseAdmin, "registration_pending", [email], mailInscriptionEnregistree(d, nouveau, false));
-    // 🔔 Au bureau (liste « Emails de contact » des réglages, sinon les super-admins)
-    envoyerMailInscription(supabaseAdmin, "admin_new_registration_notif", mailsDuBureau(d), mailBureauInscription(d, nouveau));
+    const mails = [
+      envoyerMailInscription(supabaseAdmin, "registration_pending", [email], mailInscriptionEnregistree(d, nouveau, false)),
+      // 🔔 Au bureau (liste « Emails de contact » des réglages, sinon les super-admins)
+      envoyerMailInscription(supabaseAdmin, "admin_new_registration_notif", mailsDuBureau(d), mailBureauInscription(d, nouveau)),
+    ];
     alerterProprietaire(d, "adherents", "🎉 Nouvelle inscription", resume, `inscription-${nouveau.id}`);
     versSheets();
+    await mailsPartis(...mails);
     return json({ ok: true, membreId: String(nouveau.id) });
   }
 
@@ -5272,7 +5283,7 @@ async function traiter(req: Request): Promise<Response> {
     const { error: updateError } = await saveDB(currentData);
 
     if (updateError) return json({ ok: false, reason: "Erreur serveur." }, 500);
-    prevenirAttente(currentData, supabaseAdmin, aPrevenir);
+    await prevenirAttente(currentData, supabaseAdmin, aPrevenir);
     alerterProprietaire(currentData, "tournois", `🏸 ${tournoi.name}`, `${p1} / ${p2} : inscrits (${tournoiInscrits.length + 1}${tournoi.quota ? ` sur ${tournoi.quota}` : ""}).`, `tournoi-${newInscrit.id}`, memberEmail);
 
     const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
@@ -5338,7 +5349,7 @@ async function traiter(req: Request): Promise<Response> {
     const { error: saveError } = await saveDB(d);
     if (saveError) return json({ ok: false, reason: "Erreur serveur." }, 500);
     if (alerte) alerterProprietaire(d, "tournois", alerte[0], alerte[1], `${action}-${t.id}-${moi.id}`, String(moi.email || ""));
-    prevenirAttente(d, supabaseAdmin, aPrevenir);
+    await prevenirAttente(d, supabaseAdmin, aPrevenir);
     return json({ ok: true, ...listesPartenaires(d, moi) });
   }
 
@@ -5392,20 +5403,20 @@ async function traiter(req: Request): Promise<Response> {
     const aPrevenir = avancerAttente(d);
     if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
     alerterProprietaire(d, "tournois", `↩️ ${t.name}`, `${moi.nom} a retiré son binôme : ${binome.joueurs}.`, `retrait-${binome.id}`, String(moi.email || ""));
-    prevenirAttente(d, supabaseAdmin, aPrevenir);
+    await prevenirAttente(d, supabaseAdmin, aPrevenir);
     // L'autre joueur doit le savoir (s'il est adhérent)
     const autreNom = joueursDe(binome).find((n) => !memeNom(n, moi.nom));
     const autre = membres.find((m) => m !== moi && memeNom(m.nom, autreNom) && m.email);
     const previent = !!autre && String(autre.email).toLowerCase() !== String(moi.email).toLowerCase();
     if (previent) {
-      envoyerMailInscription(supabaseAdmin, "binome_retire", [String(autre!.email)], {
+      await mailsPartis(envoyerMailInscription(supabaseAdmin, "binome_retire", [String(autre!.email)], {
         subject: `🏸 Votre binôme n'est plus inscrit : ${t.name}`,
         html: cadreMail(`<p style="margin: 0 0 14px;">${escapeHtml(bonjourMail(autre!.nom))}</p>
       <p><strong>${escapeHtml(String(moi.nom))}</strong> a désinscrit votre binôme de <strong>${escapeHtml(String(t.name))}</strong>${dateAgendaISO(t.date) ? ` (${dateLongueFr(dateAgendaISO(t.date))})` : ""}.</p>
       <p>Vous voulez toujours jouer ? Sur la page des tournois, vous pouvez vous inscrire avec quelqu'un d'autre ou toucher « Je cherche un partenaire ».</p>
       ${boutonMail("https://saccb.fr/tournois/", "Voir le tournoi")}
       <p>Le bureau du SACCB</p>`),
-      });
+      }));
     }
     return json({ ok: true, partenairePrevenu: previent });
   }
@@ -5694,7 +5705,7 @@ async function traiter(req: Request): Promise<Response> {
     const rappels = rappelsAEnvoyer(d, jour);
     d.rappels = rappels;
     if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
-    prevenirAttente(d, supabaseAdmin, aPrevenir);
+    await prevenirAttente(d, supabaseAdmin, aPrevenir);
     if (aPrevenir.length > 0) results.attente_prevenus = aPrevenir.length;
 
     const membres = (d.membres || []) as Record<string, unknown>[];
@@ -6288,7 +6299,7 @@ async function traiter(req: Request): Promise<Response> {
       from: "SACCB <contact@saccb.fr>",
       to: [email],
       subject: "🔑 Votre code SACCB a été réinitialisé",
-      text: `Bonjour ${membre.nom},\n\nVotre code personnel SACCB vient d'être réinitialisé par un membre du bureau.\n\nNouveau code : ${newPlainCode}\n\nUtilisez ce code avec votre email pour vous connecter à votre espace adhérent sur saccb.fr. Une fois connecté, il vous sera proposé de personnaliser ce code.\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton`,
+      text: `Bonjour ${membre.nom},\n\nVotre code personnel SACCB vient d'être réinitialisé par un membre du bureau.\n\nNouveau code : ${newPlainCode}\n\nUtilisez ce code avec votre email pour vous connecter à votre espace adhérent sur saccb.fr. Ce code est provisoire : à votre prochaine connexion, vous choisirez votre propre code.\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton`,
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
           <div style="background: #1e3a5f; padding: 24px; border-radius: 12px 12px 0 0;">
@@ -6303,7 +6314,7 @@ async function traiter(req: Request): Promise<Response> {
               <p style="margin: 0 0 8px; color: #92400e; font-size: 13px; font-weight: bold;">🔑 Nouveau code personnel</p>
               <p style="margin: 0; font-size: 36px; font-weight: bold; letter-spacing: 8px; color: #1e3a5f;">${newPlainCode}</p>
             </div>
-            <p style="color: #64748b; font-size: 13px;">Utilisez ce code avec votre email pour vous connecter à votre espace adhérent. Vous pourrez le personnaliser dès la prochaine connexion.</p>
+            <p style="color: #64748b; font-size: 13px;">Utilisez ce code avec votre email pour vous connecter à votre espace adhérent. Il est provisoire : à votre prochaine connexion, vous choisirez votre propre code.</p>
             <a href="https://saccb.fr" style="display: inline-block; background: #1e3a5f; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; margin-top: 8px;">Se connecter →</a>
           </div>
         </div>
@@ -6577,8 +6588,7 @@ async function traiter(req: Request): Promise<Response> {
     }
     if (membre) {
       membre.code = hashedNew;
-      // Si l'utilisateur change son code après un reset → on retire le flag (déjà retiré au verify mais ceinture-bretelles)
-      if ((membre as Record<string, unknown>).codeJustReset) delete (membre as Record<string, unknown>).codeJustReset;
+      delete (membre as Record<string, unknown>).codeJustReset; // 🔑 ce n'est plus un code provisoire
     }
     if (adminCred) adminCred.code = hashedNew;
 
