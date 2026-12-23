@@ -1,5 +1,6 @@
 import { supabaseClient, SUPA_URL, SUPA_KEY, EDGE_FUNCTION_URL } from "./supabase";
 import { DB, SeasonArchive, inscritsAvecNoms } from "./types";
+import { aReessayer } from "./interclubPage";
 import { jetonSession, enregistrerJetonSession, ficheSession } from "./useMemberSession";
 
 export const emptyDB = (): DB => ({
@@ -972,8 +973,11 @@ export async function adminSendConfirmation(membreId: string, adminEmail: string
 }
 
 // ─── Admin via espace membre (email+code comme credentials) ───
+// (au bout d'une minute sans réponse on abandonne : un wifi qui « pend » bloquerait tous les enregistrements suivants)
+const UNE_MINUTE = () => (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(60_000) : undefined);
 export async function fetchAdminDBByMember(email: string, code: string): Promise<{ db: DB; readOnly: boolean; permissions?: string[] } | null> {
   const res = await fetch(EDGE_FUNCTION_URL, {
+    signal: UNE_MINUTE(),
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
     body: corpsDemande({ action: "admin_fetch", email: email.toLowerCase().trim(), code }),
@@ -988,9 +992,11 @@ export async function fetchAdminDBByMember(email: string, code: string): Promise
 }
 
 // base = la base telle que l'admin l'a chargée → le serveur n'applique que la différence
-export async function saveDBByMember(email: string, code: string, db: DB, base?: DB): Promise<{ ok: boolean; reason?: string }> {
+// aReessayer: true = réseau coupé ou serveur débordé → l'admin garde la modification sur l'appareil et la renvoie
+export async function saveDBByMember(email: string, code: string, db: DB, base?: DB): Promise<{ ok: boolean; reason?: string; aReessayer?: boolean }> {
   try {
     const res = await fetch(EDGE_FUNCTION_URL, {
+      signal: UNE_MINUTE(),
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
       body: corpsDemande({ action: "admin_save", email: email.toLowerCase().trim(), code, data: db, base }),
@@ -1000,7 +1006,7 @@ export async function saveDBByMember(email: string, code: string, db: DB, base?:
       console.error("[saveDBByMember] HTTP", res.status, text);
       let motif = "";
       try { motif = String(JSON.parse(text).reason || ""); } catch { /* pas du JSON */ }
-      return { ok: false, reason: motif || `Erreur serveur (${res.status})` };
+      return { ok: false, reason: motif || `Erreur serveur (${res.status})`, aReessayer: aReessayer(res.status) };
     }
     const json = await res.json().catch(() => ({}));
     if (!json.ok) {
@@ -1010,7 +1016,7 @@ export async function saveDBByMember(email: string, code: string, db: DB, base?:
     return { ok: true };
   } catch (e) {
     console.error("[saveDBByMember] Network error:", e);
-    return { ok: false, reason: "Erreur réseau" };
+    return { ok: false, reason: "Erreur réseau", aReessayer: true };
   }
 }
 
@@ -1278,12 +1284,37 @@ export async function publicMarkPaid(membreId: string): Promise<{ ok: boolean; p
   return res.json();
 }
 
+// ─── 🏆 Tournois en direct ───
+/**
+ * Demande faite pendant un tournoi. Le wifi d'un gymnase est souvent mauvais : au bout de 15 s sans réponse on abandonne (sinon
+ * l'actualisation resterait bloquée), et un serveur débordé compte comme une coupure (reseau: true) → on réessaie, rien n'est perdu.
+ */
+async function demandeTournoi<T extends { ok: boolean; reason?: string }>(corps: object): Promise<T & { reseau?: boolean }> {
+  const arret = new AbortController();
+  const minuteur = setTimeout(() => arret.abort(), 15_000);
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: corpsDemande(corps),
+      signal: arret.signal,
+    });
+    if (aReessayer(res.status)) return { ok: false, reseau: true, reason: "Le serveur ne répond pas pour le moment. Réessayez dans un instant." } as T & { reseau?: boolean };
+    return await res.json();
+  } catch {
+    return { ok: false, reseau: true, reason: "Connexion impossible. Vérifiez votre réseau et réessayez." } as T & { reseau?: boolean };
+  } finally {
+    clearTimeout(minuteur);
+  }
+}
+
 // ─── 🏆 Tournoi inter-clubs : page d'inscription d'un club (lien unique) ───
 export type InterclubPage = {
   ok: boolean;
   reason?: string;
   needCode?: boolean; // le club doit saisir son code d'accès
-  reseau?: boolean; // 📴 échec réseau (pas de réponse du serveur)
+  reseau?: boolean; // 📴 pas de réponse (réseau coupé, serveur débordé) : à réessayer
+  rev?: number; // numéro de version : une vieille réponse arrivée en retard est ignorée
   ouvert?: boolean;
   tournoi?: {
     name: string; date: string; type: string; niveaux: string[]; dateLimit: string; deroulement: string;
@@ -1298,18 +1329,10 @@ export type InterclubPage = {
 export async function interclubCall(
   token: string,
   code: string,
-  binomes?: { id?: string; joueur1: string; joueur2: string; niveau: string }[]
+  binomes?: { id?: string; joueur1: string; joueur2: string; niveau: string }[],
+  connus?: string[] // binômes que cette page avait sous les yeux : ceux ajoutés entre-temps par quelqu'un du club sont gardés
 ): Promise<InterclubPage> {
-  try {
-    const res = await fetch(EDGE_FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: corpsDemande(binomes ? { action: "interclub_save", token, code, binomes } : { action: "interclub_get", token, code }),
-    });
-    return await res.json();
-  } catch {
-    return { ok: false, reason: "Connexion impossible. Vérifiez votre réseau et réessayez." };
-  }
+  return demandeTournoi(binomes ? { action: "interclub_save", token, code, binomes, connus } : { action: "interclub_get", token, code });
 }
 
 // ─── 🏁 Jour J : vue « en direct » d'un tournoi inter-clubs ───
@@ -1322,58 +1345,22 @@ export type LiveVue = {
 
 /** Saisie d'un score par un club (lien + code du club) */
 export async function interclubScore(token: string, code: string, matchId: string, sa: number[], sb: number[]): Promise<InterclubPage> {
-  try {
-    const res = await fetch(EDGE_FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: corpsDemande({ action: "interclub_score", token, code, matchId, sa, sb }),
-    });
-    return await res.json();
-  } catch {
-    return { ok: false, reseau: true, reason: "Connexion impossible. Vérifiez votre réseau et réessayez." };
-  }
+  return demandeTournoi({ action: "interclub_score", token, code, matchId, sa, sb });
 }
 
 /** Écran géant (lecture seule) */
-export async function interclubLive(liveToken: string): Promise<{ ok: boolean; reason?: string; tournoi?: { name: string; date: string; type: string; salleNom: string }; live?: LiveVue }> {
-  try {
-    const res = await fetch(EDGE_FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: corpsDemande({ action: "interclub_live", liveToken }),
-    });
-    return await res.json();
-  } catch {
-    return { ok: false, reason: "Connexion impossible." };
-  }
+export async function interclubLive(liveToken: string): Promise<{ ok: boolean; reason?: string; rev?: number; tournoi?: { name: string; date: string; type: string; salleNom: string; interne?: boolean }; live?: LiveVue }> {
+  return demandeTournoi({ action: "interclub_live", liveToken });
 }
 
 /** ❓ Contester la correction de l'adversaire : la table de marque vient au terrain */
 export async function interclubContester(token: string, code: string, matchId: string): Promise<InterclubPage> {
-  try {
-    const res = await fetch(EDGE_FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: corpsDemande({ action: "interclub_score", token, code, matchId, contester: true }),
-    });
-    return await res.json();
-  } catch {
-    return { ok: false, reason: "Connexion impossible. Vérifiez votre réseau et réessayez." };
-  }
+  return demandeTournoi({ action: "interclub_score", token, code, matchId, contester: true });
 }
 
 /** Effacer un score saisi par erreur (seulement par le club qui l'a entré, avant validation) */
 export async function interclubEffacerScore(token: string, code: string, matchId: string): Promise<InterclubPage> {
-  try {
-    const res = await fetch(EDGE_FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: corpsDemande({ action: "interclub_score", token, code, matchId, effacer: true }),
-    });
-    return await res.json();
-  } catch {
-    return { ok: false, reason: "Connexion impossible. Vérifiez votre réseau et réessayez." };
-  }
+  return demandeTournoi({ action: "interclub_score", token, code, matchId, effacer: true });
 }
 
 // ─── 🏠 Tournois internes (entre adhérents) : vue, inscription, retrait, scores ───
@@ -1387,7 +1374,7 @@ export type TournoiInterneVue = {
   live?: LiveVue;
 };
 export type MembreInterneReponse = {
-  ok: boolean; reason?: string; needCode?: boolean;
+  ok: boolean; reason?: string; needCode?: boolean; reseau?: boolean; rev?: number;
   membreId?: string;
   adherents?: { id: string; nom: string }[];
   tournois?: TournoiInterneVue[];
@@ -1399,16 +1386,7 @@ export async function membreInterne(
   code: string,
   extra: Record<string, unknown> = {}
 ): Promise<MembreInterneReponse> {
-  try {
-    const res = await fetch(EDGE_FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: corpsDemande({ action, email: email.toLowerCase().trim(), membreId: ficheSession(email), code, ...extra }),
-    });
-    return await res.json();
-  } catch {
-    return { ok: false, reason: "Connexion impossible. Vérifiez votre réseau et réessayez." };
-  }
+  return demandeTournoi({ action, email: email.toLowerCase().trim(), membreId: ficheSession(email), code, ...extra });
 }
 
 /** 📣 Prévenir les adhérents par mail qu'un tournoi interne est ouvert (admin) */

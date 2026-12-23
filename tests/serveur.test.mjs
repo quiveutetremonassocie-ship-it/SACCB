@@ -169,7 +169,7 @@ test("on ne peut pas réinscrire par-dessus un adhérent déjà à jour", async 
 
 test("trop de requêtes depuis la même adresse sont bloquées", async () => {
   const statuts = [];
-  for (let i = 0; i < 130; i++) statuts.push((await appeler({ action: "interclub_get", token: "inconnu" }, "203.0.113.9")).status);
+  for (let i = 0; i < 130; i++) statuts.push((await appeler({ action: "check_session" }, "203.0.113.9")).status);
   assert.ok(statuts.includes(429), "le blocage doit se déclencher");
   assert.ok(statuts.slice(0, 100).every((s) => s !== 429), "une utilisation normale n'est pas bloquée");
 });
@@ -177,10 +177,10 @@ test("trop de requêtes depuis la même adresse sont bloquées", async () => {
 test("adresse du visiteur : celle de Cloudflare compte, un X-Forwarded-For inventé ou changeant ne permet pas d'échapper au blocage", async () => {
   // Même visiteur (cf-connecting-ip), X-Forwarded-For différent à chaque fois : il doit quand même être bloqué
   const statuts = [];
-  for (let i = 0; i < 130; i++) statuts.push((await appeler({ action: "interclub_get", token: "inconnu" }, `198.51.${i}.1, 198.51.${i}.2`, { "cf-connecting-ip": "203.0.113.77" })).status);
+  for (let i = 0; i < 130; i++) statuts.push((await appeler({ action: "check_session" }, `198.51.${i}.1, 198.51.${i}.2`, { "cf-connecting-ip": "203.0.113.77" })).status);
   assert.ok(statuts.includes(429), "blocage malgré l'adresse inventée");
   // Deux visiteurs différents derrière la même passerelle (dernier élément commun) ne se bloquent pas l'un l'autre
-  const autre = await appeler({ action: "interclub_get", token: "inconnu" }, "198.51.200.9, 35.34.105.20", { "cf-connecting-ip": "203.0.113.78" });
+  const autre = await appeler({ action: "check_session" }, "198.51.200.9, 35.34.105.20", { "cf-connecting-ip": "203.0.113.78" });
   assert.notEqual(autre.status, 429, "un autre visiteur n'est pas bloqué");
   const src = fs.readFileSync(path.join(RACINE, "supabase/functions/public-api/index.ts"), "utf8").split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l)).join("\n");
   assert.equal((src.match(/headers\.get\("x-forwarded-for"\)/g) || []).length, 1, "l'adresse n'est lue qu'à un seul endroit (ipClient)");

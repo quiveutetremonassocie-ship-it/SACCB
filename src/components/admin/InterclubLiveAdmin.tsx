@@ -6,7 +6,7 @@ import { InterClub, InterClubBinome, InterClubLive, LiveFormat, LiveMatch, LiveP
 import { interclubSauvegardeMail } from "@/lib/db";
 import {
   equipesDuTournoi, genererBrassage, genererPhaseSuivante, matchsPoule, matchJoue, phaseTerminee, formatTexte,
-  jetonAleatoire, classementFinal, nomEquipe, lettre, uidLive,
+  jetonAleatoire, classementFinal, nomEquipe, lettre, uidLive, poulesPossibles,
 } from "@/lib/interclubLive";
 import { LiveBoard, ScoreForm, EquipesMap, NomEquipe } from "../live/LiveBoard";
 import ReglageManuel from "./ReglageManuel";
@@ -123,9 +123,9 @@ export default function InterclubLiveAdmin({
     let bin = "";
     for (let i = 0; i < octets.length; i += 8192) bin += String.fromCharCode(...octets.subarray(i, i + 8192));
     const r = await interclubSauvegardeMail(adminEmail, adminCode, tt.id, btoa(bin));
-    if (r.ok) {
+    if (r.ok && !r.ignore) { // (ignorée : une autre table vient d'en envoyer une, peut-être moins à jour → on réessaiera)
       empreinteEnvoyee.current = empreinte;
-      if (!r.ignore) setDernierMail(new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
+      setDernierMail(new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
     }
   };
   useEffect(() => {
@@ -150,9 +150,25 @@ export default function InterclubLiveAdmin({
     return () => clearInterval(iv);
   }, [!!live, onRefresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 🔄 Dernière version du tournoi avant une grande étape (lancer, tour suivant, fin) : un score ou un binôme arrivé il y a
+  // quelques secondes doit compter. Sans réseau, on continue avec ce qui est affiché.
+  async function aJour(): Promise<InterClub> {
+    if (onRefresh) {
+      setBusy(true);
+      try {
+        await Promise.race([onRefresh().catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
+        await new Promise((r) => setTimeout(r, 60)); // le temps que l'écran prenne la nouvelle version
+      } finally { setBusy(false); }
+    }
+    return tRef.current;
+  }
+
+  // (la dernière version des fonctions : après une actualisation, l'ancienne repartirait d'une base dépassée)
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
   async function enregistrer(l: InterClubLive | undefined) {
     setBusy(true);
-    try { await onSave(l); } finally { setBusy(false); }
+    try { await onSaveRef.current(l); } finally { setBusy(false); }
   }
 
   async function copier(texte: string, cle: string) {
@@ -170,6 +186,18 @@ export default function InterclubLiveAdmin({
 
   async function lancer() {
     if (!brouillon) return;
+    // Un club a pu ajouter ou retirer un binôme depuis le tirage
+    const inscrits = equipesDuTournoi(await aJour());
+    if (tRef.current.live) { alert("Le tournoi vient d'être lancé depuis un autre appareil."); return; }
+    const places = new Set(brouillon.poules.flatMap((p) => p.equipes));
+    const enPlus = Object.keys(inscrits).filter((id) => !places.has(id)), partis = [...places].filter((id) => !inscrits[id]);
+    if (enPlus.length || partis.length) {
+      alert(`Les inscriptions ont changé depuis le tirage :${enPlus.length ? `\n➕ ${enPlus.map((id) => `${nomEquipe(inscrits[id])} (${inscrits[id].club})`).join(", ")}` : ""}${partis.length ? `\n➖ ${partis.length} binôme(s) retiré(s)` : ""}\n\nRefais le tirage pour que tout le monde soit dans une poule.`);
+      setBrouillon(null);
+      return;
+    }
+    const petite = brouillon.poules.find((p) => p.equipes.length < 2);
+    if (petite) { alert(`La ${petite.nom} n'a pas assez d'équipes pour jouer : déplace une équipe ou refais le tirage.`); return; }
     if (!confirm("Lancer le tournoi ?\n\nLes inscriptions seront fermées et les clubs verront les poules sur leur page.")) return;
     await enregistrer({ liveToken: jetonAleatoire(18), phases: [brouillon], startedAt: new Date().toISOString() });
     setBrouillon(null);
@@ -195,15 +223,25 @@ export default function InterclubLiveAdmin({
     await enregistrer(l);
   }
 
+  // Fin d'un tour : tous les scores saisis sont validés
+  const fermer = (ph: LivePhase): LivePhase => ({
+    ...ph,
+    terminee: true,
+    poules: ph.poules.map((p) => ({ ...p, matchs: p.matchs.map((m) => (matchJoue(m) ? { ...m, etat: "valide" as const } : m)) })),
+  });
+  // Équipes encore en jeu (celles qui ont arrêté ne passent pas au tour suivant)
+  const enJeu = courante ? courante.poules.reduce((s, p) => s + p.equipes.filter((id) => !(p.retirees || []).includes(id)).length, 0) : 0;
+  const nbPoulesSuite = poulesPossibles(suitePoules, enJeu);
+
   async function phaseSuivante() {
+    const live = (await aJour()).live;
+    const phases = live?.phases || [];
+    const courante = phases[phases.length - 1];
     if (!live || !courante) return;
+    if (live.phases.length !== (t.live?.phases.length ?? 0) || live.termine) { alert("Le tour vient d'être changé depuis un autre appareil : vérifie l'écran."); return; }
     if (!phaseTerminee(courante) && !confirm("Tous les matchs n'ont pas de score. Continuer quand même ? (les matchs sans score comptent comme non joués)")) return;
-    const fermee: LivePhase = {
-      ...courante,
-      terminee: true,
-      poules: courante.poules.map((p) => ({ ...p, matchs: p.matchs.map((m) => (matchJoue(m) ? { ...m, etat: "valide" as const } : m)) })),
-    };
-    const nouvelle = genererPhaseSuivante(fermee, Math.max(1, Math.min(suitePoules, nbEquipes)), suiteFormat, suiteNom.trim() || `Phase ${phases.length + 1}`);
+    const fermee = fermer(courante);
+    const nouvelle = genererPhaseSuivante(fermee, suitePoules, suiteFormat, suiteNom.trim() || `Phase ${phases.length + 1}`);
     await enregistrer({ ...live, phases: [...live.phases.slice(0, -1), fermee, nouvelle] });
   }
 
@@ -227,9 +265,12 @@ export default function InterclubLiveAdmin({
   }
 
   async function terminer() {
-    if (!live || !courante) return;
+    const live = (await aJour()).live;
+    const phases = live?.phases || [];
+    const courante = phases[phases.length - 1];
+    if (!live || !courante || live.termine) return;
     if (!phaseTerminee(courante) && !confirm("Tous les matchs n'ont pas de score. Terminer quand même ?")) return;
-    await enregistrer({ ...live, termine: true, phases: [...phases.slice(0, -1), { ...courante, terminee: true }] });
+    await enregistrer({ ...live, termine: true, phases: [...phases.slice(0, -1), fermer(courante)] });
   }
 
   // ♻️ Remettre un jour J sauvegardé (PDF « Tous les scores » ou version d'avant la réinitialisation)
@@ -278,8 +319,8 @@ Pour éviter de mélanger deux tournois, il ne peut pas être restauré ici. Ouv
   }
 
   async function reinitialiser() {
-    const mot = prompt("⚠️ Cela efface les poules et TOUS les scores du jour J (les inscriptions des clubs sont conservées).\n\nTape EFFACER pour confirmer :");
-    if (mot !== "EFFACER") return;
+    const mot = window.prompt("⚠️ Cela efface les poules et TOUS les scores du jour J (les inscriptions des clubs sont conservées).\n\nTape EFFACER pour confirmer :");
+    if (mot?.trim().toUpperCase() !== "EFFACER") return;
     await enregistrer(undefined);
   }
 
@@ -593,7 +634,7 @@ Pour éviter de mélanger deux tournois, il ne peut pas être restauré ici. Ouv
                       </p>
                       {suivant ? (
                         <>
-                          <p className="text-sm text-slate-600 mt-1">Prochain tour prévu : <strong>{suiteNom}</strong> — {suitePoules} poule{suitePoules > 1 ? "s" : ""} · {formatTexte(suiteFormat)}</p>
+                          <p className="text-sm text-slate-600 mt-1">Prochain tour prévu : <strong>{suiteNom}</strong> — {nbPoulesSuite} poule{nbPoulesSuite > 1 ? "s" : ""} · {formatTexte(suiteFormat)}</p>
                           <button onClick={phaseSuivante} disabled={busy} className={`mt-3 w-full !py-3 ${fini ? "btn-primary" : "btn-ghost"}`}>
                             <ChevronRight className="w-5 h-5" /> Lancer « {suiteNom} »
                           </button>
@@ -622,8 +663,8 @@ Pour éviter de mélanger deux tournois, il ne peut pas être restauré ici. Ouv
                   </p>
                   <div className="flex flex-wrap gap-3 items-center">
                     <input className="input !py-1.5 !text-sm w-40" value={suiteNom} onChange={(e) => setSuiteNom(e.target.value)} placeholder="Nom de la phase" />
-                    <select className="input !py-1.5 !text-sm w-auto" value={suitePoules} onChange={(e) => setSuitePoules(Number(e.target.value))}>
-                      {Array.from({ length: Math.min(12, Math.floor(nbEquipes / 2)) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} poule{n > 1 ? "s" : ""}</option>)}
+                    <select className="input !py-1.5 !text-sm w-auto" value={nbPoulesSuite} onChange={(e) => setSuitePoules(Number(e.target.value))}>
+                      {Array.from({ length: poulesPossibles(12, enJeu) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} poule{n > 1 ? "s" : ""}</option>)}
                     </select>
                   </div>
                   <FormatChoix f={suiteFormat} set={setSuiteFormat} />

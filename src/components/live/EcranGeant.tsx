@@ -5,6 +5,7 @@ import { Loader2, Radio, AlertTriangle, Trophy } from "lucide-react";
 import { interclubLive } from "@/lib/db";
 import { LivePhase, LivePoule } from "@/lib/types";
 import { classementPoule, classementFinal, formatTexte, matchJoue, vainqueur } from "@/lib/interclubLive";
+import { suiviVersions } from "@/lib/interclubPage";
 import type { EquipesMap } from "./LiveBoard";
 
 type Donnees = Awaited<ReturnType<typeof interclubLive>>;
@@ -21,11 +22,12 @@ export default function EcranGeant({ liveToken }: { liveToken: string }) {
   useEffect(() => {
     let actif = true;
     let enCours = false;
+    const estRecente = suiviVersions();
     const charger = () => {
       if (enCours) return;
       enCours = true;
       // Une coupure réseau passagère ne doit pas effacer le tableau déjà affiché
-      interclubLive(liveToken).then((r) => { if (!actif) return; setD((prev) => (r.ok || !prev ? r : prev)); if (r.ok) setMaj(new Date()); }).finally(() => { enCours = false; });
+      interclubLive(liveToken).then((r) => { if (!actif || (r.ok && !estRecente(r.rev))) return; setD((prev) => (r.ok || !prev ? r : prev)); if (r.ok) setMaj(new Date()); }).finally(() => { enCours = false; });
     };
     charger();
     const iv = setInterval(charger, 5000);
@@ -55,7 +57,7 @@ export default function EcranGeant({ liveToken }: { liveToken: string }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="SACCB" className="w-20 h-20 rounded-2xl bg-white/10 p-2" />
           <div>
-            <p className="text-base uppercase tracking-[0.35em] text-emerald-300">Tournoi inter-clubs</p>
+            <p className="text-base uppercase tracking-[0.35em] text-emerald-300">{d.tournoi?.interne ? "Tournoi du club" : "Tournoi inter-clubs"}</p>
             <h1 className="text-6xl font-bold leading-none" style={{ fontFamily: "'Bebas Neue', Oswald, sans-serif", letterSpacing: "0.04em" }}>
               {d.tournoi?.name}
             </h1>

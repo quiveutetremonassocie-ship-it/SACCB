@@ -296,18 +296,28 @@ function isRegistrationRateLimited(cle: string, max: number): boolean {
   return entry.count > max;
 }
 
-// 🏆 Pages inter-clubs : 3000 requêtes / 10 min par IP (anti-devinette des liens)
-const interclubLimitMap = new Map<string, { count: number; reset: number }>();
-function isInterclubRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const entry = interclubLimitMap.get(ip);
-  if (!entry || now > entry.reset) {
-    interclubLimitMap.set(ip, { count: 1, reset: now + 10 * 60_000 });
-    return false;
-  }
-  entry.count++;
-  return entry.count > 3000; // actualisation toutes les 5 s + plusieurs appareils sur le wifi de la salle
+// 🏆 Jour de tournoi : tout le gymnase est sur le même wifi (une seule adresse) et chaque téléphone s'actualise toutes les 5 s,
+// soit 120 demandes en 10 min par téléphone. Ces actions ont donc leur propre limite (100 téléphones) et ne comptent pas dans la
+// limite générale. Ce qui reste limité de près : les mauvais codes d'un club et les mauvais mots de passe (100 en 10 min). Un vieux
+// lien ne compte pas : un écran géant oublié sur l'ancien lien bloquerait tout le gymnase (et un lien de 24 lettres ne se devine pas).
+const ACTIONS_TOURNOI = new Set(["interclub_live", "interclub_get", "interclub_save", "interclub_score", "membre_interne", "membre_interne_score"]);
+const compteur = (max: number) => {
+  const vus = new Map<string, { count: number; reset: number }>();
+  const lire = (ip: string) => { const e = vus.get(ip); return e && Date.now() <= e.reset ? e : undefined; };
+  return {
+    depasse: (ip: string) => (lire(ip)?.count ?? 0) >= max,
+    ajouter: (ip: string) => { const e = lire(ip); if (e) e.count++; else vus.set(ip, { count: 1, reset: Date.now() + 10 * 60_000 }); },
+  };
+};
+const demandesTournoi = compteur(12_000), echecsTournoi = compteur(100);
+/** true = trop de demandes depuis cette adresse, ou trop de mauvais codes pour ce club (`cible`) */
+function isInterclubRateLimited(ip: string, cible: string): boolean {
+  if (echecsTournoi.depasse(`${ip}|${cible}`) || demandesTournoi.depasse(ip)) return true;
+  demandesTournoi.ajouter(ip);
+  return false;
 }
+/** Dernier jour d'inscription compris, à l'heure de Paris (été comme hiver) */
+const avantLimite = (jour: unknown) => !/^\d{4}-\d{2}-\d{2}$/.test(String(jour ?? "")) || aujourdhuiParis() <= String(jour);
 
 // 🏁 Jour J inter-clubs : vérification d'un score selon le format (1 set / 2 sets gagnants, points cassants ou non)
 function erreurScoreLive(sa: number[], sb: number[], f: { sets?: number; points?: number; cassant?: boolean }): string | null {
@@ -409,7 +419,7 @@ const REGLAGES_JOURNAL: Record<string, string> = {
   validationInscriptions: "accord du bureau pour les nouveaux", invitesInscription: "personnes notées d'avance",
 };
 const ABSENT = "__absent__";
-const SAUVEGARDES_TOURNOI = new Map<string, number>(); // 💾 dernière sauvegarde par mail de chaque tournoi
+const SAUVEGARDES_TOURNOI = new Map<string, { at: number; fini: boolean }>(); // 💾 dernière sauvegarde par mail de chaque tournoi
 const JOURNAL_ANNULABLES = 150; // seules les 150 dernières actions gardent de quoi être annulées (taille de la base)
 
 /** ↩️ De quoi annuler un enregistrement admin : l'état AVANT de chaque élément / réglage modifié */
@@ -464,9 +474,7 @@ function noteHisto(match: Record<string, unknown>, par: string, action: string) 
 
 // 🏠 Tournoi interne (entre adhérents) : inscriptions ouvertes ?
 function interneOuvert(t: Record<string, unknown>): boolean {
-  const limite = typeof t.dateLimit === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t.dateLimit)
-    ? new Date(t.dateLimit + "T23:59:59+02:00").getTime() : Infinity;
-  return t.closed !== true && !t.live && Date.now() <= limite;
+  return t.closed !== true && !t.live && avantLimite(t.dateLimit);
 }
 
 /** Binômes d'un tournoi interne (tous rangés dans l'unique « club » SACCB) */
@@ -490,7 +498,7 @@ function vueInterne(t: Record<string, unknown>, membreId: string) {
       noms[String(b.id)] = `${b.joueur1} / ${b.joueur2}`;
     }
     // « saisi par » : pour un tournoi interne, c'est un binôme (son id) et non un club
-    live = { phases: l.phases, termine: l.termine === true, equipes, clubs: noms };
+    live = { phases: phasesPubliques(l.phases), termine: l.termine === true, equipes, clubs: noms };
   }
   return {
     id: t.id, name: t.name, date: t.date, type: t.type || "", niveaux: t.niveaux || [], dateLimit: t.dateLimit || "",
@@ -515,7 +523,13 @@ function liveVue(tournoi: Record<string, unknown>, clubId?: string) {
   }
   const clubs: Record<string, string> = {};
   for (const c of (tournoi.clubs || []) as Record<string, unknown>[]) clubs[String(c.id)] = String(c.nom || "");
-  return { phases: live.phases, termine: live.termine === true, equipes, clubs };
+  return { phases: phasesPubliques(live.phases), termine: live.termine === true, equipes, clubs };
+}
+/** Les poules et les scores sans l'historique de chaque match (réservé à la table de marque) : bien plus léger, relu toutes les 5 s */
+function phasesPubliques(phases: unknown[]) {
+  return (phases as Record<string, unknown>[]).map((ph) => ({ ...ph, poules: ((ph.poules || []) as Record<string, unknown>[]).map((p) => ({
+    ...p, matchs: ((p.matchs || []) as Record<string, unknown>[]).map(({ historique: _h, ...m }) => m),
+  })) }));
 }
 
 // 📸 Les personnes identifiées sur les photos restent réservées à l'admin
@@ -2022,9 +2036,12 @@ function mergeIdLists(base: Record<string, unknown>[], mine: Record<string, unkn
   }
   return out;
 }
+const estMatch = (v: unknown) => isPlainObject(v) && typeof v.id === "string" && typeof v.a === "string" && typeof v.b === "string";
 function merge3(base: unknown, mine: unknown, theirs: unknown): unknown {
   if (sameValue(mine, base)) return theirs;
   if (sameValue(theirs, base) || sameValue(theirs, mine)) return mine;
+  // 🏸 Un match est un tout (score + état + qui l'a saisi) : mélanger deux versions donnerait un score validé que personne n'a vu
+  if (estMatch(base) && estMatch(mine) && estMatch(theirs)) return mine;
   if (isPlainObject(base) && isPlainObject(mine) && isPlainObject(theirs)) {
     const out: Record<string, unknown> = {};
     for (const k of new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])) {
@@ -2823,6 +2840,22 @@ async function ecrireBlocages() {
 }
 
 // ─── ⚡ Réponse publique mémorisée : servie telle quelle tant que la base n'a pas changé ───
+// 🏁 Jour de tournoi : des dizaines de téléphones demandent la même chose toutes les 5 s. On ne lit que les tournois (pas toute la
+// base) et la lecture sert à tout le monde pendant 1,5 s. Si la base ne répond pas, la dernière lecture (1 min au plus) dépanne.
+type TournoisLus = { at: number; rev: number; liste: Record<string, unknown>[] };
+let tournoisLus: TournoisLus | null = null;
+let lectureTournois: Promise<TournoisLus | null> | null = null;
+// deno-lint-ignore no-explicit-any
+function lireTournois(sb: any): Promise<TournoisLus | null> {
+  if (tournoisLus && Date.now() - tournoisLus.at < 1_500) return Promise.resolve(tournoisLus);
+  return lectureTournois ??= (async () => {
+    try {
+      const { data, error } = await sb.from("saccb_db").select("rev:data->>_rev,interclubs:data->interclubs").eq("id", 1).single();
+      if (!error && data) return tournoisLus = { at: Date.now(), rev: Number(data.rev) || 0, liste: Array.isArray(data.interclubs) ? data.interclubs : [] };
+    } catch (e) { console.error("[tournois]", e); }
+    return tournoisLus && Date.now() - tournoisLus.at < 60_000 ? tournoisLus : null;
+  })().finally(() => { lectureTournois = null; });
+}
 let cachePublic: { at: number; rev: string; corps: string; jour: string } | null = null; // jour : la date limite t-shirt dépend du jour, pas seulement de la base
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
@@ -3229,7 +3262,7 @@ Deno.serve(async (req) => {
   }
   let res: Response;
   try {
-    res = await traiter(req);
+    res = await traiter(req, action);
   } catch (e) {
     console.error("[serveur]", action, e);
     res = json({ ok: false, reason: "Erreur serveur." }, 500);
@@ -3261,7 +3294,7 @@ Deno.serve(async (req) => {
   return avecOrigine(req, res);
 });
 
-async function traiter(req: Request): Promise<Response> {
+async function traiter(req: Request, annoncee: string): Promise<Response> {
   // Pré-vol CORS
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -3295,7 +3328,7 @@ async function traiter(req: Request): Promise<Response> {
 
   // Rate limiting
   const ip = ipClient(req);
-  if (isRateLimited(ip)) {
+  if (!ACTIONS_TOURNOI.has(annoncee) && isRateLimited(ip)) {
     return json({ error: "Trop de requêtes, réessayez dans une minute." }, 429);
   }
 
@@ -7238,29 +7271,28 @@ async function traiter(req: Request): Promise<Response> {
   if (action === "interclub_live") {
     const liveToken = String(body.liveToken || "").trim();
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(liveToken)) return json({ ok: false, reason: "Lien invalide." }, 400);
-    if (isInterclubRateLimited(ip)) return json({ ok: false, reason: "Trop de requêtes. Réessayez dans quelques minutes." }, 429);
-    const { data, error } = await loadDB();
-    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
-    const t = (((data.data as Record<string, unknown>).interclubs || []) as Record<string, unknown>[]).find((x) => {
+    if (isInterclubRateLimited(ip, "ecran")) return json({ ok: false, reason: "Trop de requêtes. Réessayez dans quelques minutes." }, 429);
+    const lu = await lireTournois(supabaseAdmin);
+    if (!lu) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const t = lu.liste.find((x) => {
       const lt = (x.live as Record<string, unknown> | undefined)?.liveToken;
       return typeof lt === "string" && constantTimeEqual(lt, liveToken);
     });
     if (!t) return json({ ok: false, reason: "Ce lien n'existe pas ou a été désactivé." }, 404);
-    return json({ ok: true, tournoi: { name: t.name, date: t.date, type: t.type || "", salleNom: t.salleNom || "" }, live: liveVue(t) });
+    return json({ ok: true, rev: lu.rev, tournoi: { name: t.name, date: t.date, type: t.type || "", salleNom: t.salleNom || "", interne: t.interne === true }, live: liveVue(t) });
   }
 
   if (action === "interclub_get" || action === "interclub_save" || action === "interclub_score") {
     const token = String(body.token || "").trim();
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return json({ ok: false, reason: "Lien invalide." }, 400);
-    if (isInterclubRateLimited(ip)) return json({ ok: false, reason: "Trop de requêtes. Réessayez dans quelques minutes." }, 429);
+    if (isInterclubRateLimited(ip, token)) return json({ ok: false, reason: "Trop de requêtes. Réessayez dans quelques minutes." }, 429);
 
-    const { data, error } = await loadDB();
-    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
-    const d = data.data as Record<string, unknown>;
-    const interclubs = (d.interclubs || []) as Record<string, unknown>[];
+    const lu = await lireTournois(supabaseAdmin);
+    if (!lu) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    let rev = lu.rev;
     let tournoi: Record<string, unknown> | undefined;
     let club: Record<string, unknown> | undefined;
-    for (const t of interclubs) {
+    for (const t of lu.liste) {
       const c = ((t.clubs || []) as Record<string, unknown>[]).find((x) => typeof x.token === "string" && constantTimeEqual(x.token, token));
       if (c) { tournoi = t; club = c; break; }
     }
@@ -7271,13 +7303,11 @@ async function traiter(req: Request): Promise<Response> {
     if (codeAttendu) {
       const codeRecu = String(body.code || "").trim().toUpperCase().slice(0, 40);
       if (!codeRecu) return json({ ok: false, needCode: true });
-      if (!constantTimeEqual(codeRecu, codeAttendu)) return json({ ok: false, needCode: true, reason: "Code incorrect." }, 403);
+      if (!constantTimeEqual(codeRecu, codeAttendu)) { echecsTournoi.ajouter(`${ip}|${token}`); return json({ ok: false, needCode: true, reason: "Code incorrect." }, 403); }
     }
 
-    // Inscriptions ouvertes jusqu'à la fin du jour limite (heure de Paris ≈ UTC+2 max)
-    const limite = typeof tournoi.dateLimit === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tournoi.dateLimit)
-      ? new Date(tournoi.dateLimit + "T23:59:59+02:00").getTime() : Infinity;
-    const ouvert = tournoi.closed !== true && !tournoi.live && Date.now() <= limite; // fermé dès que le jour J commence
+    const inscriptionsOuvertes = (t: Record<string, unknown>) => t.closed !== true && !t.live && avantLimite(t.dateLimit); // fermé dès que le jour J commence
+    const ouvert = inscriptionsOuvertes(tournoi);
     const niveaux = ((tournoi.niveaux || []) as unknown[]).map(String).filter(Boolean);
     const quota = Math.max(0, Number(club.quota) || 0);
 
@@ -7287,23 +7317,6 @@ async function traiter(req: Request): Promise<Response> {
       const recus = Array.isArray(body.binomes) ? (body.binomes as Record<string, unknown>[]) : null;
       if (!recus) return json({ ok: false, reason: "Données manquantes." }, 400);
       if (recus.length > quota) return json({ ok: false, reason: `Votre club est limité à ${quota} binôme${quota > 1 ? "s" : ""}.` }, 400);
-      const anciens = new Map(((club.binomes || []) as Record<string, unknown>[]).map((b) => [String(b.id), b]));
-      const binomes: Record<string, unknown>[] = [];
-      for (const r of recus) {
-        const joueur1 = sanitize(String(r.joueur1 || "")).slice(0, 80);
-        const joueur2 = sanitize(String(r.joueur2 || "")).slice(0, 80);
-        const niveau = String(r.niveau || "");
-        if (joueur1.length < 2 || joueur2.length < 2) return json({ ok: false, reason: "Chaque binôme doit avoir deux joueurs (prénom et nom)." }, 400);
-        if (niveaux.length > 0 && !niveaux.includes(niveau)) return json({ ok: false, reason: "Niveau invalide." }, 400);
-        const id = String(r.id || "");
-        const ancien = anciens.get(id);
-        binomes.push({
-          id: ancien ? id : crypto.randomUUID(),
-          joueur1, joueur2,
-          niveau: niveaux.length > 0 ? niveau : "",
-          createdAt: ancien ? ancien.createdAt : new Date().toISOString(),
-        });
-      }
       // On repart d'une copie fraîche pour ne modifier que ce club
       const tId = String(tournoi.id), cId = String(club.id);
       const fresh = await loadDB();
@@ -7311,13 +7324,40 @@ async function traiter(req: Request): Promise<Response> {
       const fd = fresh.data.data as Record<string, unknown>;
       const ft = ((fd.interclubs || []) as Record<string, unknown>[]).find((t) => String(t.id) === tId);
       const fc = ft ? ((ft.clubs || []) as Record<string, unknown>[]).find((c) => String(c.id) === cId) : undefined;
-      if (!fc) return json({ ok: false, reason: "Ce lien a été désactivé." }, 404);
+      if (!ft || !fc) return json({ ok: false, reason: "Ce lien a été désactivé." }, 404);
+      if (!inscriptionsOuvertes(ft)) return json({ ok: false, reason: ft.live ? "Le tournoi a commencé : les équipes ne peuvent plus être modifiées." : "Les inscriptions sont fermées pour ce tournoi." }, 403);
+      const anciens = new Map(((fc.binomes || []) as Record<string, unknown>[]).map((b) => [String(b.id), b]));
+      const binomes: Record<string, unknown>[] = [];
+      const gardes = new Set<string>();
+      for (const r of recus) {
+        const joueur1 = sanitize(String(r.joueur1 || "")).slice(0, 80);
+        const joueur2 = sanitize(String(r.joueur2 || "")).slice(0, 80);
+        const niveau = String(r.niveau || "");
+        if (joueur1.length < 2 || joueur2.length < 2) return json({ ok: false, reason: "Chaque binôme doit avoir deux joueurs (prénom et nom)." }, 400);
+        if (niveaux.length > 0 && !niveaux.includes(niveau)) return json({ ok: false, reason: "Niveau invalide." }, 400);
+        const id = String(r.id || "");
+        const ancien = gardes.has(id) ? undefined : anciens.get(id);
+        if (ancien) gardes.add(id);
+        binomes.push({
+          id: ancien ? id : crypto.randomUUID(),
+          joueur1, joueur2,
+          niveau: niveaux.length > 0 ? niveau : "",
+          createdAt: ancien ? ancien.createdAt : new Date().toISOString(),
+        });
+      }
+      // 👥 Plusieurs personnes du même club peuvent avoir la page ouverte : un binôme ajouté entre-temps par une autre (que cette
+      // page n'avait pas encore) est gardé, jamais effacé.
+      if (Array.isArray(body.connus)) {
+        const connus = new Set((body.connus as unknown[]).map(String));
+        for (const [id, b] of anciens) if (!gardes.has(id) && !connus.has(id)) binomes.push(b);
+        if (binomes.length > quota) return json({ ok: false, reason: `Quelqu'un de votre club a ajouté un binôme pendant ce temps : votre club est limité à ${quota} binôme${quota > 1 ? "s" : ""}. Rechargez la page pour voir la liste à jour.` }, 400);
+      }
       fc.binomes = binomes;
       fc.updatedAt = new Date().toISOString();
       const { error: saveErr } = await saveDB(fd);
       if (saveErr) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
-      club = fc;
-      alerterProprietaire(fd, "tournois", `🏸 ${ft!.name}`, `${fc.nom} a enregistré ses équipes (${binomes.length} binôme${binomes.length > 1 ? "s" : ""} sur ${quota}).`, `interclub-${tId}-${cId}`);
+      tournoi = ft; club = fc; rev = Number(fd._rev) || rev; tournoisLus = null;
+      alerterProprietaire(fd, "tournois", `🏸 ${ft.name}`, `${fc.nom} a enregistré ses équipes (${binomes.length} binôme${binomes.length > 1 ? "s" : ""} sur ${quota}).`, `interclub-${tId}-${cId}`);
     }
 
     // 🏁 Saisie d'un score par un club (uniquement pour les matchs de ses équipes)
@@ -7344,19 +7384,23 @@ async function traiter(req: Request): Promise<Response> {
       }
       if (!match || !format) return json({ ok: false, reason: "Match introuvable." }, 404);
       if (!mesEquipes.has(String(match.a)) && !mesEquipes.has(String(match.b))) return json({ ok: false, reason: "Vous ne pouvez saisir que les matchs de vos équipes." }, 403);
-      if (phaseFinie) return json({ ok: false, reason: "Cette phase est terminée." }, 403);
-      if (match.etat === "valide") return json({ ok: false, reason: "Ce score a déjà été validé. Pour une correction, voyez la table de marque." }, 403);
+      // 📴 Même score envoyé deux fois (réseau coupé avant la réponse) et déjà validé : rien à refaire, tout va bien
+      const dejaValide = match.etat === "valide" && body.contester !== true && body.effacer !== true && !match.forfait
+        && JSON.stringify(match.sa) === JSON.stringify(sa) && JSON.stringify(match.sb) === JSON.stringify(sb);
+      if (!dejaValide && phaseFinie) return json({ ok: false, reason: "Cette phase est terminée." }, 403);
+      if (!dejaValide && match.etat === "valide") return json({ ok: false, reason: "Ce score a déjà été validé. Pour une correction, voyez la table de marque." }, 403);
       // ❓ Score contesté : plus rien côté clubs, la table de marque vient au terrain
       if (match.conteste === true) return json({ ok: false, reason: "Score contesté : la table de marque vient régler le match." }, 403);
       // Déroulé : A saisit → B confirme ou corrige → si B a corrigé, A confirme ou conteste
-      if (body.contester === true) {
+      if (dejaValide) {
+        // rien à enregistrer
+      } else if (body.contester === true) {
         if (match.etat !== "saisi" || match.par === cId) return json({ ok: false, reason: "Rien à contester sur ce match." }, 400);
         match.conteste = true;
         noteHisto(match, cId, "score contesté");
         match.at = new Date().toISOString();
         const { error: cErr } = await saveDB(fd);
         if (cErr) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
-        tournoi = ft; club = fc;
       } else if (body.effacer === true) {
         // 🗑 Effacer un score saisi par erreur : seulement par le club qui l'a entré, tant qu'il n'est pas validé
         if (match.par !== cId) return json({ ok: false, reason: "Seul le club qui a saisi ce score peut l'effacer." }, 403);
@@ -7373,7 +7417,6 @@ async function traiter(req: Request): Promise<Response> {
         match.at = new Date().toISOString();
         const { error: delErr } = await saveDB(fd);
         if (delErr) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
-        tournoi = ft; club = fc;
       } else {
       const err = erreurScoreLive(sa, sb, format);
       if (err) return json({ ok: false, reason: err }, 400);
@@ -7398,8 +7441,8 @@ async function traiter(req: Request): Promise<Response> {
       match.at = new Date().toISOString();
       const { error: saveErr } = await saveDB(fd);
       if (saveErr) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
-      tournoi = ft; club = fc;
       }
+      tournoi = ft; club = fc; rev = Number(fd._rev) || rev; tournoisLus = null;
     }
 
     // Autres clubs : seulement le nom et le nombre d'équipes (pas les joueurs)
@@ -7407,8 +7450,8 @@ async function traiter(req: Request): Promise<Response> {
       .filter((c) => c.id !== club!.id)
       .map((c) => ({ nom: String(c.nom || ""), equipes: ((c.binomes || []) as unknown[]).length }));
     return json({
-      ok: true,
-      ouvert,
+      ok: true, rev,
+      ouvert: inscriptionsOuvertes(tournoi),
       tournoi: {
         name: tournoi.name, date: tournoi.date, type: tournoi.type || "", niveaux,
         dateLimit: tournoi.dateLimit || "", deroulement: tournoi.deroulement || "",
@@ -7433,15 +7476,16 @@ async function traiter(req: Request): Promise<Response> {
     const pdf = String(body.pdf || "");
     if (!pdf || pdf.length > 6_000_000 || !/^[A-Za-z0-9+/=]+$/.test(pdf)) return json({ ok: false, reason: "Fichier invalide." }, 400);
     // Plusieurs tables de marque ouvertes : une seule sauvegarde toutes les 4 min par tournoi
-    const dernier = SAUVEGARDES_TOURNOI.get(String(t.id)) || 0;
-    if (Date.now() - dernier < 4 * 60_000) return json({ ok: true, ignore: true });
+    // (la sauvegarde FINALE part toujours, même juste après une autre)
+    const fini = (t.live as Record<string, unknown>).termine === true;
+    const derniere = SAUVEGARDES_TOURNOI.get(String(t.id));
+    if (derniere && Date.now() - derniere.at < 4 * 60_000 && (!fini || derniere.fini)) return json({ ok: true, ignore: true });
     const brevoKey = Deno.env.get("BREVO_API_KEY");
     if (!brevoKey) return json({ ok: false, reason: "Envoi de mails non configuré." }, 500);
-    SAUVEGARDES_TOURNOI.set(String(t.id), Date.now());
+    SAUVEGARDES_TOURNOI.set(String(t.id), { at: Date.now(), fini });
     const heure = new Date().toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
     const nom = String(t.name || "Tournoi");
     const fichier = `scores_${nom.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").toLowerCase() || "tournoi"}_${heure.replace(":", "h")}.pdf`;
-    const fini = (t.live as Record<string, unknown>).termine === true;
     const r = await sendBrevo(brevoKey, {
       from: "SACCB <contact@saccb.fr>",
       to: [JOURNAL_PROPRIETAIRE],
@@ -7683,13 +7727,13 @@ async function traiter(req: Request): Promise<Response> {
     const email = sanitize(String(body.email || "")).toLowerCase();
     const code = sanitize(String(body.code || ""));
     if (!email || !code) return json({ ok: false, needCode: true, reason: "Code personnel requis." }, 400);
-    if (isInterclubRateLimited(ip)) return json({ ok: false, reason: "Trop de requêtes. Réessayez dans quelques minutes." }, 429);
+    if (isInterclubRateLimited(ip, "interne")) return json({ ok: false, reason: "Trop de requêtes. Réessayez dans quelques minutes." }, 429);
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
     const d = data.data as Record<string, unknown>;
     const membres = (d.membres || []) as Record<string, unknown>[];
     const moi = await findMembreOuAdmin(membres, email, code);
-    if (!moi) return json({ ok: false, needCode: true, reason: "Email ou code incorrect." }, 403);
+    if (!moi) { echecsTournoi.ajouter(`${ip}|interne`); return json({ ok: false, needCode: true, reason: "Email ou code incorrect." }, 403); }
     const membreId = String(moi.id);
     const internes = ((d.interclubs || []) as Record<string, unknown>[]).filter((t) => t.interne === true && t.visible === true);
     const tournoi = body.tournoiId ? internes.find((t) => String(t.id) === String(body.tournoiId)) : undefined;
@@ -7747,10 +7791,17 @@ async function traiter(req: Request): Promise<Response> {
       // L'« acteur » est l'équipe du joueur dans ce match (son partenaire saisit pour la même équipe)
       const acteur = mesEquipes.has(String(match.a)) ? String(match.a) : mesEquipes.has(String(match.b)) ? String(match.b) : "";
       if (!acteur) return json({ ok: false, reason: "Vous ne pouvez saisir que les scores de vos matchs." }, 403);
-      if (phaseFinie) return json({ ok: false, reason: "Cette phase est terminée." }, 403);
-      if (match.etat === "valide") return json({ ok: false, reason: "Ce score a déjà été validé. Pour une correction, voyez la table de marque." }, 403);
+      const toNums = (v: unknown) => (Array.isArray(v) ? v.slice(0, 3).map((x) => Math.round(Number(x))) : []);
+      const sa = toNums(body.sa), sb = toNums(body.sb);
+      // Même score envoyé deux fois (double appui, réseau coupé) et déjà validé : rien à refaire
+      const dejaValide = match.etat === "valide" && body.contester !== true && body.effacer !== true && !match.forfait
+        && JSON.stringify(match.sa) === JSON.stringify(sa) && JSON.stringify(match.sb) === JSON.stringify(sb);
+      if (!dejaValide && phaseFinie) return json({ ok: false, reason: "Cette phase est terminée." }, 403);
+      if (!dejaValide && match.etat === "valide") return json({ ok: false, reason: "Ce score a déjà été validé. Pour une correction, voyez la table de marque." }, 403);
       if (match.conteste === true) return json({ ok: false, reason: "Score contesté : la table de marque vient régler le match." }, 403);
-      if (body.contester === true) {
+      if (dejaValide) {
+        // rien à enregistrer
+      } else if (body.contester === true) {
         if (match.etat !== "saisi" || match.par === acteur) return json({ ok: false, reason: "Rien à contester sur ce match." }, 400);
         match.conteste = true;
         noteHisto(match, acteur, "score contesté");
@@ -7766,8 +7817,6 @@ async function traiter(req: Request): Promise<Response> {
           noteHisto(match, acteur, "score effacé");
         }
       } else {
-        const toNums = (v: unknown) => (Array.isArray(v) ? v.slice(0, 3).map((x) => Math.round(Number(x))) : []);
-        const sa = toNums(body.sa), sb = toNums(body.sb);
         const err = erreurScoreLive(sa, sb, format);
         if (err) return json({ ok: false, reason: err }, 400);
         const memeScore = JSON.stringify(match.sa) === JSON.stringify(sa) && JSON.stringify(match.sb) === JSON.stringify(sb);
@@ -7787,9 +7836,11 @@ async function traiter(req: Request): Promise<Response> {
           noteHisto(match, acteur, avaitScore ? "score modifié" : "score saisi");
         }
       }
-      match.at = new Date().toISOString();
-      const { error: e } = await saveDB(d);
-      if (e) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
+      if (!dejaValide) {
+        match.at = new Date().toISOString();
+        const { error: e } = await saveDB(d);
+        if (e) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
+      }
     }
 
     // Réponse commune : tournois internes en cours ou à venir (et ceux terminés depuis moins de 15 jours)
@@ -7803,7 +7854,7 @@ async function traiter(req: Request): Promise<Response> {
       .filter((m) => String(m.id) !== membreId && m.enAttente !== true)
       .map((m) => ({ id: String(m.id), nom: String(m.nom || "") }))
       .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-    return json({ ok: true, membreId, adherents, tournois: internes.filter(recent).map((t) => vueInterne(t, membreId)) });
+    return json({ ok: true, rev: Number(d._rev) || 0, membreId, adherents, tournois: internes.filter(recent).map((t) => vueInterne(t, membreId)) });
   }
 
   // 📜 Bandeau de l'espace adhérent : accepter les conditions en un clic (sans mail), pour sa propre fiche

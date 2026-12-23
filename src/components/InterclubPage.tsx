@@ -5,6 +5,7 @@ import { CalendarDays, MapPin, Navigation, Users, Trophy, Clock, Plus, Trash2, C
 import { interclubCall, interclubScore, interclubEffacerScore, interclubContester, InterclubPage as PageData } from "@/lib/db";
 import { LiveMatch, LivePhase } from "@/lib/types";
 import { matchJoue, classementGeneral, classementFinal, formatTexte } from "@/lib/interclubLive";
+import { joursRestants, suiviVersions } from "@/lib/interclubPage";
 import { LiveBoard, ScoreForm, NomEquipe, texteScore, EtatMatch } from "./live/LiveBoard";
 import EcranGeant from "./live/EcranGeant";
 import ReglementTournoi from "./live/ReglementTournoi";
@@ -65,12 +66,6 @@ function dateLongue(iso: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function joursRestants(iso: string): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
-  const fin = new Date(iso + "T23:59:59").getTime();
-  return Math.ceil((fin - Date.now()) / 86_400_000);
-}
-
 export default function InterclubPage() {
   const [token, setToken] = useState<string | null>(null);
   const [pageServeur, setPage] = useState<PageData | null>(null);
@@ -90,15 +85,38 @@ export default function InterclubPage() {
   const [ecran, setEcran] = useState<string | null>(null);
   const [edition, setEdition] = useState<string | null>(null); // match dont on corrige le score
 
+  // 🔢 Une vieille réponse qui arrive en retard ne doit pas remplacer un affichage plus récent
+  const estRecente = useRef(suiviVersions());
+  // ✏️ Binômes : ceux que cette page a sous les yeux, et s'il y a des modifications pas encore enregistrées
+  const connus = useRef<string[]>([]);
+  const modifieRef = useRef(false);
+  const remplirLignes = (r: PageData) => {
+    if (!r.club) return;
+    setLignes(r.club.binomes.map((b) => ({ ...b })));
+    connus.current = r.club.binomes.map((b) => b.id);
+  };
+  const afficher = (r: PageData) => {
+    if (!estRecente.current(r.rev)) return;
+    setPage(r);
+    if (!modifieRef.current) remplirLignes(r); // (une saisie en cours n'est jamais effacée)
+  };
+
   async function charger(t: string, c: string) {
     const r = await interclubCall(t, c);
+    // 📴 Pas de réponse : ce n'est pas un mauvais lien ni un mauvais code, on garde l'écran et on réessaie
+    if (r.reseau) {
+      setCodeErreur(r.reason || "");
+      setPage((p) => p ?? r);
+      return;
+    }
     if (r.needCode) {
       oublierCode(t);
       setCodeErreur(c ? r.reason || "Code incorrect." : "");
     } else if (r.ok) {
       if (c) garderCode(t, c);
       setCode(c);
-      if (r.club) setLignes(r.club.binomes.map((b) => ({ ...b })));
+      estRecente.current(r.rev);
+      remplirLignes(r);
     }
     setPage(r);
   }
@@ -117,7 +135,21 @@ export default function InterclubPage() {
       if (a && typeof a === "object") { attenteRef.current = a; setAttente(a); }
     } catch { /* ignore */ }
     charger(t, memo);
-  }, []);
+    // Un autre lien ouvert dans le même onglet : on repart de zéro
+    const autreLien = () => window.location.reload();
+    window.addEventListener("hashchange", autreLien);
+    return () => window.removeEventListener("hashchange", autreLien);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 📴 Première ouverture sans réseau : on réessaie tout seul
+  const sansReponse = !!pageServeur?.reseau;
+  useEffect(() => {
+    if (!sansReponse || !token) return;
+    const iv = setInterval(() => {
+      interclubCall(token, lireCode(token)).then((r) => { if (!r.reseau) { setPage(null); charger(token, lireCode(token)); } });
+    }, 5000);
+    return () => clearInterval(iv);
+  }, [sansReponse, token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function majAttente(a: Attente) {
     attenteRef.current = a;
@@ -131,8 +163,9 @@ export default function InterclubPage() {
 
   // 📤 Envoi des scores en attente (un par un, dans l'ordre de saisie)
   const envoiEnCours = useRef(false);
+  const pret = !!pageServeur?.ok; // le lien et le code sont acceptés (sinon un score en attente serait refusé à tort)
   const envoyerAttente = useCallback(async () => {
-    if (!token || envoiEnCours.current) return;
+    if (!token || !pret || envoiEnCours.current) return;
     const ids = Object.keys(attenteRef.current).sort((x, y) => attenteRef.current[x].at.localeCompare(attenteRef.current[y].at));
     if (!ids.length) return;
     envoiEnCours.current = true;
@@ -142,12 +175,13 @@ export default function InterclubPage() {
         const s = attenteRef.current[id];
         if (!s) continue;
         const r = await interclubScore(token, code, id, s.sa, s.sb);
-        if (r.reseau) { setHorsLigne(true); return; }
+        if (r.reseau) { setHorsLigne(true); return; } // le score reste sur le téléphone, on réessaiera
+        if (r.needCode) return; // le code du club a changé : le score attend le nouveau code
         setHorsLigne(false);
         const reste = { ...attenteRef.current };
         delete reste[id];
         majAttente(reste);
-        if (r.ok) setPage(r);
+        if (r.ok) afficher(r);
         else refuses.push(`${s.sa.map((x, i) => `${x}-${s.sb[i]}`).join(" / ")} : ${r.reason || "refusé"}`);
       }
     } finally {
@@ -155,7 +189,7 @@ export default function InterclubPage() {
     }
     if (refuses.length) alert("⚠️ Score(s) saisi(s) sans réseau qui n'ont pas pu être enregistrés :\n\n" + refuses.join("\n") + "\n\nVérifiez le match et ressaisissez si besoin.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, code]);
+  }, [token, code, pret]);
 
   // Réessaie toutes les 10 s, et dès que le téléphone retrouve le réseau
   const nbAttente = Object.keys(attente).length;
@@ -174,36 +208,42 @@ export default function InterclubPage() {
     return () => window.removeEventListener("offline", off);
   }, []);
 
-  // 🔄 Pendant le tournoi : actualisation automatique toutes les 5 s (une requête à la fois, en pause si l'onglet est caché)
+  // 🔄 Actualisation automatique : toutes les 5 s pendant le tournoi, toutes les 30 s avant (les poules apparaissent toutes seules au
+  // lancement), et tout de suite quand on revient sur la page. Une demande à la fois, en pause si l'onglet est caché.
   const enDirect = !!page?.live;
   useEffect(() => {
-    if (!enDirect || !token) return;
+    if (!pret || !token) return;
     let enCours = false;
-    const iv = setInterval(() => {
+    const lire = () => {
       if (document.hidden || enCours) return;
       enCours = true;
       interclubCall(token, code).then((r) => {
-        if (r.ok) { setPage(r); if (!Object.keys(attenteRef.current).length) setHorsLigne(false); }
-        else if (/Connexion impossible/.test(r.reason || "")) setHorsLigne(true);
+        if (r.ok) { afficher(r); if (!Object.keys(attenteRef.current).length) setHorsLigne(false); }
+        else if (r.reseau) setHorsLigne(true);
+        else if (r.needCode) { oublierCode(token); setSaisie(""); setCodeErreur("Le code d'accès de votre club a changé."); setPage(r); }
       }).finally(() => { enCours = false; });
-    }, 5000);
-    return () => clearInterval(iv);
-  }, [enDirect, token, code]);
+    };
+    const iv = setInterval(lire, enDirect ? 5000 : 30_000);
+    document.addEventListener("visibilitychange", lire);
+    return () => { clearInterval(iv); document.removeEventListener("visibilitychange", lire); };
+  }, [pret, enDirect, token, code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function contesterScore(m: LiveMatch) {
     if (!token) return;
     if (!confirm("Contester ce score ?\n\nLa table de marque va venir au terrain pour régler le match avec les deux équipes.")) return;
     const r = await interclubContester(token, code, m.id);
     if (!r.ok) { alert(r.reason || "Impossible de contester ce score."); return; }
-    setPage(r);
+    afficher(r);
   }
 
   async function effacerScore(m: LiveMatch) {
     if (!token) return;
     if (!confirm("Effacer ce score ? Le match repassera « à jouer ».")) return;
+    // 📴 Score encore sur le téléphone (pas envoyé) : il suffit de l'oublier
+    if (attenteRef.current[m.id]) { const reste = { ...attenteRef.current }; delete reste[m.id]; majAttente(reste); setEdition(null); return; }
     const r = await interclubEffacerScore(token, code, m.id);
     if (!r.ok) { alert(r.reason || "Impossible d'effacer ce score."); return; }
-    setPage(r);
+    afficher(r);
     setEdition(null);
   }
 
@@ -219,7 +259,7 @@ export default function InterclubPage() {
     }
     if (!r.ok) return r.reason || "Erreur lors de l'enregistrement.";
     if (attenteRef.current[m.id]) { const reste = { ...attenteRef.current }; delete reste[m.id]; majAttente(reste); }
-    setPage(r);
+    afficher(r);
     setEdition(null);
     return null;
   }
@@ -245,6 +285,7 @@ export default function InterclubPage() {
   const quota = club?.quota ?? 0;
   const enregistre = useMemo(() => JSON.stringify(club?.binomes.map((b) => [b.id, b.joueur1, b.joueur2, b.niveau]) ?? []), [club]);
   const modifie = JSON.stringify(lignes.map((b) => [b.id, b.joueur1, b.joueur2, b.niveau])) !== enregistre;
+  modifieRef.current = modifie;
 
   function maj(i: number, champ: keyof Ligne, v: string) {
     setLignes((ls) => ls.map((l, j) => (j === i ? { ...l, [champ]: v } : l)));
@@ -264,12 +305,15 @@ export default function InterclubPage() {
       }
     }
     setBusy(true);
-    const r = await interclubCall(token, code, lignes);
+    const envoyes = lignes.length;
+    const r = await interclubCall(token, code, lignes, connus.current);
     setBusy(false);
     if (r.ok && r.club) {
+      estRecente.current(r.rev);
       setPage(r);
-      setLignes(r.club.binomes.map((b) => ({ ...b })));
-      setMsg({ ok: true, text: "Inscriptions enregistrées ✔ Vous pouvez revenir les modifier avec ce même lien." });
+      remplirLignes(r);
+      const deplus = r.club.binomes.length - envoyes;
+      setMsg(deplus > 0 ? { ok: true, text: `Inscriptions enregistrées ✔ Quelqu'un de votre club avait aussi ajouté ${deplus === 1 ? "un binôme" : `${deplus} binômes`} : la liste est à jour.` } : { ok: true, text: "Inscriptions enregistrées ✔ Vous pouvez revenir les modifier avec ce même lien." });
     } else {
       setMsg({ ok: false, text: r.reason || "Erreur lors de l'enregistrement." });
     }
@@ -313,6 +357,18 @@ export default function InterclubPage() {
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Accéder
           </button>
         </form>
+      </Fond>
+    );
+  }
+  if (token && page?.reseau) {
+    return (
+      <Fond>
+        <div className="max-w-md mx-auto bg-white rounded-3xl p-8 text-center shadow-2xl my-24">
+          <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
+          <p className="font-bold text-slate-800 text-lg mb-2">Pas de connexion</p>
+          <p className="text-slate-600 text-sm">Votre lien est bon, mais le téléphone n&apos;arrive pas à joindre le site. Vérifiez votre réseau : la page s&apos;ouvrira toute seule dès qu&apos;il revient.</p>
+          <button onClick={() => { setPage(null); charger(token, lireCode(token)); }} className="btn-primary mt-5">Réessayer</button>
+        </div>
       </Fond>
     );
   }
@@ -670,6 +726,8 @@ export function MesMatchs({
   // Binômes du club rangés du mieux classé au moins bien classé dès que le classement existe
   if (classementVisible) mesEquipes.sort((x, y) => general.indexOf(x.id) - general.indexOf(y.id));
 
+  // (un score refusé — déjà validé, corrigé entre-temps… — doit se voir)
+  const confirmer = async (m: LiveMatch) => { const e = await envoyer(m, m.sa!, m.sb!); if (e) alert(e); };
   const carte = (m: LiveMatch, moi: string) => {
     const valide = estValide(m);
     const conteste = !valide && m.conteste === true;
@@ -702,7 +760,7 @@ export function MesMatchs({
             )}
             {saisiParAdversaire && !corrigeParAdversaire && (
               <div className="mt-3 flex gap-2">
-                <button onClick={() => envoyer(m, m.sa!, m.sb!)} className="flex-1 btn-primary !py-2 !text-xs"><Check className="w-4 h-4" /> Confirmer ce score</button>
+                <button onClick={() => confirmer(m)} className="flex-1 btn-primary !py-2 !text-xs"><Check className="w-4 h-4" /> Confirmer ce score</button>
                 <button onClick={() => setEdition(m.id)} className="btn-ghost !py-2 !px-3 !text-xs">Corriger</button>
               </div>
             )}
@@ -713,14 +771,14 @@ export function MesMatchs({
                   Vous aviez saisi <span className="font-mono font-bold">{scoreTxt(m.ancien?.sa, m.ancien?.sb)}</span>, il propose <span className="font-mono font-bold">{scoreTxt(m.sa, m.sb)}</span>.
                 </p>
                 <div className="flex gap-2">
-                  <button onClick={() => envoyer(m, m.sa!, m.sb!)} className="flex-1 btn-primary !py-2 !text-xs"><Check className="w-4 h-4" /> Confirmer la correction</button>
+                  <button onClick={() => confirmer(m)} className="flex-1 btn-primary !py-2 !text-xs"><Check className="w-4 h-4" /> Confirmer la correction</button>
                   <button onClick={() => contester(m)} className="flex-1 !py-2 !text-xs rounded-xl font-bold uppercase tracking-widest text-white bg-red-600 hover:bg-red-700">❓ Contester</button>
                 </div>
               </div>
             )}
             {saisiParNous && (
               <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
-                <span>{m.corrige ? "Correction envoyée : l'autre équipe doit confirmer ou contester" : "En attente de confirmation de l'adversaire"}</span>
+                <span>{live.equipes[adversaire]?.mine ? "Vos deux binômes : la table de marque validera ce score" : m.corrige ? "Correction envoyée : l'autre équipe doit confirmer ou contester" : "En attente de confirmation de l'adversaire"}</span>
                 <span className="flex gap-3">
                   <button onClick={() => setEdition(m.id)} className="text-blue-600 font-semibold hover:underline">Modifier</button>
                   <button onClick={() => effacer(m)} className="text-red-600 font-semibold hover:underline">{m.corrige ? "Annuler" : "Supprimer"}</button>

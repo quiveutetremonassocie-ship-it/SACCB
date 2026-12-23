@@ -5,6 +5,7 @@ import { ArrowUp, ArrowDown, RotateCcw } from "lucide-react";
 import { LivePhase, LivePoule } from "@/lib/types";
 import { classementPoule, uidLive } from "@/lib/interclubLive";
 import { EquipesMap } from "../live/LiveBoard";
+import NombreInput from "./NombreInput";
 
 /** ✋ Prendre la main : ajuster un classement à la main, ou déplacer un binôme dans une autre poule */
 export default function ReglageManuel({
@@ -93,7 +94,7 @@ export default function ReglageManuel({
                 <option value={3}>2 sets gagnants</option>
               </select>
               <label className="text-sm text-slate-600 flex items-center gap-1">
-                en <input type="number" min={5} max={30} className="input !py-1.5 !text-sm w-16" value={points} onChange={(e) => setPoints(Math.max(5, Math.min(30, Number(e.target.value) || 0)))} /> points
+                en <NombreInput min={5} max={30} className="input !py-1.5 !text-sm w-16" valeur={points} onChange={setPoints} /> points
               </label>
               <label className="text-sm text-slate-600 flex items-center gap-1.5">
                 <input type="checkbox" checked={cassant} onChange={(e) => setCassant(e.target.checked)} /> point cassant

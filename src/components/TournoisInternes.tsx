@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Trophy, Loader2, Radio, Check, Users, CalendarDays, Lock, KeyRound } from "lucide-react";
 import { membreInterne, MembreInterneReponse, TournoiInterneVue } from "@/lib/db";
 import { LiveMatch, joueursCourts, nomsCourtsUniques } from "@/lib/types";
@@ -8,6 +8,7 @@ import { LiveBoard } from "./live/LiveBoard";
 import ReglementTournoi from "./live/ReglementTournoi";
 import { MesMatchs } from "./InterclubPage";
 import { premierDuMois } from "@/lib/premierDuMois";
+import { suiviVersions } from "@/lib/interclubPage";
 
 const TYPE_LABEL: Record<string, string> = { Mixte: "Double mixte", Hommes: "Double hommes", Femmes: "Double dames", Libre: "Double libre" };
 const dateFr = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) : iso);
@@ -27,29 +28,46 @@ export default function TournoisInternes({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [edition, setEdition] = useState<string | null>(null);
+  const [sansReponse, setSansReponse] = useState(false); // 📴 première lecture ratée (réseau)
+  const estRecente = useRef(suiviVersions());
 
   const appeler = useCallback(async (action: Parameters<typeof membreInterne>[0], extra: Record<string, unknown> = {}, c = code) => {
     if (!c) { setRep({ ok: false, needCode: true }); return null; }
     const r = await membreInterne(action, email, c, extra);
-    if (r.ok || r.needCode) setRep(r);
+    if (r.needCode || (r.ok && estRecente.current(r.rev))) setRep(r);
+    if (action === "membre_interne") setSansReponse(!r.ok && !r.needCode);
     return r;
   }, [email, code]);
 
   useEffect(() => { appeler("membre_interne"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 🔄 Direct : actualisation toutes les 5 s pendant un tournoi en cours
+  // 🔄 Direct : toutes les 5 s pendant un tournoi en cours, toutes les 30 s le jour du tournoi en attendant le lancement
   const enCours = !!rep?.tournois?.some((t) => t.live && !t.live.termine && t.monBinome);
+  const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const attendu = !enCours && !!rep?.tournois?.some((t) => !t.live && t.monBinome && t.date === aujourdhui);
   useEffect(() => {
-    if (!enCours) return;
+    if (!enCours && !attendu) return;
     let occupe = false;
-    const iv = setInterval(() => {
+    const lire = () => {
       if (document.hidden || occupe) return;
       occupe = true;
-      membreInterne("membre_interne", email, code).then((r) => { if (r.ok) setRep(r); }).finally(() => { occupe = false; });
-    }, 5000);
-    return () => clearInterval(iv);
-  }, [enCours, email, code]);
+      // (mot de passe changé entre-temps : on le redemande, au lieu de réessayer l'ancien jusqu'au blocage du compte)
+      membreInterne("membre_interne", email, code).then((r) => { if (r.needCode || (r.ok && estRecente.current(r.rev))) setRep(r); }).finally(() => { occupe = false; });
+    };
+    const iv = setInterval(lire, enCours ? 5000 : 30_000);
+    document.addEventListener("visibilitychange", lire);
+    return () => { clearInterval(iv); document.removeEventListener("visibilitychange", lire); };
+  }, [enCours, attendu, email, code]);
 
+  if (!rep && sansReponse) {
+    if (mode === "accueil") return null;
+    return (
+      <p className="mb-5 rounded-2xl border border-slate-200 p-4 text-sm text-slate-600">
+        Les tournois du club n&apos;ont pas pu être chargés (pas de réseau ?).{" "}
+        <button onClick={() => { setSansReponse(false); appeler("membre_interne"); }} className="font-semibold text-blue-700 hover:underline">Réessayer</button>
+      </p>
+    );
+  }
   if (!rep) return <div className="flex justify-center py-6 text-slate-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
 
   if (rep.needCode) {
@@ -63,7 +81,7 @@ export default function TournoisInternes({
           setBusy(true);
           const r = await membreInterne("membre_interne", email, c);
           setBusy(false);
-          if (r.ok) { setCode(c); try { sessionStorage.setItem("saccb_member_code", c); } catch { /* ignore */ } setRep(r); }
+          if (r.ok) { setMsg(null); setCode(c); try { sessionStorage.setItem("saccb_member_code", c); } catch { /* ignore */ } setRep(r); }
           else setMsg({ ok: false, text: r.reason || "Code incorrect." });
         }}
         className="mb-5 rounded-2xl border border-slate-200 p-4"
@@ -307,7 +325,7 @@ function CarteTournoi({
             <p className="mt-2 whitespace-pre-line text-slate-600">{t.deroulement}</p>
           </details>
         )}
-        <ReglementTournoi programme={t.programme} phases={live?.phases} />
+        <ReglementTournoi programme={t.programme} phases={live?.phases} interne />
       </div>
     </div>
   );

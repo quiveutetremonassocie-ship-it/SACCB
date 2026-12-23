@@ -53,6 +53,20 @@ test("poule : tout le monde se rencontre exactement une fois", () => {
   }
 });
 
+test("jamais une équipe seule dans une poule : le nombre de poules s'adapte (peu d'équipes, équipes qui ont arrêté)", () => {
+  const t = tournoiFictif(1, 5);
+  const ph = T.genererBrassage(t, 4, F12);
+  assert.deepEqual(ph.poules.map((p) => p.equipes.length).sort(), [2, 3]);
+  const grand = T.genererBrassage(tournoiFictif(3, 3), 4, F12); // 9 équipes en 4 poules
+  jouer(grand, (id) => id);
+  grand.poules[0].retirees = [grand.poules[0].equipes[0]];
+  grand.poules[1].retirees = [...grand.poules[1].equipes];
+  const suite = T.genererPhaseSuivante(grand, 4, F12, "2e tour");
+  assert.ok(suite.poules.every((p) => p.equipes.length >= 2 && p.matchs.length >= 1));
+  assert.equal(suite.poules.flatMap((p) => p.equipes).length, 9 - 1 - grand.poules[1].equipes.length);
+  assert.deepEqual([T.poulesPossibles(4, 20), T.poulesPossibles(4, 7), T.poulesPossibles(4, 1)], [4, 3, 1]);
+});
+
 test("brassage : chaque équipe est dans une seule poule, les poules sont équilibrées", () => {
   const t = tournoiFictif();
   const ph = T.genererBrassage(t, 3, F12);

@@ -161,14 +161,18 @@ export function matchsPoule(equipes: string[]): LiveMatch[] {
   return out;
 }
 
+/** Nombre de poules vraiment possible : au moins 2 équipes par poule (sinon une équipe seule n'aurait aucun match) */
+export const poulesPossibles = (voulu: number, nbEquipes: number) => Math.max(1, Math.min(voulu, Math.floor(nbEquipes / 2)));
+
 function taillesPoules(nb: number, nbPoules: number): number[] {
   const base = Math.floor(nb / nbPoules), reste = nb % nbPoules;
   return Array.from({ length: nbPoules }, (_, i) => base + (i < reste ? 1 : 0));
 }
 
 /** 1ʳᵉ phase : poules équilibrées en niveau, en évitant deux équipes du même club dans une poule */
-export function genererBrassage(t: InterClub, nbPoules: number, format: LiveFormat, nom = "Brassage"): LivePhase {
+export function genererBrassage(t: InterClub, nbPoulesVoulu: number, format: LiveFormat, nom = "Brassage"): LivePhase {
   const eq = Object.values(equipesDuTournoi(t));
+  const nbPoules = poulesPossibles(nbPoulesVoulu, eq.length);
   const rangNiveau = (n: string) => { const i = t.niveaux.indexOf(n); return i < 0 ? 99 : -i; }; // plus fort d'abord
   // Mélange puis tri par niveau → serpentin dans les poules
   const melange = eq.map((e) => ({ e, r: Math.random() })).sort((x, y) => rangNiveau(x.e.niveau) - rangNiveau(y.e.niveau) || x.r - y.r).map((x) => x.e);
@@ -225,11 +229,11 @@ export function ordreSortie(ph: LivePhase): string[] {
 }
 
 /** Phase suivante : poule 1 = les meilleures équipes de la phase précédente, etc. */
-export function genererPhaseSuivante(prec: LivePhase, nbPoules: number, format: LiveFormat, nom: string): LivePhase {
+export function genererPhaseSuivante(prec: LivePhase, nbPoulesVoulu: number, format: LiveFormat, nom: string): LivePhase {
   // Les équipes qui ont arrêté ne passent pas à la phase suivante
   const parties = new Set(prec.poules.flatMap((p) => p.retirees || []));
   const ordre = ordreSortie(prec).filter((id) => !parties.has(id));
-  const tailles = taillesPoules(ordre.length, nbPoules);
+  const tailles = taillesPoules(ordre.length, poulesPossibles(nbPoulesVoulu, ordre.length));
   let k = 0;
   const poules: LivePoule[] = tailles.map((n, i) => {
     const eq = ordre.slice(k, k + n);

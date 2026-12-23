@@ -26,6 +26,7 @@ export const etat = {
   ecrituresMembres: 0, // écritures qui ont changé la liste des adhérents
   appelsExterieurs: [], // { url, corps } : tout ce qui aurait quitté le serveur
   mailsReussis: false, // true : le faux Brevo et le faux Resend répondent « envoyé » (le mail reste intercepté, rien ne sort)
+  panneBase: false, // true : la base ne répond plus aux lectures
   fichiers: {}, // faux stockage : { bucket: { chemin: Uint8Array } }
   externe: null, // (url, init) => Response | null : réponse imposée à un appel extérieur précis (ex. fausse Wikipédia) ; rien ne sort
 };
@@ -56,7 +57,8 @@ async function fauxFetch(entree, init = {}) {
   if (url.pathname === "/rest/v1/saccb_db") {
     const q = url.searchParams;
     if (methode === "GET") {
-      if ((q.get("select") || "").startsWith("rev:")) return reponseJson({ rev: String(etat.base._rev ?? "") });
+      if (etat.panneBase) return reponseJson({ message: "base en panne (test)" }, 500);
+      if ((q.get("select") || "").startsWith("rev:")) return reponseJson({ rev: String(etat.base._rev ?? ""), ...(q.get("select").includes("interclubs:data->interclubs") ? { interclubs: structuredClone(etat.base.interclubs ?? null) } : {}) });
       return reponseJson({ data: structuredClone(etat.base) });
     }
     if (methode === "PATCH") {

@@ -5,10 +5,11 @@ import { BookOpen, ChevronDown, ChevronUp } from "lucide-react";
 import { LivePhase, PhaseProgramme } from "@/lib/types";
 import { formatTexte } from "@/lib/interclubLive";
 
-/** 📖 Règlement du tournoi, écrit automatiquement à partir du programme (tournoi loisir entre clubs) */
+/** 📖 Règlement du tournoi, écrit automatiquement à partir du programme (tournoi loisir entre clubs, ou entre adhérents : `interne`) */
 export default function ReglementTournoi({
-  programme, phases, ouvertParDefaut,
+  programme, phases, ouvertParDefaut, interne,
 }: {
+  interne?: boolean;
   programme?: PhaseProgramme[];
   phases?: LivePhase[];
   ouvertParDefaut?: boolean;
@@ -34,7 +35,7 @@ export default function ReglementTournoi({
       {ouvert && (
         <div className="px-5 pb-5 text-sm text-slate-700 space-y-4 border-t border-slate-100 pt-4">
           <p className="text-xs text-slate-500 italic">
-            Tournoi loisir entre clubs : le but est de jouer et de passer une bonne journée. Personne n&apos;est éliminé, toutes les équipes jouent jusqu&apos;au bout.
+            {interne ? "Tournoi loisir entre adhérents" : "Tournoi loisir entre clubs"} : le but est de jouer et de passer une bonne journée. Personne n&apos;est éliminé, toutes les équipes jouent jusqu&apos;au bout.
           </p>
 
           <Bloc titre="🗓 Déroulement de la journée">
@@ -57,7 +58,7 @@ export default function ReglementTournoi({
 
           <Bloc titre="🏸 Les poules">
             <ul className="list-disc pl-5 space-y-0.5">
-              <li>Au premier tour, les poules sont tirées au sort en mélangeant les niveaux et en séparant au maximum les équipes d&apos;un même club.</li>
+              <li>Au premier tour, les poules sont tirées au sort en mélangeant les niveaux{interne ? "" : " et en séparant au maximum les équipes d'un même club"}.</li>
               <li>Dans une poule, chaque équipe rencontre toutes les autres.</li>
             </ul>
           </Bloc>
@@ -89,7 +90,7 @@ export default function ReglementTournoi({
 
           <Bloc titre="✍️ Les scores">
             <ul className="list-disc pl-5 space-y-0.5">
-              <li>Après chaque match, une des deux équipes entre le score sur la page de son club.</li>
+              <li>Après chaque match, une des deux équipes entre le score {interne ? "dans son espace adhérent" : "sur la page de son club"}.</li>
               <li>L&apos;autre équipe le <strong>confirme</strong>, ou le <strong>corrige</strong> si elle n&apos;est pas d&apos;accord.</li>
               <li>Si le score a été corrigé, la première équipe le confirme ou le <strong>conteste</strong> : la table de marque vient alors au terrain pour régler le match.</li>
               <li>Un score entré par erreur peut être supprimé tant qu&apos;il n&apos;est pas validé.</li>

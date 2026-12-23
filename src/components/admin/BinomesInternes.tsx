@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { InterClub, InterClubBinome, Membre, binomeCourt, nomsCourtsUniques } from "@/lib/types";
+import NombreInput from "./NombreInput";
 
 const uid = () => (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
 
@@ -55,8 +56,7 @@ export default function BinomesInternes({
         <p className="text-xs uppercase tracking-widest text-slate-500 font-semibold">Binômes inscrits ({binomes.length}/{quota})</p>
         <label className="text-xs text-slate-600 flex items-center gap-2">
           Binômes max
-          <input type="number" min={2} max={99} className="input !py-1 !px-2 !text-sm w-20" value={quota} disabled={readOnly}
-            onChange={(e) => setQuota(Math.max(2, Math.min(99, Number(e.target.value) || 2)))} />
+          <NombreInput min={2} max={99} className="input !py-1 !px-2 !text-sm w-20" valeur={quota} disabled={readOnly} onChange={setQuota} />
         </label>
       </div>
       <p className="text-[11px] text-slate-500">

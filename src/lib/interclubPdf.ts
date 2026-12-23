@@ -36,18 +36,18 @@ export async function exporterResultatsPdf(t: InterClub) {
   const autoTable = (await import("jspdf-autotable")).default;
   const doc = new jsPDF();
   const eq = equipesDuTournoi(t);
-  const nom = (id: string) => (eq[id] ? `${eq[id].joueur1} / ${eq[id].joueur2}` : "Équipe retirée");
-  const club = (id: string) => eq[id]?.club || "";
+  const nom = (id: string) => pdfTexte(eq[id] ? `${eq[id].joueur1} / ${eq[id].joueur2}` : "Équipe retirée");
+  const club = (id: string) => pdfTexte(eq[id]?.club || "");
   const finY = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
 
   // En-tête
   doc.setFontSize(18);
   doc.setTextColor(...BLEU);
-  doc.text(t.name, 14, 18);
+  doc.text(pdfTexte(t.name), 14, 18, { maxWidth: 182 });
   doc.setFontSize(10);
   doc.setTextColor(90);
   const date = t.date ? premierDuMois(new Date(t.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })) : "";
-  doc.text([date, t.salleNom].filter(Boolean).join(" · "), 14, 25);
+  doc.text(pdfTexte([date, t.salleNom].filter(Boolean).join(" · ")), 14, 25);
   doc.text(`${Object.keys(eq).length} équipes · ${t.clubs.length} clubs · ${live.termine ? "résultats définitifs" : "résultats provisoires"}`, 14, 30);
   let y = 36;
 
@@ -91,8 +91,8 @@ export async function exporterScoresPdf(t: InterClub, apercu = false): Promise<A
   const autoTable = (await import("jspdf-autotable")).default;
   const doc = new jsPDF();
   const eq = equipesDuTournoi(t);
-  const nom = (id: string) => (eq[id] ? `${eq[id].joueur1} / ${eq[id].joueur2}` : "Équipe retirée");
-  const club = (id: string) => eq[id]?.club || "";
+  const nom = (id: string) => pdfTexte(eq[id] ? `${eq[id].joueur1} / ${eq[id].joueur2}` : "Équipe retirée");
+  const club = (id: string) => pdfTexte(eq[id]?.club || "");
   const finY = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
 
   // ♻️ Copie exacte du jour J cachée dans le PDF : « Restaurer depuis le PDF » remet tout en place
@@ -147,7 +147,7 @@ export async function exporterScoresPdf(t: InterClub, apercu = false): Promise<A
     doc.setPage(i);
     doc.setFontSize(8);
     doc.setTextColor(150);
-    doc.text(`SACCB — relevé des scores · ${t.name} · page ${i}/${n}`, 14, 290);
+    doc.text(pdfTexte(`SACCB — relevé des scores · ${t.name} · page ${i}/${n}`), 14, 290);
   }
   const fichier = t.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").toLowerCase();
   if (apercu) return doc.output("arraybuffer");

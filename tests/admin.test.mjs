@@ -347,6 +347,34 @@ test("documents : plus aucune page « à imprimer » ni fichier Excel, sauf l'ex
 
 // ─── 🚪 Demandes d'inscription, adresses mortes, alertes (2026-12-22) ───
 const source = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+test("admin : chaque modification part de la bonne version de la base (sinon elle annulerait ce que les autres viennent de faire)", async () => {
+  const { suiviVersionsAdmin } = await import(compiler("src/lib/versionsAdmin.ts", "versions-admin.mjs"));
+  const neuve = (n) => JSON.parse(JSON.stringify({ y1: 2026, membres: [{ id: "a", nom: "A" }, { id: "b", nom: "B" }], factures: [], matchs: [{ id: "m1", s: n }, { id: "m2" }] }));
+  const score = (db, id, s) => ({ ...db, matchs: db.matchs.map((m) => (m.id === id ? { ...m, s } : m)) });
+  const v = suiviVersionsAdmin();
+  const d0 = neuve(0); v.recue(d0);
+  // Deux modifications de suite, la première pas encore enregistrée : la 2e part de la base, puis de la 1re une fois enregistrée
+  const m1 = score(d0, "m1", 5); v.modifiee(m1);
+  const m2 = score(m1, "m2", 7); v.modifiee(m2);
+  assert.equal(v.base(m1), d0);
+  assert.equal(v.base(m2), d0);
+  v.enregistree(m1);
+  assert.equal(v.base(m2), m1);
+  v.enregistree(m2);
+  // Une actualisation arrive ; un bouton resté sur l'ancienne version (il attendait une réponse) enregistre quand même
+  const d1 = neuve(5); v.recue(d1);
+  const retard = score(m2, "m1", 9); v.modifiee(retard);
+  assert.equal(v.base(retard), m2, "départ = la version que ce bouton avait sous les yeux, pas la dernière reçue");
+  const normale = { ...d1, membres: d1.membres.slice(1) }; v.modifiee(normale);
+  assert.equal(v.base(normale), d1);
+  // Restauration complète (rien en commun) : la dernière version sert de départ
+  const w = suiviVersionsAdmin(); w.recue(neuve(1)); const der = neuve(2); w.recue(der);
+  const tout = neuve(3); w.modifiee(tout);
+  assert.equal(w.base(tout), der);
+  const page = fs.readFileSync(new URL("../src/app/admin/page.tsx", import.meta.url), "utf8");
+  assert.equal((page.match(/versions\.current\.base\((next|aEnvoyer)\) \?\? adminBaseRef/g) || []).length, 3, "utilisée à chaque envoi");
+});
+
 test("admin : demandes d'inscription dans Adhérents, dans « À faire » et sur la pastille du menu", () => {
   assert.ok(source("src/components/admin/MembresAdmin.tsx").includes("<DemandesInscription db={db}"));
   assert.ok(source("src/components/admin/AdminPanel.tsx").includes("badge: db.demandesInscription?.length"));

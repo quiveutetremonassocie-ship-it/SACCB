@@ -7,6 +7,7 @@ import { emptyDB, fetchAdminDBByMember, saveDBByMember, clearTrustToken, fetchPu
 import { getMemberSession, MemberSession, setMemberSession, clearMemberSession, sessionDurationMs, CLE_ADMIN_EN_ATTENTE, ADMIN_EN_ATTENTE_MAX_MS } from "@/lib/useMemberSession";
 import { verifyMembre } from "@/lib/db";
 import AdminPanel from "@/components/admin/AdminPanel";
+import { suiviVersionsAdmin } from "@/lib/versionsAdmin";
 import Link from "next/link";
 
 // 🔒 SÉCURITÉ : le code admin n'est PLUS persistant.
@@ -66,6 +67,11 @@ export default function AdminPage() {
   // serveur n'applique QUE les changements de l'admin (inscriptions, commandes… arrivées
   // entre-temps ne sont pas écrasées).
   const adminBaseRef = useRef<DB | null>(null);
+  // 🧭 De quelle version part chaque modification (voir src/lib/versionsAdmin.ts)
+  const versions = useRef(suiviVersionsAdmin<DB>());
+  const nbModifs = useRef(0); // modifications faites dans cette page : une lecture commencée avant la dernière est dépassée
+  const nbLectures = useRef(0), derniereLecture = useRef(0);
+  const recevoir = (d: DB) => { versions.current.recue(d); adminBaseRef.current = d; setDb(d); };
 
   // 📴 Hors connexion (wifi du gymnase coupé…) : la dernière version est gardée sur l'appareil
   // et envoyée dès que le réseau revient. Le serveur fusionne avec ce qui a été saisi entre-temps.
@@ -76,18 +82,19 @@ export default function AdminPage() {
   const garderSurAppareil = (next: DB) => {
     enAttenteRef.current = next;
     setHorsLigne((h) => h || new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
-    try { localStorage.setItem(CLE_ATTENTE, JSON.stringify({ email: memberSession?.email, db: next, base: adminBaseRef.current, at: new Date().toISOString() })); } catch { /* stockage plein ou bloqué */ }
+    try { localStorage.setItem(CLE_ATTENTE, JSON.stringify({ email: memberSession?.email, db: next, base: versions.current.base(next) ?? adminBaseRef.current, at: new Date().toISOString() })); } catch { /* stockage plein ou bloqué */ }
   };
   const envoyerAttente = useCallback(async (): Promise<boolean> => {
     const next = enAttenteRef.current;
     if (!next || envoiEnCours.current || !memberSession || !memberAdminCode.current) return !next;
     envoiEnCours.current = true;
     try {
-      const r = await saveDBByMember(memberSession.email, memberAdminCode.current, next, adminBaseRef.current ?? undefined);
+      const r = await saveDBByMember(memberSession.email, memberAdminCode.current, next, versions.current.base(next) ?? adminBaseRef.current ?? undefined);
       if (!r.ok) {
-        if (r.reason !== "Erreur réseau") { enAttenteRef.current = null; setHorsLigne(null); try { localStorage.removeItem(CLE_ATTENTE); } catch { /* ignore */ } alert("⚠️ Les modifications faites hors connexion n'ont pas pu être enregistrées : " + (r.reason || "erreur inconnue")); }
+        if (!r.aReessayer) { enAttenteRef.current = null; setHorsLigne(null); try { localStorage.removeItem(CLE_ATTENTE); } catch { /* ignore */ } alert("⚠️ Les modifications faites hors connexion n'ont pas pu être enregistrées : " + (r.reason || "erreur inconnue")); }
         return false;
       }
+      versions.current.enregistree(next);
       adminBaseRef.current = next;
       if (enAttenteRef.current === next) {
         enAttenteRef.current = null;
@@ -95,8 +102,9 @@ export default function AdminPage() {
         try { localStorage.removeItem(CLE_ATTENTE); } catch { /* ignore */ }
       }
       // On recharge la version fusionnée (scores saisis par les clubs pendant la coupure)
+      const n = nbModifs.current;
       const data = await fetchAdminDBByMember(memberSession.email, memberAdminCode.current).catch(() => null);
-      if (data && !enAttenteRef.current) { adminBaseRef.current = data.db; setDb(data.db); }
+      if (data && !enAttenteRef.current && n === nbModifs.current) recevoir(data.db);
       return true;
     } finally {
       envoiEnCours.current = false;
@@ -130,7 +138,7 @@ export default function AdminPage() {
         localStorage.removeItem(CLE_ATTENTE);
         return;
       }
-      if (s.base) adminBaseRef.current = s.base;
+      if (s.base) { versions.current.recue(s.base); adminBaseRef.current = s.base; versions.current.modifiee(s.db); }
       enAttenteRef.current = s.db;
       envoyerAttente();
     } catch { /* ignore */ }
@@ -152,9 +160,9 @@ export default function AdminPage() {
           // Déjà des modifications en attente du réseau : celle-ci part avec elles
           if (enAttenteRef.current) { garderSurAppareil(aEnvoyer); envoyerAttente(); }
           else {
-            const r = await saveDBByMember(memberSession.email, memberAdminCode.current, aEnvoyer, adminBaseRef.current ?? undefined);
-            if (r.ok) adminBaseRef.current = aEnvoyer;
-            else if (r.reason === "Erreur réseau" || (typeof navigator !== "undefined" && !navigator.onLine)) garderSurAppareil(aEnvoyer);
+            const r = await saveDBByMember(memberSession.email, memberAdminCode.current, aEnvoyer, versions.current.base(aEnvoyer) ?? adminBaseRef.current ?? undefined);
+            if (r.ok) { versions.current.enregistree(aEnvoyer); adminBaseRef.current = aEnvoyer; }
+            else if (r.aReessayer || (typeof navigator !== "undefined" && !navigator.onLine)) garderSurAppareil(aEnvoyer);
             else if (!fileEnvoi.current) alert("⚠️ La modification n'a PAS été enregistrée : " + (r.reason || "erreur inconnue") + "\nRechargez la page et réessayez.");
             // (si une version plus récente attend déjà, elle repart tout de suite et contient celle-ci)
           }
@@ -167,6 +175,8 @@ export default function AdminPage() {
   }, [memberSession, envoyerAttente]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const persist = useCallback((next: DB) => {
+    nbModifs.current++;
+    versions.current.modifiee(next);
     setDb(next);
     return new Promise<void>((fin) => {
       const fins = [...(fileEnvoi.current?.fins ?? []), fin];
@@ -178,10 +188,15 @@ export default function AdminPage() {
   const refresh = useCallback(async () => {
     // Des modifications attendent le réseau : on ne les écrase pas avec la version du serveur
     if (enAttenteRef.current) { await envoyerAttente(); return; }
+    // (un enregistrement est en cours : la lecture qui le suit donnera la bonne version)
+    if (fileEnvoi.current || envoiFileEnCours.current) return;
     if (memberSession && memberAdminCode.current) {
+      const n = nbModifs.current, lecture = ++nbLectures.current;
       const data = await fetchAdminDBByMember(memberSession.email, memberAdminCode.current);
-      // (une modification a pu partir en attente pendant le chargement : on ne l'écrase pas)
-      if (data && !enAttenteRef.current) { adminBaseRef.current = data.db; setDb(data.db); }
+      // Une modification faite pendant la lecture, ou une lecture plus récente déjà affichée : celle-ci est dépassée
+      if (!data || enAttenteRef.current || n !== nbModifs.current || lecture < derniereLecture.current) return;
+      derniereLecture.current = lecture;
+      recevoir(data.db);
     }
   }, [memberSession, envoyerAttente]);
 
@@ -230,8 +245,7 @@ export default function AdminPage() {
 
     const data = await fetchAdminDBByMember(sess.email, code.trim());
     if (data) {
-      adminBaseRef.current = data.db;
-      setDb(data.db);
+      recevoir(data.db);
       setAdminReady(true);
       setQuickAuthMode(false);
     } else {
@@ -296,7 +310,7 @@ export default function AdminPage() {
       <>
       {horsLigne && (
         <div className="fixed top-0 inset-x-0 z-[100] bg-red-600 text-white text-center text-sm font-semibold px-4 py-2 shadow-lg">
-          📴 Pas de connexion — tes modifications depuis {horsLigne} sont gardées sur cet appareil et partiront toutes seules dès le retour du réseau. Ne ferme pas cette page.
+          📴 Pas de connexion (ou serveur occupé) — tes modifications depuis {horsLigne} sont gardées sur cet appareil et partiront toutes seules dès le retour du réseau. Ne ferme pas cette page.
         </div>
       )}
       <AdminPanel

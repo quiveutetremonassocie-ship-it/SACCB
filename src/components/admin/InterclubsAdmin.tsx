@@ -10,6 +10,7 @@ import InterclubLiveAdmin from "./InterclubLiveAdmin";
 import { imprimerQrCodes } from "@/lib/interclubQr";
 import ProgrammeEditor from "./ProgrammeEditor";
 import BinomesInternes from "./BinomesInternes";
+import NombreInput from "./NombreInput";
 import { PROGRAMME_DEFAUT, classementFinal, equipesDuTournoi } from "@/lib/interclubLive";
 
 const SITE = "https://saccb.fr";
@@ -208,6 +209,13 @@ export default function InterclubsAdmin({
   // Tournoi interne : tout le monde. Inter-clubs : seulement les binômes du SACCB.
   async function enregistrerJourJ(t0: InterClub, live: InterClub["live"], clubs?: InterClub["clubs"], garderAvant = false) {
     const t = clubs ? { ...t0, clubs } : t0; // ➕ binôme ajouté en retard
+    // La fiche ouverte derrière suit (club recréé, nombre de places monté) : sinon son bouton « Enregistrer » remettrait l'ancienne liste
+    if (clubs && draft?.id === t.id) {
+      setDraft({ ...draft, clubs: [
+        ...draft.clubs.map((c) => { const n = clubs.find((x) => x.id === c.id); return n ? { ...c, binomes: n.binomes, quota: Math.max(c.quota, n.quota) } : c; }),
+        ...clubs.filter((n) => !draft.clubs.some((c) => c.id === n.id)),
+      ] });
+    }
     const idPalmares = "ic-" + t.id;
     const avant = t.live?.termine === true;
     const apres = live?.termine === true;
@@ -306,6 +314,7 @@ export default function InterclubsAdmin({
     if (!draft.type) { alert("Choisis le type du tournoi (mixte, hommes, dames ou libre)."); return false; }
     const bad = draft.clubs.find((c) => !c.nom.trim());
     if (bad) { alert("Chaque club doit avoir un nom."); return false; }
+    if (draft.date && draft.dateLimit && draft.dateLimit > draft.date) { alert("La fin des inscriptions est après le jour du tournoi : corrige une des deux dates."); return false; }
     setBusy(true);
     try {
       // On n'écrase pas les binômes saisis par les clubs entre-temps
@@ -616,8 +625,7 @@ export default function InterclubsAdmin({
                                 <input className="input w-full !text-sm" value={c.nom} placeholder="Nom du club" disabled={readOnly} onChange={(e) => majClub(c.id, { nom: e.target.value })} />
                               </Champ>
                               <Champ label="Binômes max">
-                                <input type="number" min={1} max={99} className="input w-full !text-sm" value={c.quota} disabled={readOnly}
-                                  onChange={(e) => majClub(c.id, { quota: Math.max(1, Math.min(99, Number(e.target.value) || 1)) })} />
+                                <NombreInput min={1} max={99} className="input w-full !text-sm" valeur={c.quota} disabled={readOnly} onChange={(n) => majClub(c.id, { quota: n })} />
                               </Champ>
                               <Champ label="Contact (facultatif)">
                                 <input className="input w-full !text-sm" value={c.contact || ""} placeholder="email ou téléphone" disabled={readOnly} onChange={(e) => majClub(c.id, { contact: e.target.value })} />
