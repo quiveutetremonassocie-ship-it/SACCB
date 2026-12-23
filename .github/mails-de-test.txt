@@ -1,8 +1,7 @@
 # Mails de contrôle envoyés au propriétaire du site, et à personne d'autre (voir .github/workflows/mails-de-test.yml).
 # Pour en renvoyer : changer cette liste et la mettre en ligne. Les noms sont dans tests/outils/tousLesMails.mjs.
 # Une ligne « Adresses bloquées » envoie aussi la liste des adresses que Brevo bloque.
-Resend : t-shirt arrivé
-Brevo : t-shirt arrivé | sans décor | Camille => Sacha
-Resend : t-shirt payé (bon de retrait)
-Resend : paiement confirmé (HelloAsso)
-Resend : rappel cotisation J-15
+Resend : t-shirt arrivé | ton t-shirt du club est arrivé => voici ton bon de retrait
+Resend : t-shirt arrivé | ton t-shirt du club est arrivé => ton t-shirt t'attend | Bonne nouvelle : ton t-shirt SACCB est arrivé chez => Le bureau te prévient : ton t-shirt SACCB t'attend chez | Tu peux passer le récupérer dès maintenant. => Tu peux aller le chercher quand tu veux.
+Resend : t-shirt arrivé | ton t-shirt du club est arrivé => ton bon de retrait du bureau | Bonne nouvelle : ton t-shirt SACCB est arrivé chez => Le bureau te prévient : ton t-shirt SACCB t'attend chez | Tu peux passer le récupérer dès maintenant. => Tu peux aller le chercher quand tu veux.
+Brevo : t-shirt arrivé | Camille => Sacha | ton t-shirt du club est arrivé => le bon de retrait de ton t-shirt | Bonne nouvelle : ton t-shirt SACCB est arrivé chez => Le bureau te prévient : ton t-shirt SACCB t'attend chez | Tu peux passer le récupérer dès maintenant. => Tu peux aller le chercher quand tu veux.
