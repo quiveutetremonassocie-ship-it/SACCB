@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, CheckCircle2, Circle, Radio } from "lucide-react";
 import { DB, remiseSaison, questionsAGATraiter, questionsBureauATraiter } from "@/lib/types";
+import { dateISO } from "@/lib/agenda";
 import { premierDuMois } from "@/lib/premierDuMois";
 
 /** 🕒 Date et heure actuelles, rafraîchies à chaque minute (pour éviter de consommer pour rien). */
@@ -95,12 +96,8 @@ export default function AdminAccueil({
 
   // Prochain tournoi (dates au format AAAA-MM-JJ ou JJ/MM/AAAA)
   const lireDate = (s?: string | null) => {
-    if (!s) return null;
-    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (iso) return new Date(+iso[1], +iso[2] - 1, +iso[3]);
-    const fr = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-    if (fr) return new Date(+fr[3], +fr[2] - 1, +fr[1]);
-    return null;
+    const iso = dateISO(s); // (comprend aussi « 27 novembre 2026 »)
+    return iso ? new Date(iso + "T00:00:00") : null;
   };
   const aujourdhui = new Date(); aujourdhui.setHours(0, 0, 0, 0);
   const prochain = (db.config_tournois || [])

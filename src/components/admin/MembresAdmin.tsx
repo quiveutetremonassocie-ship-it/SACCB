@@ -433,13 +433,21 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
   }
 
   async function handleAddMembre() {
-    if (!addForm.nom || !addForm.email) return;
+    const nom = addForm.nom.trim(), email = addForm.email.trim().toLowerCase();
+    if (!nom || !email) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alert(`Adresse mail à vérifier : « ${email} »`); return; }
+    const pareil = (a: string) => a.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const memeMail = db.membres.filter((m) => (m.email || "").toLowerCase() === email);
+    const memeNom = db.membres.find((m) => pareil(m.nom || "") === pareil(nom));
+    if (memeMail.some((m) => pareil(m.nom || "") === pareil(nom))) { alert(`${nom} est déjà dans la liste, avec cette adresse.`); return; }
+    if (memeMail.length > 0 && !confirm(`${email} est déjà l'adresse de ${memeMail.map((m) => m.nom).join(" et ")}.\n\nC'est possible pour une même famille. Ajouter quand même ${nom} ?`)) return;
+    if (memeNom && !confirm(`${memeNom.nom} est déjà dans la liste, avec l'adresse ${memeNom.email}.\n\nAjouter quand même une deuxième personne du même nom ?`)) return;
     setAddLoading(true);
     const finalCode = addForm.code.trim() || genCode();
     const newMembre: Membre = {
       id: Date.now().toString(),
-      nom: addForm.nom.trim(),
-      email: addForm.email.trim().toLowerCase(),
+      nom,
+      email,
       tel: addForm.tel.trim(),
       type: addForm.type,
       paymentMethod: addForm.paymentMethod,
@@ -451,7 +459,8 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
 
     // Envoyer l'email de bienvenue si demandé
     if (addForm.sendWelcome && adminEmail && adminCode) {
-      adminSendWelcome(newMembre.id, adminEmail, adminCode).catch(() => {});
+      const r = await adminSendWelcome(newMembre.id, adminEmail, adminCode).catch(() => ({ ok: false, reason: "pas de connexion" }));
+      if (!r.ok) alert(`${nom} : le mail de bienvenue n'est pas parti (${r.reason || "erreur"}).\n\nVérifie que la personne est bien dans la liste, puis envoie-lui un code avec le bouton « Réinitialiser le code ».`);
     }
 
     setAddForm({ nom: "", email: "", tel: "", type: "Adulte", paymentMethod: "virement", code: genCode(), ok: true, sendWelcome: true });
@@ -670,7 +679,8 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
             <input className="input !text-sm" placeholder="Nom et prénom *" value={addForm.nom} onChange={(e) => setAddForm({ ...addForm, nom: e.target.value })} />
             <input className="input !text-sm" type="email" placeholder="Email *" value={addForm.email} onChange={(e) => setAddForm({ ...addForm, email: e.target.value })} />
             <input className="input !text-sm" placeholder="Téléphone" value={addForm.tel} onChange={(e) => setAddForm({ ...addForm, tel: e.target.value })} />
-            <div className="relative">
+            {/* Avec le mail de bienvenue, le serveur choisit lui-même le code : en montrer un autre ici induirait en erreur */}
+            {addForm.sendWelcome ? <p className="text-xs text-slate-500 self-center px-1">🔑 Le code provisoire sera dans le mail de bienvenue.</p> : <div className="relative">
               <input
                 className="input !text-sm pr-10 font-mono"
                 placeholder="Code provisoire"
@@ -683,7 +693,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 border border-slate-200 rounded px-1.5 py-0.5"
                 title="Regénérer"
               >↺</button>
-            </div>
+            </div>}
             <select className="input !text-sm" value={addForm.type} onChange={(e) => setAddForm({ ...addForm, type: e.target.value as any })}>
               <option value="Adulte">Adulte</option>
               <option value="Etudiant">Étudiant</option>
@@ -836,7 +846,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
                     <Landmark className="w-3.5 h-3.5" />
                   </button>
                 )}
-                <button onClick={() => onRecu(m)} className="btn-primary !px-2 !py-1 !text-xs" title="Reçu">
+                <button onClick={() => onRecu(m)} disabled={!m.ok} className="btn-primary !px-2 !py-1 !text-xs disabled:opacity-30" title={m.ok ? "Reçu" : "Reçu : possible une fois l'adhésion payée"}>
                   <Receipt className="w-3.5 h-3.5" />
                 </button>
                 {!readOnly && (
@@ -991,7 +1001,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
                         <Landmark className="w-3 h-3" />
                       </button>
                     )}
-                    <button onClick={() => onRecu(m)} className="btn-primary !px-2 !py-1 !text-xs" title="Reçu">
+                    <button onClick={() => onRecu(m)} disabled={!m.ok} className="btn-primary !px-2 !py-1 !text-xs disabled:opacity-30" title={m.ok ? "Reçu" : "Reçu : possible une fois l'adhésion payée"}>
                       <Receipt className="w-3 h-3" />
                     </button>
                     {!readOnly && (

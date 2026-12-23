@@ -788,6 +788,14 @@ export function lireResultat(r?: string | null): { rank: number; total: number }
   const rank = m ? parseInt(m[1]) : 0, total = m ? parseInt(m[2]) : 0;
   return rank >= 1 && rank <= total ? { rank, total } : null;
 }
+/** Ajout d'un binôme par le bureau : demande confirmation si l'un des deux est déjà inscrit à ce tournoi */
+export function confirmerBinome(inscrits: InscritTournoi[], tournoiId: string, noms: string[]): boolean {
+  const cle = (n: string) => n.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const cles = noms.map(cle);
+  if (cles[0] === cles[1]) { alert("Choisis deux joueurs différents."); return false; }
+  const deja = inscrits.find((i) => i.tournoiId === tournoiId && (i.joueurs || "").split(" / ").some((n) => cles.includes(cle(n))));
+  return !deja || confirm(`Déjà inscrit à ce tournoi : ${deja.joueurs}.\n\nAjouter quand même ${noms.join(" / ")} ?`);
+}
 /** Résultat tapé dans l'admin, toujours enregistré « 3/25 » : vide → null ; illisible → message et undefined (on n'enregistre pas,
  *  sinon le palmarès et les podiums l'ignoreraient sans rien dire) */
 export function resultatSaisi(texte: string): string | null | undefined {

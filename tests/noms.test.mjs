@@ -1,9 +1,20 @@
 // 🧪 Noms affichés « Prénom N. » dans l'admin (le nom complet reste enregistré)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compiler } from "./outils/compiler.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { RACINE, compiler } from "./outils/compiler.mjs";
 
 const T = await import(compiler("src/lib/types.ts", "types-noms.mjs"));
+const G = await import(compiler("src/lib/agenda.ts", "agenda-noms.mjs"));
+
+test("dates de tournoi : toutes les façons dont le bureau les écrit sont comprises, partout la même lecture", () => {
+  for (const [t, iso] of [["27 novembre 2026", "2026-11-27"], ["5 Décembre 2026 (11h30-17h)", "2026-12-05"], ["11/10/2026", "2026-10-11"], ["Samedi 1er août 2027", "2027-08-01"], ["2027-03-14", "2027-03-14"], ["au printemps", ""], ["", ""]]) assert.equal(G.dateISO(t), iso, t);
+  // « Tournois passés » de l'espace adhérent et « prochain tournoi » du tableau de bord ne comprenaient que les chiffres
+  const lire = (f) => fs.readFileSync(path.join(RACINE, f), "utf8");
+  assert.match(lire("src/components/MemberPanel.tsx"), /const isDatePast = \(date: string\) => !!dateISO\(date\)/);
+  assert.match(lire("src/components/admin/AdminAccueil.tsx"), /const iso = dateISO\(s\)/);
+});
 
 test("tournoi interne : équipes affichées « Prénom N. », homonymes distingués", () => {
   const e = T.equipesCourtes({ a: { joueur1: "Eva Inventée", joueur2: "Max Modèle", club: "SACCB" }, b: { joueur1: "Max Moulin", joueur2: "Léa Exemple", club: "SACCB" } });

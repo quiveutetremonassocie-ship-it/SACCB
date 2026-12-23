@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Pencil, Trash2, Users, Plus } from "lucide-react";
-import { DB, binomeCourt, joueursCourts, nomsCourtsUniques } from "@/lib/types";
+import { DB, binomeCourt, confirmerBinome, joueursCourts, nomsCourtsUniques, resultatSaisi } from "@/lib/types";
 import ChampAdherent from "../ChampAdherent";
 
 export default function InscriptionsAdmin({
@@ -23,15 +23,19 @@ export default function InscriptionsAdmin({
   const courts = nomsCourtsUniques(nomsMembres);
 
   async function del(id: string) {
+    const i = db.inscrits_tournoi.find((x) => x.id === id);
+    if (!i || !confirm(`Retirer ${i.joueurs} de ce tournoi ?\n\nLes deux joueurs ne sont pas prévenus par mail.`)) return;
     const next = { ...db, inscrits_tournoi: db.inscrits_tournoi.filter((i) => i.id !== id) };
     await onPersist(next);
   }
 
-  async function setResultat(id: string, resultat: string) {
+  async function setResultat(id: string, saisie: string) {
+    const resultat = resultatSaisi(saisie);
+    if (resultat === undefined || resultat === (db.inscrits_tournoi.find((i) => i.id === id)?.resultat || null)) return;
     const next = {
       ...db,
       inscrits_tournoi: db.inscrits_tournoi.map((i) =>
-        i.id === id ? { ...i, resultat: resultat.trim() || null } : i
+        i.id === id ? { ...i, resultat } : i
       ),
     };
     await onPersist(next);
@@ -42,6 +46,7 @@ export default function InscriptionsAdmin({
       alert("Les deux noms sont requis.");
       return;
     }
+    if (!confirmerBinome(db.inscrits_tournoi, tournoiId, [p1.trim(), p2.trim()])) return;
     const newInscrit = {
       id: Date.now().toString(),
       tournoiId,
@@ -143,7 +148,7 @@ export default function InscriptionsAdmin({
                         placeholder='ex: 3/25 (3ème sur 25)'
                         defaultValue={i.resultat || ""}
                         onBlur={(e) => setResultat(i.id, e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && setResultat(i.id, (e.target as HTMLInputElement).value)}
+                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                       />
                     </div>
                   </div>

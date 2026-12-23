@@ -47,6 +47,7 @@ export default function Accounting({
   }
 
   async function resetReport() {
+    if (!confirm(`Remettre le report des saisons précédentes à 0 ? (il est de ${euros(db.reportPrecedent ?? 0)})`)) return;
     setReportInput("0");
     setReportBusy(true);
     await onPersist({ ...db, reportPrecedent: 0 });
@@ -131,7 +132,8 @@ export default function Accounting({
 
   async function delFacture(id: string) {
     const f = db.factures.find((x) => x.id === id);
-    if (f?.files?.length) {
+    if (!f || !confirm(`Supprimer la dépense « ${f.desc} » (${euros(f.montant)}) ?${f.files?.length ? `\n\nSon justificatif (${f.files.length} fichier${f.files.length > 1 ? "s" : ""}) sera supprimé aussi, pour de bon.` : ""}`)) return;
+    if (f.files?.length) {
       if (viaServer) for (const x of f.files) await adminFactureFile(adminEmail!, adminCode!, "delete", x.path);
       else await supabaseClient.storage.from(FACTURE_BUCKET).remove(f.files.map((x) => x.path));
     }

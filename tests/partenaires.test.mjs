@@ -67,6 +67,21 @@ test("partenaire : une annonce par personne, retirée par elle ou dès qu'elle e
   assert.match((await partenaire(lea, "chercher", { contact: "WhatsApp" })).json.reason, /déjà inscrit/);
 });
 
+test("inscription : jamais deux fois la même personne, ni après la date limite (page restée ouverte)", async () => {
+  etat.base.config_tournois[0].quota = 10;
+  assert.equal((await inscrire(lea, "Lea Essai", "Tom Essai")).json.ok, true);
+  const r = await inscrire(tom, "Tom Essai", "Lea Essai");
+  assert.equal(r.json.ok, false, "le partenaire s'inscrit aussi de son côté : une seule place prise");
+  assert.match(r.json.reason, /Tom Essai est déjà inscrit\(e\).*Lea Essai \/ Tom Essai/);
+  assert.match((await inscrire(zoe, "Zoe Essai", "Tom Essai")).json.reason, /Tom Essai est déjà inscrit/);
+  assert.match((await inscrire(zoe, "Zoe Essai", "zoe essai")).json.reason, /deux joueurs différents/);
+  etat.base.config_tournois[0].dateLimit = jour(-1);
+  assert.match((await inscrire(zoe, "Zoe Essai", "Max Essai")).json.reason, /fermées/);
+  etat.base.config_tournois[0].dateLimit = jour(0);
+  assert.equal((await inscrire(zoe, "Zoe Essai", "Max Essai")).json.ok, true, "ouvert jusqu'au dernier jour compris");
+  assert.equal(etat.base.inscrits_tournoi.length, 4);
+});
+
 test("refusé sans session, sans adhésion validée, ou inscriptions fermées", async () => {
   for (const action of ["tournoi_partenaire", "tournoi_attente"]) {
     assert.equal((await appeler({ action, email: lea.email, membreId: lea.id, jeton: "faux", tournoiId: "t1", op: "inscrire", p1: "Lea Essai", p2: "Max Essai", contact: "abc" })).status, 401);

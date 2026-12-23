@@ -556,7 +556,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
                 </label>
                 {showCovoiturage && (
                   <div className="mt-2 grid sm:grid-cols-[6rem_1fr_1fr] gap-3">
-                    <label className="block"><span className="label">Places</span><input className="input" type="number" min="1" max="7" value={covoSeats} onChange={(e) => setCovoSeats(e.target.value)} placeholder="2" /></label>
+                    <label className="block"><span className="label">Places</span><input className="input" type="number" min="1" max="7" required value={covoSeats} onChange={(e) => setCovoSeats(e.target.value)} placeholder="2" /></label>
                     <label className="block"><span className="label">Départ depuis</span><input className="input" value={covoDepart} onChange={(e) => setCovoDepart(e.target.value)} placeholder="Sainte-Adresse" /></label>
                     <label className="block"><span className="label">Contact (facultatif)</span><input className="input" value={covoContact} onChange={(e) => setCovoContact(e.target.value)} placeholder="Téléphone ou WhatsApp" /></label>
                   </div>

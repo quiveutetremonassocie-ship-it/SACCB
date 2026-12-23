@@ -4345,7 +4345,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         const newCode = code6Chiffres();
         set2FAEntry(currentData, email, await hashCode(newCode));
         // Persister immédiatement (sinon une autre invocation ne verra pas le code)
-        await saveDB(currentData);
+        const { error: erreurCode } = await saveDB(currentData);
+        if (erreurCode) return json({ ok: false, reason: "Erreur serveur. Réessaie dans un instant." }, 500);
         let parti = false;
         try {
           const envoi = await sendBrevo(brevoKey, {
@@ -5290,9 +5291,17 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     const tournoi = tournois.find((t) => t.id === tournoiId);
     if (!tournoi) return json({ ok: false, reason: "Tournoi introuvable." });
+    // Une page restée ouverte peut encore montrer « S'inscrire » après la date limite
+    if (!tournoiOuvert(tournoi)) return json({ ok: false, reason: "Les inscriptions sont fermées pour ce tournoi." });
+    if (memeNom(p1, p2)) return json({ ok: false, reason: "Choisis deux joueurs différents." });
 
     // Vérifier quota
     const tournoiInscrits = inscrits.filter((i) => i.tournoiId === tournoiId);
+    // Les deux partenaires s'inscrivent souvent chacun de leur côté : le binôme ne doit pas prendre deux places
+    for (const joueur of [p1, p2]) {
+      const deja = tournoiInscrits.find((i) => memeJoueur(i, { joueurs: joueur }));
+      if (deja) return json({ ok: false, reason: `${joueur} est déjà inscrit(e) à ce tournoi (${deja.joueurs}).` });
+    }
     if (tournoi.quota && tournoiInscrits.length >= (tournoi.quota as number)) {
       return json({ ok: false, reason: "Ce tournoi est complet !" });
     }
@@ -5313,7 +5322,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       : null;
 
     const newInscrit: Record<string, unknown> = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(), // (l'heure seule : deux inscriptions à la même milliseconde se remplaçaient)
       tournoiId,
       joueurs: `${p1} / ${p2}`,
     };
@@ -5384,7 +5393,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       } else if (op === "prendre") {
         if (!mienne?.jusqua) return json({ ok: false, reason: "Cette place n'est plus gardée pour toi. Recharge la page." }, 400);
         if (placesLibres(d, t) <= 0) return json({ ok: false, reason: "Le tournoi est de nouveau complet." }, 400);
-        d.inscrits_tournoi = [...listeDe(d, "inscrits_tournoi"), { id: Date.now().toString(), tournoiId: t.id, joueurs: mienne.joueurs }];
+        d.inscrits_tournoi = [...listeDe(d, "inscrits_tournoi"), { id: crypto.randomUUID(), tournoiId: t.id, joueurs: mienne.joueurs }];
         alerte = [`🏸 ${t.name}`, `${mienne.joueurs} : inscrits depuis la liste d'attente (${inscritsAu(d, t.id).length}${t.quota ? ` sur ${t.quota}` : ""}).`];
       } else return json({ ok: false, reason: "Action inconnue." }, 400);
     }
@@ -7001,7 +7010,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const membreCode = code6Chiffres();
     membres[membreIdx] = { ...membre, code: await hashCode(membreCode), codeJustReset: true }; // 🔑 à changer dès la première connexion
     currentData.membres = membres;
-    await saveDB(currentData);
+    const { error: erreurCode } = await saveDB(currentData);
+    if (erreurCode) return json({ ok: false, reason: "Erreur serveur : code pas enregistré, aucun mail envoyé." }, 500); // (sinon le mail donnerait un code qui ne marche pas)
 
     // 📎 Chargement des PDFs marqués 'attachToWelcome' pour les joindre au mail
     // Best-effort : si ça échoue, on continue sans PJ plutôt que de bloquer le mail

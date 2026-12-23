@@ -13,6 +13,7 @@ import { useState, useMemo, useEffect } from "react";
 import { MemberSession, clearMemberSession, setMemberSession, getMemberSession } from "@/lib/useMemberSession";
 import { memberChangeCode, memberContact, accepterConditions, memberSetType, memberUpdateNewsOptIn, memberToggleRenewalSkip, publicUploadJustificatif } from "@/lib/db";
 import { Tournoi, InscritTournoi, SeasonArchive, joueursCourts, lireResultat } from "@/lib/types";
+import { dateISO } from "@/lib/agenda";
 import ProcurationModal from "./modals/ProcurationModal";
 import BandeauConditions from "@/components/BandeauConditions";
 import TournoisInternes from "./TournoisInternes";
@@ -347,25 +348,9 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
   // Historique : fusionner saison courante + archives, garder tournois passés
   const today = new Date().toISOString().slice(0, 10);
 
-  function isDatePast(dateStr: string): boolean {
-    if (!dateStr) return false;
-    // Format ISO YYYY-MM-DD : comparaison lexicographique fiable
-    // 🔧 Strict < : un tournoi qui a lieu AUJOURD'HUI n'est pas encore "passé"
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr < today;
-    // Format français DD/MM/YYYY → on convertit en ISO pour comparer
-    const frMatch = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (frMatch) {
-      const iso = `${frMatch[3]}-${frMatch[2].padStart(2, "0")}-${frMatch[1].padStart(2, "0")}`;
-      return iso < today;
-    }
-    // Autre format parsable → on tente un parsing natif
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10) < today;
-    // 🔧 Date en texte libre non parsable (ex: "Samedi 20 octobre") → on NE l'inclut PAS
-    // dans l'historique (mieux vaut ne rien afficher que d'afficher un tournoi à venir
-    // comme étant passé)
-    return false;
-  }
+  // Strict < : un tournoi qui a lieu aujourd'hui n'est pas encore « passé ». Date illisible : jamais « passé ».
+  // (dateISO comprend aussi « 27 novembre 2026 », la façon dont le bureau écrit souvent la date)
+  const isDatePast = (date: string) => !!dateISO(date) && dateISO(date) < today;
 
   const allSeasons = useMemo(() => {
     // Tournois de la saison en cours déjà rangés dans les archives : une seule ligne pour la saison
@@ -1158,9 +1143,9 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
         <div id="mp-coordonnees" className="mb-4 scroll-mt-4">
           <button
             onClick={ouvrirContact}
-            className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700 transition w-full justify-center border border-slate-200 rounded-xl py-2 hover:bg-slate-50"
+            className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700 transition w-full justify-center border border-slate-200 rounded-xl px-3 py-2 hover:bg-slate-50"
           >
-            <Mail className="w-4 h-4" />
+            <Mail className="w-4 h-4 shrink-0" />
             Changer mon adresse mail ou mon téléphone
           </button>
           {showContact && (

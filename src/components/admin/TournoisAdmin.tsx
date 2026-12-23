@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Plus, Trophy, Trash2, Bell, Pencil, Check, X, ChevronDown, ChevronUp, Archive, PackageCheck, Lock, Unlock, ArrowUpFromLine } from "lucide-react";
-import { DB, Tournoi, InscritTournoi, binomeCourt, nomsCourtsUniques, resultatSaisi } from "@/lib/types";
+import { DB, Tournoi, InscritTournoi, binomeCourt, confirmerBinome, nomsCourtsUniques, resultatSaisi } from "@/lib/types";
+import { dateISO } from "@/lib/agenda";
 import ChampAdherent from "../ChampAdherent";
 import { notifyMembres } from "@/lib/db";
 
@@ -49,8 +50,17 @@ export default function TournoisAdmin({
 
   const [notifying, setNotifying] = useState<string | null>(null);
 
+  // Une date illisible ferait disparaître le tournoi de l'agenda, des rappels et des « tournois passés »
+  function datesValides(date: string, limite?: string | null) {
+    const iso = dateISO(date);
+    if (!iso) { alert(`Date du tournoi pas comprise : « ${date} ».\n\nÉcris par exemple 14/03/2027 ou 14 mars 2027 (tu peux ajouter l'heure après).`); return false; }
+    if (limite && limite > iso) { alert("La fin des inscriptions est après le jour du tournoi : corrige une des deux dates."); return false; }
+    return true;
+  }
+
   async function add() {
-    if (!n || !d) { alert("Nom et date requis."); return; }
+    if (!n.trim() || !d.trim()) { alert("Nom et date requis."); return; }
+    if (!datesValides(d, dateLimit)) return;
     const next = {
       ...db,
       config_tournois: [
@@ -96,6 +106,7 @@ export default function TournoisAdmin({
   }
 
   async function saveEdit(id: string) {
+    if (!datesValides(editData.date || db.config_tournois.find((t) => t.id === id)?.date || "", editData.dateLimit as string)) return;
     const next = {
       ...db,
       config_tournois: db.config_tournois.map((t) =>
@@ -384,6 +395,7 @@ export default function TournoisAdmin({
     if (!j1 || !j2) { alert("Les deux joueurs sont requis."); return; }
     const resultat = resultatSaisi(newInscritResultat);
     if (resultat === undefined) return;
+    if (!confirmerBinome(db.inscrits_tournoi || [], tournoiId, [j1, j2])) return;
     const joueurs = `${j1} / ${j2}`;
     const newInscrit = {
       id: Date.now().toString(),
