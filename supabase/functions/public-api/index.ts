@@ -2173,7 +2173,8 @@ function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
 // ─── 🎄 Mails de fête (Noël, bonne année…) : écrits d'avance, envoyés tout seuls le bon jour ───
 // Chacun est ÉTEINT tant que le bureau ne l'a pas allumé (Admin → Envoyer un mail). Réglages : d.mailsFetes = { noel: { actif, mot } }.
 // Écrits comme une lettre du bureau (pas une pub) : un prénom, peu de mots, aucun lien à cliquer sauf « se désabonner ».
-// Envoyés par Resend d'abord : Brevo remplace les liens et ajoute une image de suivi, et Gmail les rangeait dans « Promotions » (essai du 2026-12-23).
+// Gmail les range dans « Promotions » (15 essais le 2026-12-23 : avec ou sans bandeau, en texte simple, par Brevo ou Resend). Seul un mail sans
+// « Joyeux Noël » dans l'objet ET sans lien « se désabonner » arrivait dans la boîte principale : on garde les deux, jamais vu en spam.
 /** Dimanche de Pâques (calcul de Meeus) */
 function paques(annee: number): string {
   const a = annee % 19, b = Math.floor(annee / 100), c = annee % 100;
@@ -2188,7 +2189,6 @@ const MAILS_FETES: MailFete[] = [
     id: "noel", nom: "Joyeux Noël", date: (a) => `${a}-12-24`, emoji: "🎄", objet: "joyeux Noël de la part du SACCB", bandeau: "🎄 🎅 🎁", couleur: "#a3202b", titre: "Joyeux Noël !",
     texte: [
       "Tout le bureau du SACCB vous souhaite un très joyeux Noël, à vous et à ceux que vous aimez. 🎁",
-      "Merci d'être avec nous cette saison : c'est grâce à vous que le club est aussi vivant, soir après soir.",
     ], fin: "Belles fêtes à tous 🎅",
   },
   {
@@ -5295,7 +5295,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (body.op === "essai" && fete) { // (seulement à l'admin qui clique)
       const brevoKey = Deno.env.get("BREVO_API_KEY");
       if (!brevoKey) return json({ ok: false, reason: "Service email non configuré." });
-      const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [qui], ...fabriquer(fete), resendDabord: true }).catch(() => null);
+      const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [qui], ...fabriquer(fete) }).catch(() => null);
       return res?.ok ? json({ ok: true }) : json({ ok: false, reason: "Le mail d'essai n'est pas parti. Réessaie dans un instant." });
     }
     return json({ ok: true, destinataires: destinatairesFete(d).length, mails: MAILS_FETES.map((f) => {
@@ -6129,7 +6129,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
           if ((await saveDB(d)).error) break;
           for (const x of lot) {
             essayes++;
-            const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [x.email], ...mailFete(fete, x.prenoms, annee, mot), resendDabord: true }).catch(() => null);
+            const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [x.email], ...mailFete(fete, x.prenoms, annee, mot) }).catch(() => null);
             if (res?.ok) envoyesA.push(x.email);
             await sleep(EMAIL_THROTTLE_MS);
           }

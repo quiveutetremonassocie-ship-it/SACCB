@@ -1,5 +1,8 @@
 # Mails de contrôle envoyés au propriétaire du site, et à personne d'autre (voir .github/workflows/mails-de-test.yml).
 # Pour en renvoyer : changer cette liste et la mettre en ligne. Les noms sont dans tests/outils/tousLesMails.mjs.
 # Une ligne « Adresses bloquées » envoie aussi la liste des adresses que Brevo bloque.
-Resend : fête : noel
-Resend : fête : nouvelan
+Brevo : fête : rentree
+Brevo : fête : ete
+Brevo : fête : paques
+Brevo : fête : nouvelan
+Brevo : fête : noel
