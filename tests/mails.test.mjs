@@ -53,26 +53,25 @@ test("haut des mails : même décor que le site, tous les jours jusqu'en 2032, e
   for (const f of images) assert.ok(fs.statSync(path.join(RACINE, "public/mail", f)).size < 120_000, `${f} : absente ou trop lourde`);
 });
 
-test("haut des mails : le paysage remplace le bandeau, le titre et le contenu restent, les mails simples ne changent pas", async () => {
+test("haut des mails : le paysage remplace le bandeau, le titre et le contenu restent ; les mails simples l'ont au-dessus", async () => {
   const { habillerMail } = await import(compiler("supabase/functions/public-api/decorMail.ts", "decorMail.mjs"));
   const mail = (couleur, titre) => `<div style="max-width: 600px;"><div style="background: ${couleur}; padding: 24px; border-radius: 12px 12px 0 0; display: flex;"><img src="https://saccb.fr/logo.png" alt="SACCB" /><div><h1>SACCB</h1><p>${titre}</p></div></div><div style="color: #1e3a5f;">Bonjour <a href="https://saccb.fr/#tournois" style="background: #b91c1c;">Voir</a></div></div>`;
   const noel = habillerMail(mail("#1e3a5f", "Sainte-Adresse Club Compétition Badminton"), "2026-12-24");
   assert.match(noel, /^<div style="max-width: 600px;"><img src="https:\/\/saccb\.fr\/mail\/decor-hiver-noel\.jpg" alt="SACCB, Sainte-Adresse Club Compétition Badminton" width="600"[^>]*\/><div style="color: #234f8a;">Bonjour <a href="https:\/\/saccb\.fr\/#tournois" style="background: #b91c1c;">Voir<\/a><\/div><\/div>$/);
   assert.match(habillerMail(mail("#dc2626", "⚠️ Rappel cotisation"), "2027-07-20"), /decor-ete\.jpg"[^>]*\/><div style="background-color: #0b6283;[^>]*><p[^>]*>⚠️ Rappel cotisation<\/p><\/div><div style="color: #0b6283;">/);
   assert.equal(habillerMail(noel, "2027-07-20"), noel, "jamais habillé deux fois");
-  for (const simple of ["<p>Votre code : 1234</p>", '<div style="border-radius: 12px 12px 0 0">pas fermé']) assert.equal(habillerMail(simple, "2026-12-24"), simple);
+  assert.match(habillerMail('<div style="max-width: 480px; margin: auto;">Votre code : 1234</div>', "2027-04-12"), /^<div style="max-width: 480px; margin: 0 auto 18px;"><img src="[^"]*decor-printemps\.jpg"[^>]*\/><\/div>\n<div style="max-width: 480px; margin: auto;">Votre code : 1234<\/div>$/);
+  const largeur = (cadre) => Number(habillerMail(`<div style="${cadre}">Bonjour</div>`, "2026-12-24").match(/^<div style="max-width: (\d+)px; margin: 0 0 18px;"><img/)[1]);
+  assert.deepEqual(["max-width: 560px;", "max-width:480px;padding:24px;border:1px solid #eee", "max-width: 500px; padding: 30px 20px;", "max-width: 600px; padding: 24px;", ""].map(largeur), [560, 530, 540, 600, 600], "aussi large que le cadre du mail");
+  for (const abime of ["Bonjour", '<div style="border-radius: 12px 12px 0 0">pas fermé']) assert.ok(habillerMail(abime, "2026-12-24").endsWith(abime), "rien n'est perdu");
 
-  const habilles = tous.filter((m) => m.html.includes("/mail/decor-"));
-  assert.ok(habilles.length >= 35, `${habilles.length} mails habillés`);
   for (const m of tous) {
     const nb = (r) => (m.html.match(r) || []).length;
     assert.ok(!/<div style="[^"]*border-radius: ?12px 12px 0 0/.test(m.html), `${m.nom} : plus de vieux bandeau`);
-    assert.ok(nb(/\/mail\/decor-/g) <= 1, `${m.nom} : un seul paysage`);
+    assert.equal(nb(/\/mail\/decor-/g), m.nom.startsWith("fête : ") ? 0 : 1, `${m.nom} : un seul paysage (Noël et bonne année ont leur propre décor)`);
     assert.equal(nb(/<div\b/g), nb(/<\/div>/g), `${m.nom} : blocs bien fermés`);
   }
-  for (const n of ["rappel tournoi", "nouveau tournoi", "rappel cotisation J-30", "bienvenue"]) assert.ok(habilles.some((m) => m.nom === n), n);
-  for (const n of ["fête : noel", "code de connexion", "t-shirt arrivé", "sondage"]) assert.ok(!habilles.some((m) => m.nom === n), `${n} : reste simple`);
-  assert.match(habilles.find((m) => m.nom === "compte-rendu").html, />Compte-rendu de réunion<\/p><\/div>/);
+  assert.match(tous.find((m) => m.nom === "compte-rendu").html, />Compte-rendu de réunion<\/p><\/div>/);
 });
 
 test("aucun mail aux adhérents ne crie « URGENT » ou « dernière chance »", () => {

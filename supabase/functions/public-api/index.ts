@@ -717,6 +717,7 @@ type EmailPayload = {
   // 🔑 Lien ou code pour se connecter : Resend d'abord, Brevo en secours. Brevo remplace chaque lien par le sien (…brevo.net, pour
   // compter les clics) sans qu'on puisse l'en empêcher : le mail a l'air d'un faux, et Gmail le rangeait dans « Promotions » (essai du 2026-12-22).
   resendDabord?: boolean;
+  sansDecor?: boolean; // ce mail a déjà son propre décor (Noël, bonne année)
 };
 
 // Conditions de fallback : on retente sur Resend dès que Brevo nous lâche pour
@@ -1401,7 +1402,8 @@ function texteDepuisHtml(html: string): string {
 function mailPropre(p: EmailPayload): EmailPayload {
   if (!p.html) return p;
   // Outlook n'affiche pas les dégradés : sans couleur unie dessous, le titre blanc devient invisible (et passe pour du texte caché)
-  let html = habillerMail(p.html, aujourdhuiParis()).replace(/background:\s*(linear-gradient\([^,()]+,\s*(#[0-9a-f]{3,8})\b[^()]*\))/gi, "background-color: $2; background-image: $1");
+  const decore = p.sansDecor || /<html[\s>]/i.test(p.html) ? p.html : habillerMail(p.html, aujourdhuiParis());
+  let html = decore.replace(/background:\s*(linear-gradient\([^,()]+,\s*(#[0-9a-f]{3,8})\b[^()]*\))/gi, "background-color: $2; background-image: $1");
   if (!/<html[\s>]/i.test(html)) {
     html = `<!DOCTYPE html>
 <html lang="fr">
@@ -2193,7 +2195,7 @@ const MAILS_FETES: MailFete[] = [
     ], fin: "À très vite à la salle 🏸",
   },
 ];
-function mailFete(f: MailFete, prenoms: string[], annee: number, mot = ""): { subject: string; html: string; text: string } {
+function mailFete(f: MailFete, prenoms: string[], annee: number, mot = ""): { subject: string; html: string; text: string; sansDecor: true } {
   const an = (s: string) => s.replaceAll("{annee}", String(annee));
   const noms = [...new Set(prenoms.filter(Boolean))].slice(0, 4);
   const qui = noms.length > 1 ? `${noms.slice(0, -1).join(", ")} et ${noms.at(-1)}` : noms[0] || "";
@@ -2203,7 +2205,7 @@ function mailFete(f: MailFete, prenoms: string[], annee: number, mot = ""): { su
   // (le volant est une image : sur certains ordinateurs, l'emoji ressemble à une loupe)
   const volant = (s: string, t = 22) => s.replaceAll("🏸", `<img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="${t}" height="${t}" style="vertical-align: -5px; border: 0;">`);
   return {
-    subject: an(f.objet),
+    subject: an(f.objet), sansDecor: true,
     html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 16px;">
       <div style="background-color: ${f.couleur}; border-radius: 16px; padding: 22px 20px; text-align: center; margin: 0 0 22px;">
         <p style="margin: 0; font-size: 34px; line-height: 1.3;">${volant(f.bandeau, 36)}</p>
