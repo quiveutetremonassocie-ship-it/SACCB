@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2, Radio, AlertTriangle, Trophy } from "lucide-react";
 import { interclubLive } from "@/lib/db";
-import { LivePhase, LivePoule } from "@/lib/types";
+import { LivePhase, LivePoule, equipesCourtes } from "@/lib/types";
 import { classementPoule, classementFinal, formatTexte, matchJoue, vainqueur } from "@/lib/interclubLive";
 import { suiviVersions } from "@/lib/interclubPage";
 import type { EquipesMap } from "./LiveBoard";
@@ -12,7 +12,8 @@ type Donnees = Awaited<ReturnType<typeof interclubLive>>;
 
 // Le tableau est dessiné sur une largeur fixe puis réduit pour tenir dans l'écran,
 // quel que soit le nombre d'équipes : jamais besoin de faire défiler.
-const LARGEUR = 1920;
+// Peu d'équipes : dessiné plus étroit, il est agrandi pour remplir la télé (textes plus gros, noms en entier).
+const LARGEURS = [1920, 1760, 1600, 1440, 1280];
 
 /** 📺 Écran géant pour la salle : tableau en lecture seule, actualisé toutes les 5 s */
 export default function EcranGeant({ liveToken }: { liveToken: string }) {
@@ -48,10 +49,10 @@ export default function EcranGeant({ liveToken }: { liveToken: string }) {
     );
   }
 
-  const live = d.live;
+  const live = d.tournoi?.interne ? { ...d.live, equipes: equipesCourtes(d.live.equipes) } : d.live;
   const phase = live.phases[live.phases.length - 1];
   return (
-    <AjusteEcran>
+    <AjusteEcran colonnes={live.termine || !phase ? [1] : colonnesPossibles(phase.poules.length)}>
       <header className="flex items-center justify-between gap-6 mb-5">
         <div className="flex items-center gap-5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -84,37 +85,45 @@ export default function EcranGeant({ liveToken }: { liveToken: string }) {
   );
 }
 
-/** Réduit le contenu (dessiné en 1920 px de large) pour qu'il tienne en entier dans la fenêtre */
-function AjusteEcran({ children }: { children: React.ReactNode }) {
+/** Choisit la largeur et le nombre de colonnes qui donnent les plus gros textes, avec tout le contenu visible dans la fenêtre */
+function AjusteEcran({ children, colonnes }: { children: React.ReactNode; colonnes: number[] }) {
   const contenu = useRef<HTMLDivElement>(null);
-  const [echelle, setEchelle] = useState(1);
-  const [hauteur, setHauteur] = useState(0);
+  const [{ echelle, hauteur, largeur }, setTaille] = useState({ echelle: 1, hauteur: 0, largeur: LARGEURS[0] });
+  const choix = colonnes.join();
 
   useLayoutEffect(() => {
     const el = contenu.current;
     if (!el) return;
     const calcul = () => {
-      const h = el.scrollHeight;
-      setHauteur(h);
-      setEchelle(Math.min(window.innerWidth / LARGEUR, window.innerHeight / h));
+      let mieux = { echelle: 0, hauteur: 0, largeur: LARGEURS[0], colonnes: 1 };
+      for (const c of choix.split(",").map(Number)) for (const l of LARGEURS) {
+        if (l < c * 370) continue; // colonnes trop étroites : noms coupés
+        el.style.width = l + "px";
+        el.style.setProperty("--colonnes", String(c));
+        const h = el.scrollHeight, e = Math.min(window.innerWidth / l, window.innerHeight / h);
+        if (e > mieux.echelle * 1.02) mieux = { echelle: e, hauteur: h, largeur: l, colonnes: c };
+      }
+      el.style.width = mieux.largeur + "px";
+      el.style.setProperty("--colonnes", String(mieux.colonnes));
+      setTaille((t) => (t.echelle === mieux.echelle && t.hauteur === mieux.hauteur && t.largeur === mieux.largeur ? t : mieux));
     };
     calcul();
     const ro = new ResizeObserver(calcul);
     ro.observe(el);
     window.addEventListener("resize", calcul);
     return () => { ro.disconnect(); window.removeEventListener("resize", calcul); };
-  }, []);
+  }, [choix]);
 
   return (
     <Fond plein>
       <div
         style={{
-          width: LARGEUR,
+          width: largeur,
           transform: `scale(${echelle})`,
           transformOrigin: "top left",
           position: "absolute",
           top: Math.max(0, (typeof window !== "undefined" ? window.innerHeight : 0) - hauteur * echelle) / 2,
-          left: Math.max(0, (typeof window !== "undefined" ? window.innerWidth : 0) - LARGEUR * echelle) / 2,
+          left: Math.max(0, (typeof window !== "undefined" ? window.innerWidth : 0) - largeur * echelle) / 2,
         }}
       >
         <div ref={contenu} className="px-8 py-6 text-white">{children}</div>
@@ -131,18 +140,19 @@ function Fond({ children, plein }: { children: React.ReactNode; plein?: boolean 
   );
 }
 
-/** Nombre de colonnes adapté à un écran 16/9 */
-function colonnes(n: number): number {
-  if (n <= 4) return n;
-  if (n <= 6) return 3;
-  if (n <= 8) return 4;
-  return 5;
+/** Nombres de colonnes à essayer sur un écran 16/9 (le plus lisible est gardé) */
+function colonnesPossibles(n: number): number[] {
+  if (n <= 3) return [n];
+  if (n === 4) return [4, 2];
+  if (n <= 6) return [3];
+  if (n <= 8) return [4];
+  return [5, 4];
 }
 
 function GrillePoules({ phase, equipes }: { phase: LivePhase; equipes: EquipesMap }) {
   return (
-    <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${colonnes(phase.poules.length)}, minmax(0, 1fr))` }}>
-      {phase.poules.map((p) => <PouleTV key={p.id} poule={p} equipes={equipes} />)}
+    <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(var(--colonnes, 1), minmax(0, 1fr))" }}>
+      {phase.poules.map((p) => <PouleTV key={p.id} poule={p} equipes={equipes} sets={phase.format.sets} />)}
     </div>
   );
 }
@@ -152,7 +162,7 @@ const nom = (equipes: EquipesMap, id: string) => {
   return e ? `${e.joueur1} / ${e.joueur2}` : "—";
 };
 
-function PouleTV({ poule, equipes }: { poule: LivePoule; equipes: EquipesMap }) {
+function PouleTV({ poule, equipes, sets }: { poule: LivePoule; equipes: EquipesMap; sets: number }) {
   const cl = classementPoule(poule);
   const joues = poule.matchs.filter(matchJoue).length;
   return (
@@ -187,8 +197,8 @@ function PouleTV({ poule, equipes }: { poule: LivePoule; equipes: EquipesMap }) 
           ))}
         </tbody>
       </table>
-      {/* Matchs (compacts, sur deux colonnes) */}
-      <div className="grid grid-cols-2 gap-x-3 gap-y-1 px-3 py-2 bg-slate-50 border-t border-slate-200">
+      {/* Matchs (compacts, sur deux colonnes si la place le permet) */}
+      <div className="grid gap-x-3 gap-y-1 px-3 py-2 bg-slate-50 border-t border-slate-200" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${sets === 1 ? 150 : 260}px, 1fr))` }}>
         {poule.matchs.map((m) => {
           const w = vainqueur(m);
           const e1 = equipes[m.a], e2 = equipes[m.b];

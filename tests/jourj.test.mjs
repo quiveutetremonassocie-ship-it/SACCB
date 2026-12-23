@@ -183,6 +183,32 @@ test("fin de tournoi : la sauvegarde finale part par mail même si une autre vie
   assert.deepEqual(mailsIntercepte().map((m) => /finale/.test(m.subject)), [false, true]);
 });
 
+test("déroulement : les lignes du modèle pas complétées ne sont pas montrées aux clubs", () => {
+  const source = fs.readFileSync(path.join(RACINE, "src/components/admin/InterclubsAdmin.tsx"), "utf8").replace(/\r\n/g, "\n");
+  const modele = source.match(/MODELE_DEROULEMENT = `([^`]+)`/)[1];
+  const vide = P.deroulementVisible(modele);
+  assert.ok(!/\.{3}/.test(vide), vide);
+  assert.deepEqual(vide.split("\n")[0], "📋 À SAVOIR", "les titres sans ligne disparaissent aussi");
+  const rempli = P.deroulementVisible(modele.replace("...h... : accueil", "8h30 : accueil"));
+  assert.match(rempli, /^🕗 HORAIRES\n• 8h30 : accueil des joueurs et pointage\n\n📋/);
+  assert.equal(P.deroulementVisible("Venez nombreux...\n\nÀ bientôt"), "Venez nombreux...\n\nÀ bientôt", "un texte libre ne change pas");
+});
+
+test("PDF du tournoi : classement et scores se fabriquent (nom très long, emojis), et « Restaurer depuis le PDF » relit exactement le tournoi", async () => {
+  const Pdf = await import(compiler("src/lib/interclubPdf.ts", "interclubPdf.mjs", (s) => s.replace(`"./interclubLive"`, `"./interclubLive.mjs"`).replace(`"@/lib/premierDuMois"`, `"./premier-du-mois-jourj.mjs"`)));
+  compiler("src/lib/premierDuMois.ts", "premier-du-mois-jourj.mjs");
+  lancer(2);
+  const t = leTournoi(), m = lesMatchs()[0];
+  t.name = "Grand tournoi de Noël 🎄 du Sainte-Adresse Club Compétition Badminton et de tous ses amis de la côte";
+  t.clubs[0].nom = "L’Étoile d’Œuilly 🏸";
+  Object.assign(m, { sa: [12], sb: [7], etat: "valide" });
+  for (const f of [Pdf.exporterResultatsPdf, Pdf.exporterScoresPdf]) assert.equal(Buffer.from(await f(t, true)).subarray(0, 5).toString(), "%PDF-");
+  const lu = await Pdf.lireSauvegardePdf(new Blob([await Pdf.exporterScoresPdf(t, true)]));
+  assert.deepEqual(lu.live, JSON.parse(JSON.stringify(t.live)));
+  assert.deepEqual(lu.clubs.map((c) => c.nom), t.clubs.map((c) => c.nom));
+  assert.equal(await Pdf.lireSauvegardePdf(new Blob(["%PDF-1.3 un autre document"])), null);
+});
+
 test("page du club : jours restants, et une vieille réponse n'efface pas un score plus récent", () => {
   const le = (j) => new Date(`2027-01-${j}T21:30:00Z`); // 22 h 30 à Paris
   assert.deepEqual(["12", "14", "15", "16"].map((j) => P.joursRestants("2027-01-15", le(j))), [3, 1, 0, -1]);

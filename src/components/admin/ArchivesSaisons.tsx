@@ -191,7 +191,7 @@ function Partie({ db, a, p, onEmargement, acces }: { db: DB; a: SeasonArchive; p
       <ul>
         {(a.interclubs ?? []).map((t) => {
           const boutons: BoutonDocument[] = t.live ? [
-            { libelle: "Classement", action: async () => (await import("@/lib/interclubPdf")).exporterResultatsPdf(t) },
+            { libelle: "Classement", action: async () => { await (await import("@/lib/interclubPdf")).exporterResultatsPdf(t); } },
             { libelle: "Scores", action: async () => { await (await import("@/lib/interclubPdf")).exporterScoresPdf(t); } },
           ] : [];
           return (

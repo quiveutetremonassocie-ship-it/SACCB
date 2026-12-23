@@ -465,7 +465,7 @@ export default function InterclubsAdmin({
                     </div>
                   </Champ>
 
-                  <Champ label="Déroulement (horaires, format, règles…) — remplace les pointillés">
+                  <Champ label="Déroulement (horaires, format, règles…) — remplace les pointillés (une ligne pas complétée n'est pas montrée aux clubs)">
                     {!readOnly && (
                       <button
                         type="button"
@@ -838,7 +838,7 @@ export default function InterclubsAdmin({
             clubs = clubs.map((c) => (c.binomes.length > (c.quota || 0) ? { ...c, quota: c.binomes.length } : c));
             return enregistrerJourJ(tJourJ, live, manquants.length ? clubs : undefined, true);
           }}
-          onAjouterBinome={(clubId, b, live) => enregistrerJourJ(tJourJ, live, tJourJ.clubs.map((c) => (c.id === clubId ? { ...c, binomes: [...c.binomes, b], updatedAt: new Date().toISOString() } : c)))}
+          onAjouterBinome={(clubId, b, live) => enregistrerJourJ(tJourJ, live, tJourJ.clubs.map((c) => (c.id === clubId ? { ...c, binomes: [...c.binomes, b], quota: Math.max(c.quota || 0, c.binomes.length + 1), updatedAt: new Date().toISOString() } : c)))}
         />
       )}
     </div>

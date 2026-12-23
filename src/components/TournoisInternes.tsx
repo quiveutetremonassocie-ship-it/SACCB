@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trophy, Loader2, Radio, Check, Users, CalendarDays, Lock, KeyRound } from "lucide-react";
 import { membreInterne, MembreInterneReponse, TournoiInterneVue } from "@/lib/db";
-import { LiveMatch, joueursCourts, nomsCourtsUniques } from "@/lib/types";
+import { LiveMatch, joueursCourts, nomsCourtsUniques, equipesCourtes } from "@/lib/types";
 import { LiveBoard } from "./live/LiveBoard";
 import ReglementTournoi from "./live/ReglementTournoi";
 import { MesMatchs } from "./InterclubPage";
 import { premierDuMois } from "@/lib/premierDuMois";
-import { suiviVersions } from "@/lib/interclubPage";
+import { suiviVersions, deroulementVisible } from "@/lib/interclubPage";
 
 const TYPE_LABEL: Record<string, string> = { Mixte: "Double mixte", Hommes: "Double hommes", Femmes: "Double dames", Libre: "Double libre" };
 const dateFr = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) : iso);
@@ -204,7 +204,9 @@ function CarteTournoi({
   const [partenaire, setPartenaire] = useState("");
   const [niveau, setNiveau] = useState(t.niveaux.length === 1 ? t.niveaux[0] : "");
   const [voirInscrits, setVoirInscrits] = useState(false);
-  const live = t.live;
+  // Noms affichés « Prénom N. » (aussi pour « saisi par … », où un binôme remplace le club)
+  const equipes = t.live ? equipesCourtes(t.live.equipes) : {};
+  const live = t.live && { ...t.live, equipes, clubs: Object.fromEntries(Object.entries(equipes).map(([id, e]) => [id, `${e.joueur1} / ${e.joueur2}`])) };
   const complet = t.nbBinomes >= t.quota;
   const statut = live
     ? live.termine ? { txt: "Terminé", cls: "bg-amber-100 text-amber-800" } : { txt: "🔴 En cours", cls: "bg-red-100 text-red-700" }
@@ -319,10 +321,10 @@ function CarteTournoi({
           </div>
         )}
 
-        {t.deroulement && !live && (
+        {deroulementVisible(t.deroulement || "") && !live && (
           <details className="text-sm">
             <summary className="cursor-pointer font-semibold text-[#0F1B26]">Déroulement</summary>
-            <p className="mt-2 whitespace-pre-line text-slate-600">{t.deroulement}</p>
+            <p className="mt-2 whitespace-pre-line text-slate-600">{deroulementVisible(t.deroulement)}</p>
           </details>
         )}
         <ReglementTournoi programme={t.programme} phases={live?.phases} interne />

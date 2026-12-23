@@ -19,7 +19,7 @@ export function NomEquipe({ id, equipes, compact, grand }: { id: string; equipes
   if (!e) return <span className="text-slate-400 italic">Équipe retirée</span>;
   return (
     <span className="min-w-0">
-      <span className={`block truncate font-semibold ${grand ? "text-lg" : "text-sm"} ${e.mine ? "text-emerald-700" : "text-slate-800"}`}>
+      <span className={`font-semibold ${grand ? "block truncate text-lg" : "line-clamp-2 break-words leading-snug text-sm"} ${e.mine ? "text-emerald-700" : "text-slate-800"}`}>
         {e.joueur1} / {e.joueur2}
       </span>
       {!compact && (
@@ -84,13 +84,15 @@ export function ScoreForm({
   }
 
   const ligne = (id: string, vals: string[], set: (v: string[]) => void) => (
-    <div className="flex items-center gap-2">
-      <div className="flex-1 min-w-0"><NomEquipe id={id} equipes={equipes} compact /></div>
+    <div className={`flex items-center gap-2 ${nbSets > 1 ? "flex-wrap justify-end sm:flex-nowrap" : ""}`}>
+      {/* (3 sets sur téléphone : le nom au-dessus des cases, sinon il n'a plus de place) */}
+      <div className={`flex-1 min-w-0 ${nbSets > 1 ? "basis-full sm:basis-0" : ""}`}><NomEquipe id={id} equipes={equipes} compact /></div>
       {vals.map((v, i) => (
         <input
           key={i}
           inputMode="numeric"
-          className="w-12 h-10 rounded-lg border border-slate-300 text-center text-lg font-bold focus:border-[#0F1B26] focus:outline-none"
+          aria-label={`Points ${equipes[id] ? `${equipes[id].joueur1} / ${equipes[id].joueur2}` : ""}${nbSets > 1 ? `, set ${i + 1}` : ""}`}
+          className="shrink-0 w-12 h-10 rounded-lg border border-slate-300 text-center text-lg font-bold focus:border-[#0F1B26] focus:outline-none"
           value={v}
           placeholder={nbSets > 1 && i === 2 ? "–" : "0"}
           onChange={(e) => { const c = [...vals]; c[i] = e.target.value.replace(/\D/g, "").slice(0, 2); set(c); setErr(null); }}

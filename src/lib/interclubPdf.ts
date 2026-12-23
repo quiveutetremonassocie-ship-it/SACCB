@@ -29,7 +29,16 @@ const BLEU: [number, number, number] = [30, 58, 95];
 // La police standard du PDF ne connaît pas les lettres en exposant (2ᵉ, 1ʳᵉ) ni les emojis
 const pdfTexte = (x: string) => x.replace(/\u1D49/g, "e").replace(/\u02B3/g, "r").replace(/[\p{Extended_Pictographic}\u{FE0F}]/gu, "").trim();
 
-export async function exporterResultatsPdf(t: InterClub) {
+/** Titre sur une seule ligne : un nom de tournoi long est écrit plus petit (il passait par-dessus la date) */
+function titre(doc: { setFontSize(n: number): unknown; getTextWidth(s: string): number; text(s: string, x: number, y: number): unknown }, texte: string) {
+  let taille = 18;
+  doc.setFontSize(taille);
+  while (taille > 9 && doc.getTextWidth(texte) > 182) doc.setFontSize(--taille);
+  while (doc.getTextWidth(texte) > 182) texte = texte.replace(/.…?$/, "…");
+  doc.text(texte, 14, 18);
+}
+
+export async function exporterResultatsPdf(t: InterClub, apercu = false): Promise<ArrayBuffer | void> {
   const live = t.live;
   if (!live) return;
   const { jsPDF } = await import("jspdf");
@@ -41,15 +50,14 @@ export async function exporterResultatsPdf(t: InterClub) {
   const finY = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
 
   // En-tête
-  doc.setFontSize(18);
   doc.setTextColor(...BLEU);
-  doc.text(pdfTexte(t.name), 14, 18, { maxWidth: 182 });
+  titre(doc, pdfTexte(t.name));
   doc.setFontSize(10);
   doc.setTextColor(90);
   const date = t.date ? premierDuMois(new Date(t.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })) : "";
   doc.text(pdfTexte([date, t.salleNom].filter(Boolean).join(" · ")), 14, 25);
   doc.text(`${Object.keys(eq).length} équipes · ${t.clubs.length} clubs · ${live.termine ? "résultats définitifs" : "résultats provisoires"}`, 14, 30);
-  let y = 36;
+  let y = 39;
 
   // Classement final
   const derniere = live.phases[live.phases.length - 1];
@@ -80,6 +88,7 @@ export async function exporterResultatsPdf(t: InterClub) {
     doc.text(`SACCB — Sainte-Adresse Club Compétition Badminton · généré le ${new Date().toLocaleString("fr-FR")} · page ${i}/${n}`, 14, 290);
   }
   const fichier = t.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").toLowerCase();
+  if (apercu) return doc.output("arraybuffer");
   doc.save(`resultats_${fichier || "tournoi"}.pdf`);
 }
 
@@ -102,9 +111,8 @@ export async function exporterScoresPdf(t: InterClub, apercu = false): Promise<A
   };
   doc.setProperties({ title: `${t.name} - scores`, keywords: MARQUEUR + versBase64(JSON.stringify(copie)) });
 
-  doc.setFontSize(18);
   doc.setTextColor(...BLEU);
-  doc.text(pdfTexte(`${t.name} — tous les scores`), 14, 18);
+  titre(doc, pdfTexte(`${t.name} — tous les scores`));
   doc.setFontSize(10);
   doc.setTextColor(90);
   doc.text(`Relevé du ${new Date().toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })} · ${live.phases.length} tour(s) · ${live.termine ? "tournoi terminé" : "tournoi en cours"}`, 14, 25);
@@ -117,6 +125,7 @@ export async function exporterScoresPdf(t: InterClub, apercu = false): Promise<A
     doc.text(pdfTexte(`${ph.nom} — ${formatTexte(ph.format)}`), 14, y);
     y += 4;
     for (const p of ph.poules) {
+      if (y > 248) { doc.addPage(); y = 14; } // (jamais un titre de poule tout seul en bas de page)
       const lignes = p.matchs.map((m, i) => {
         const score = m.forfait
           ? `Forfait de ${eq[m.forfait]?.joueur1 || "?"} / ${eq[m.forfait]?.joueur2 || "?"}`

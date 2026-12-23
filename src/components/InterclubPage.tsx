@@ -5,7 +5,7 @@ import { CalendarDays, MapPin, Navigation, Users, Trophy, Clock, Plus, Trash2, C
 import { interclubCall, interclubScore, interclubEffacerScore, interclubContester, InterclubPage as PageData } from "@/lib/db";
 import { LiveMatch, LivePhase } from "@/lib/types";
 import { matchJoue, classementGeneral, classementFinal, formatTexte } from "@/lib/interclubLive";
-import { joursRestants, suiviVersions } from "@/lib/interclubPage";
+import { joursRestants, suiviVersions, deroulementVisible } from "@/lib/interclubPage";
 import { LiveBoard, ScoreForm, NomEquipe, texteScore, EtatMatch } from "./live/LiveBoard";
 import EcranGeant from "./live/EcranGeant";
 import ReglementTournoi from "./live/ReglementTournoi";
@@ -366,7 +366,7 @@ export default function InterclubPage() {
         <div className="max-w-md mx-auto bg-white rounded-3xl p-8 text-center shadow-2xl my-24">
           <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
           <p className="font-bold text-slate-800 text-lg mb-2">Pas de connexion</p>
-          <p className="text-slate-600 text-sm">Votre lien est bon, mais le téléphone n&apos;arrive pas à joindre le site. Vérifiez votre réseau : la page s&apos;ouvrira toute seule dès qu&apos;il revient.</p>
+          <p className="text-slate-600 text-sm">Votre lien est bon, mais le téléphone n&apos;arrive pas à joindre le site. Vérifiez votre réseau : la page s&apos;ouvrira toute seule dès qu&apos;il revient.{Object.keys(attente).length > 0 && " Les scores pas encore envoyés sont gardés sur ce téléphone."}</p>
           <button onClick={() => { setPage(null); charger(token, lireCode(token)); }} className="btn-primary mt-5">Réessayer</button>
         </div>
       </Fond>
@@ -390,6 +390,7 @@ export default function InterclubPage() {
   }
 
   const restants = t.dateLimit ? joursRestants(t.dateLimit) : null;
+  const deroulement = deroulementVisible(t.deroulement || "");
   const mapQuery = encodeURIComponent([t.salleNom, t.salleAdresse].filter(Boolean).join(", "));
   const totalEquipes = club.binomes.length + (page.autres || []).reduce((s, c) => s + c.equipes, 0);
 
@@ -654,12 +655,12 @@ export default function InterclubPage() {
           {/* 📌 Règlement épinglé */}
           <ReglementTournoi programme={t.programme} phases={page.live?.phases} />
 
-          {t.deroulement && (
+          {deroulement && (
             <div className="bg-white rounded-3xl shadow-2xl p-5">
               <p className="text-xs uppercase tracking-widest text-slate-400 font-semibold mb-2 flex items-center gap-1.5">
                 <Trophy className="w-4 h-4 text-amber-500" /> Déroulement
               </p>
-              <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">{t.deroulement}</p>
+              <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">{deroulement}</p>
             </div>
           )}
 
@@ -739,9 +740,9 @@ export function MesMatchs({
     const enEdition = edition === m.id;
     const adversaire = m.a === moi ? m.b : m.a;
     return (
-      <div key={m.id} className={`rounded-2xl border p-3 ${valide ? "border-emerald-200 bg-emerald-50/50" : conteste ? "border-red-300 bg-red-50" : saisiParAdversaire ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white"}`}>
-        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 mb-2">
-          <span className="truncate">contre <span className="font-semibold text-slate-700">{live.equipes[adversaire] ? `${live.equipes[adversaire].joueur1} / ${live.equipes[adversaire].joueur2}` : "—"}</span>{live.equipes[adversaire] ? ` (${live.equipes[adversaire].club})` : ""}</span>
+      <div key={m.id} className={`min-w-0 rounded-2xl border p-3 ${valide ? "border-emerald-200 bg-emerald-50/50" : conteste ? "border-red-300 bg-red-50" : saisiParAdversaire ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white"}`}>
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mb-2">
+          <span className="min-w-0 break-words">contre <span className="font-semibold text-slate-700">{live.equipes[adversaire] ? `${live.equipes[adversaire].joueur1} / ${live.equipes[adversaire].joueur2}` : "—"}</span>{live.equipes[adversaire] && live.equipes[adversaire].club !== live.equipes[moi]?.club ? ` (${live.equipes[adversaire].club})` : ""}</span>
           <EtatMatch m={m} clubs={live.clubs} />
         </div>
         {(!matchJoue(m) || enEdition) && !valide && !conteste ? (
@@ -777,9 +778,9 @@ export function MesMatchs({
               </div>
             )}
             {saisiParNous && (
-              <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+              <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-slate-500">
                 <span>{live.equipes[adversaire]?.mine ? "Vos deux binômes : la table de marque validera ce score" : m.corrige ? "Correction envoyée : l'autre équipe doit confirmer ou contester" : "En attente de confirmation de l'adversaire"}</span>
-                <span className="flex gap-3">
+                <span className="flex gap-3 shrink-0 whitespace-nowrap">
                   <button onClick={() => setEdition(m.id)} className="text-blue-600 font-semibold hover:underline">Modifier</button>
                   <button onClick={() => effacer(m)} className="text-red-600 font-semibold hover:underline">{m.corrige ? "Annuler" : "Supprimer"}</button>
                 </span>
@@ -792,7 +793,7 @@ export function MesMatchs({
   };
 
   return (
-    <section className="bg-white rounded-3xl shadow-2xl p-5 md:p-6">
+    <section className="bg-white rounded-3xl shadow-2xl p-4 sm:p-5 md:p-6">
       <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
         <h2 className="text-xl font-bold text-[#0F1B26]">Vos binômes — {ph.nom}</h2>
         <p className="text-xs text-slate-500">{formatTexte(ph.format)}</p>
@@ -806,12 +807,13 @@ export function MesMatchs({
           const matchs = poule.matchs.filter((m) => m.a === id || m.b === id);
           const valides = matchs.filter(estValide).length;
           const aSaisir = matchs.filter((m) => !matchJoue(m)).length;
-          const aConfirmer = matchs.filter((m) => !estValide(m) && matchJoue(m) && m.par !== clubId).length;
+          const aConfirmer = matchs.filter((m) => !estValide(m) && matchJoue(m) && m.par !== clubId && m.conteste !== true).length;
+          const contestes = matchs.filter((m) => !estValide(m) && m.conteste === true).length;
           const place = general.indexOf(id) + 1;
           const deplie = ouvert === id;
           return (
             <div key={id} className={`rounded-2xl border overflow-hidden ${deplie ? "border-[#0F1B26]/40 shadow" : "border-slate-200"}`}>
-              <button onClick={() => basculer(id)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-slate-50">
+              <button onClick={() => basculer(id)} className="w-full flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 px-3 sm:px-4 py-3 text-left hover:bg-slate-50">
                 <span className="w-12 h-12 shrink-0 rounded-xl bg-gradient-to-br from-[#0F1B26] to-emerald-600 text-white flex flex-col items-center justify-center leading-none" title="Place provisoire dans le tournoi">
                   {classementVisible && place > 0 ? (
                     <span className="font-bold whitespace-nowrap">
@@ -826,15 +828,17 @@ export function MesMatchs({
                   )}
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block font-bold text-slate-800 truncate">{e ? `${e.joueur1} / ${e.joueur2}` : "—"}</span>
+                  <span className="block font-bold text-slate-800 leading-tight break-words">{e ? `${e.joueur1} / ${e.joueur2}` : "—"}</span>
                   <span className="block text-[11px] text-slate-500">
                     {poule.nom} · {valides}/{matchs.length} matchs validés
                   </span>
                 </span>
-                <span className="flex flex-col items-end gap-1 shrink-0">
+                {/* (téléphone : sur sa propre ligne, pour laisser la place au nom) */}
+                <span className="order-last basis-full sm:order-none sm:basis-auto flex flex-wrap sm:flex-col sm:items-end gap-1 shrink-0">
                   {aConfirmer > 0 && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">⚠ {aConfirmer} à confirmer</span>}
+                  {contestes > 0 && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">❓ {contestes} contesté{contestes > 1 ? "s" : ""}</span>}
                   {aSaisir > 0 && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{aSaisir} à jouer</span>}
-                  {aConfirmer === 0 && aSaisir === 0 && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ terminé</span>}
+                  {aConfirmer === 0 && aSaisir === 0 && contestes === 0 && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ terminé</span>}
                 </span>
                 {deplie ? <ChevronUp className="w-5 h-5 text-slate-400 shrink-0" /> : <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" />}
               </button>

@@ -775,6 +775,13 @@ export function binomeCourt(joueurs: string, courts: Map<string, string>): strin
   return (joueurs || "").split(/(\s*[\/&,+]\s*)/).map((part, i) => (i % 2 === 1 ? part : courts.get(part.trim()) ?? nomCourt(part))).join("");
 }
 
+/** Équipes d'un tournoi entre adhérents, affichées « Prénom N. » (les pages des clubs invités gardent les noms complets) */
+export function equipesCourtes<E extends { joueur1: string; joueur2: string }>(equipes: Record<string, E>): Record<string, E> {
+  const courts = nomsCourtsUniques(Object.values(equipes).flatMap((e) => [e.joueur1, e.joueur2]));
+  const court = (n: string) => courts.get((n || "").trim()) ?? n;
+  return Object.fromEntries(Object.entries(equipes).map(([id, e]) => [id, { ...e, joueur1: court(e.joueur1), joueur2: court(e.joueur2) }]));
+}
+
 // 👕 Tailles de t-shirt : catalogue complet (ordre d'affichage) et tailles proposées par défaut
 export const TSHIRT_SIZES_ALL = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
 export const TSHIRT_SIZES_DEFAULT = ["XS", "S", "M", "L", "XL"];

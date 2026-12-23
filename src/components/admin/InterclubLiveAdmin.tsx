@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X, Shuffle, Rocket, Copy, Check, ExternalLink, RefreshCw, ChevronRight, Flag, Undo2, Trash2, Pencil, ClipboardList, Monitor } from "lucide-react";
-import { InterClub, InterClubBinome, InterClubLive, LiveFormat, LiveMatch, LivePhase, INTERCLUB_NIVEAUX } from "@/lib/types";
+import { InterClub, InterClubBinome, InterClubLive, LiveFormat, LiveMatch, LivePhase, INTERCLUB_NIVEAUX, equipesCourtes } from "@/lib/types";
 import { interclubSauvegardeMail } from "@/lib/db";
 import {
   equipesDuTournoi, genererBrassage, genererPhaseSuivante, matchsPoule, matchJoue, phaseTerminee, formatTexte,
@@ -50,7 +50,7 @@ export default function InterclubLiveAdmin({
 }) {
   const live = t.live;
   const eqs = useMemo(() => equipesDuTournoi(t), [t]);
-  const equipes: EquipesMap = eqs;
+  const equipes: EquipesMap = useMemo(() => (t.interne ? equipesCourtes(eqs) : eqs), [t.interne, eqs]);
   // « Saisi par » : un club (inter-clubs) ou un binôme (tournoi interne)
   const clubs = useMemo(() => Object.fromEntries([
     ...t.clubs.map((c) => [c.id, c.nom]),
@@ -63,7 +63,9 @@ export default function InterclubLiveAdmin({
   // ── Préparation (avant le lancement) ──
   // 📋 Le programme prévu dans la fiche du tournoi fournit les réglages de chaque tour
   const programme = t.programme || [];
-  const [nbPoules, setNbPoules] = useState(Math.max(1, Math.min(programme[0]?.poules ?? Math.round(nbEquipes / 5), Math.floor(nbEquipes / 2) || 1)));
+  // (calculé à chaque affichage : des binômes peuvent encore s'inscrire pendant que cet écran est ouvert)
+  const [poulesChoisies, setNbPoules] = useState<number | null>(null);
+  const nbPoules = poulesPossibles(poulesChoisies ?? programme[0]?.poules ?? Math.round(nbEquipes / 5), nbEquipes);
   const [format1, setFormat1] = useState<LiveFormat>(programme[0]?.format ?? { sets: 1, points: 12, cassant: true });
   const [modifier1, setModifier1] = useState(programme.length === 0);
   const [brouillon, setBrouillon] = useState<LivePhase | null>(null);
@@ -138,15 +140,18 @@ export default function InterclubLiveAdmin({
     if (live?.termine && mailAuto) sauvegarderParMail.current().catch(() => {});
   }, [live?.termine]); // eslint-disable-line react-hooks/exhaustive-deps // tour choisi dans « Prendre la main » (défaut : en cours)
 
-  // 🔄 Les scores saisis par les clubs arrivent toutes les 5 s
+  // 🔄 Les scores saisis par les clubs arrivent toutes les 5 s ; avant le lancement, les derniers binômes inscrits dès
+  // l'ouverture de cet écran puis toutes les 15 s
   useEffect(() => {
-    if (!live || !onRefresh) return;
+    if (!onRefresh) return;
     let enCours = false;
-    const iv = setInterval(() => {
+    const lire = () => {
       if (document.hidden || enCours) return;
       enCours = true;
       onRefresh().catch(() => {}).finally(() => { enCours = false; });
-    }, 5000);
+    };
+    lire();
+    const iv = setInterval(lire, live ? 5000 : 15_000);
     return () => clearInterval(iv);
   }, [!!live, onRefresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
