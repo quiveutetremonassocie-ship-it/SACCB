@@ -133,3 +133,18 @@ test("phare : la page de chargement (cachée) ne porte pas les mêmes dégradés
   assert.match(lire("src/components/decor/Logo.tsx"), /FALAISE_CHARGEMENT = D\.falaise\.replace\(\/qs-\(feu\|eclat\)\/g/);
   assert.ok(!/\$\{D\.falaise\}/.test(lire("src/components/decor/Logo.tsx")));
 });
+
+test("admin : les mêmes bâtiments que l'accueil en haut de l'écran, sur téléphone aussi (église, mairie, estacade, phare)", () => {
+  const decor = lire("src/components/decor/Paysage.tsx"), css = lire("src/app/paysage.css"), panneau = lire("src/components/admin/AdminPanel.tsx");
+  const admin = decor.slice(decor.indexOf("export function PaysageAdmin"));
+  for (const d of ["falaise", "ville", "estacade", "plage", "bat1"]) assert.ok(admin.includes(`\${D.${d}}`), d);
+  const tel = css.slice(css.indexOf("/* Téléphone et tablette : le paysage passe sous le titre"), css.indexOf("(max-width: 1023px) and (max-height: 520px)"));
+  assert.ok(tel.length > 300);
+  for (const regle of tel.match(/[^{}]+\{[^{}]*display: none[^{}]*\}/g) || []) assert.ok(!/\.(ville|estacade|falaise|plage)/.test(regle), regle);
+  // La mairie ne doit pas repasser derrière les cabines : la plage reste plus étroite que la ville
+  const largeur = (nom) => Number(tel.match(new RegExp(`\\.${nom} \\{[^}]*width: (\\d+)px`))[1]);
+  assert.ok(largeur("plage") <= largeur("ville") * 0.85);
+  // iPhone : la bande derrière l'heure reprend la couleur unie du haut de l'admin, donc celle du ciel
+  assert.match(css, /\.qs-cap \{[^}]*background: var\(--c1\) linear-gradient/);
+  assert.match(panneau, /admin-shell fixed inset-0[^>]*backgroundColor: "var\(--c1\)"/);
+});

@@ -672,7 +672,7 @@ export default function AdminPanel({
   );
 
   return (
-    <div className="admin-shell fixed inset-0 z-[2000] bg-slate-50 flex">
+    <div className="admin-shell fixed inset-0 z-[2000] flex" style={{ backgroundColor: "var(--c1)" }}>
       {/* ── Menu latéral (ordinateur) ── */}
       <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-encre text-white">
         {enteteMenu}
@@ -723,7 +723,7 @@ export default function AdminPanel({
         {/* ── Contenu de la page ── */}
         <main
           ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto overflow-x-hidden"
+          className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50"
           style={{ WebkitOverflowScrolling: "touch", overscrollBehavior: "contain" }}
         >
           <div className="max-w-6xl mx-auto p-3 md:p-6 pb-24 md:pb-10 space-y-4">

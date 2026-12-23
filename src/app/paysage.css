@@ -247,7 +247,8 @@
 .qs-carte { color: var(--ht); background: linear-gradient(var(--c1), var(--c2) 60%, var(--c3)); }
 
 /* ─── Admin ─── */
-.qs-cap { position: relative; color: var(--ht); background: linear-gradient(var(--c1), var(--c2) 46%, var(--c3)); }
+/* (la couleur unie sous le dégradé sert à l'iPhone : il la reprend derrière l'heure, tout en haut de l'écran) */
+.qs-cap { position: relative; color: var(--ht); background: var(--c1) linear-gradient(var(--c1), var(--c2) 46%, var(--c3)); }
 .qs-cap .rond { position: relative; z-index: 1; min-width: 46px; width: 46px; height: 46px; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; background: var(--btn); color: var(--btnt); }
 .qs-cap .rond:hover { box-shadow: 0 0 0 3px var(--btnt); }
 /* Même paysage du bord gauche du menu au bord droit de la page */
@@ -257,9 +258,9 @@
 .qs-cap .qs-decor .pluie i { --t: 9 !important; animation-name: qs-tombe-bas; }
 .qs-cap .qs-decor .pluie i:nth-child(3n) { --t: 6 !important; }
 @keyframes qs-tombe-bas { from { transform: translate(0, -10px) rotate(0); } to { transform: translate(var(--v), 190px) rotate(300deg); } }
-.qs-cap .qs-decor .mer .plage { right: 0; bottom: calc(100% - 10px); width: 140px; }
+.qs-cap .qs-decor .mer .plage { right: 0; bottom: calc(100% - 10px); width: 118px; }
 .qs-cap .qs-decor .mer .ville { right: 0; bottom: calc(100% - 3px); width: 146px; max-width: none; }
-.qs-cap .qs-decor .mer .estacade { right: 118px; bottom: calc(100% - 8px); width: 104px; }
+.qs-cap .qs-decor .mer .estacade { right: 112px; bottom: calc(100% - 8px); width: 104px; }
 .qs-cap .qs-decor .mer .astre, [data-saison="ete"] .qs-cap .qs-decor .mer .astre, [data-saison="hiver"] .qs-cap .qs-decor .mer .astre { left: auto; right: 430px; top: auto; bottom: calc(100% + 26px); width: 44px; height: 44px; }
 .qs-cap .qs-decor .mer .falaise { display: none; }
 .qs-cap .qs-decor .mer .bat { left: auto; right: 330px; bottom: calc(100% - 9px); width: 38px; }
@@ -279,17 +280,19 @@
   .qs-cap.qs-cap-page { padding-right: 172px; }
 }
 @media (min-width: 1024px) and (max-width: 1240px) { .qs-cap-page .qs-decor .mer .astre { display: none; } }
-/* Téléphone et tablette : le paysage passe sous le titre */
+/* Téléphone et tablette : le paysage passe sous le titre, avec les mêmes bâtiments que l'accueil (église, mairie, estacade) */
 @media (max-width: 1023px) {
   .qs-cap .qs-decor .mer { height: 24px; }
-  .qs-cap-page { min-height: 142px; }
+  .qs-cap-page { min-height: 172px; }
   .qs-cap-page .qs-decor .mer .falaise { display: block; width: 92px; }
-  .qs-cap-page .qs-decor .mer .plage { right: 0; bottom: calc(100% - 9px); width: 112px; }
-  .qs-cap-page .qs-decor .mer .ville { right: 0; bottom: calc(100% - 3px); width: 80px; }
-  .qs-cap-page .qs-decor .mer .bat { right: auto; left: 36%; width: 28px; }
-  .qs-cap-page .qs-decor .mer .astre, .qs-cap-page .qs-decor .mer .estacade { display: none; }
+  .qs-cap-page .qs-decor .mer .plage { right: 0; bottom: calc(100% - 9px); width: 92px; }
+  .qs-cap-page .qs-decor .mer .ville { right: 0; bottom: calc(100% - 3px); width: 118px; }
+  .qs-cap-page .qs-decor .mer .estacade { right: 90px; bottom: calc(100% - 7px); width: 92px; }
+  .qs-cap-page .qs-decor .mer .bat { right: auto; left: 27%; width: 28px; }
+  .qs-cap-page .qs-decor .mer .astre { display: none; }
 }
-@media (max-width: 1023px) and (max-height: 520px) { .qs-cap-page { min-height: 92px; } .qs-cap-page .qs-decor .mer .falaise, .qs-cap-page .qs-decor .mer .plage, .qs-cap-page .qs-decor .mer .ville { display: none; } }
+@media (min-width: 768px) and (max-width: 1023px) { .qs-cap-page { min-height: 184px; } }
+@media (max-width: 1023px) and (max-height: 520px) { .qs-cap-page { min-height: 92px; } .qs-cap-page .qs-decor .mer .falaise, .qs-cap-page .qs-decor .mer .plage, .qs-cap-page .qs-decor .mer .ville, .qs-cap-page .qs-decor .mer .estacade { display: none; } }
 /* Petits boutons à icône dans les tableaux de l'admin */
 .admin-shell td .btn-primary, .admin-shell td .btn-ghost, .admin-shell td .btn-danger, .admin-shell td .btn-accent { min-height: 36px; min-width: 36px; }
 .admin-shell aside nav { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.4) transparent; }
