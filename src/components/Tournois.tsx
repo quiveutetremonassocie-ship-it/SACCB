@@ -160,7 +160,9 @@ export default function Tournois({
   membreNoms = [],
   readOnly = false,
   titrePrincipal = false,
+  etat = "ok",
 }: {
+  etat?: "ok" | "chargement" | "erreur"; // tant que la liste n'est pas arrivée, on ne dit pas « aucun tournoi »
   titrePrincipal?: boolean; // page dédiée : ce titre est le titre principal de la page (h1, pour Google et les lecteurs d'écran)
   db: DB;
   memberSession: MemberSession | null;
@@ -204,7 +206,9 @@ export default function Tournois({
         {tab === "avenir" && (
           upcoming.length === 0 ? (
             <div className="border-t-[3px] border-[#0F1B26] py-10 text-slate-600 text-lg">
-              Aucun tournoi à venir pour le moment. Les prochains seront annoncés ici et par mail.
+              {etat === "ok" ? "Aucun tournoi à venir pour le moment. Les prochains seront annoncés ici et par mail."
+                : etat === "erreur" ? "Les tournois n'arrivent pas à se charger. Nouvel essai automatique dans quelques secondes…"
+                : "Chargement des tournois…"}
             </div>
           ) : (
             <div className="border-t-[3px] border-[#0F1B26]">

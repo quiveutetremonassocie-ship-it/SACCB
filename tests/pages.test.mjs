@@ -20,6 +20,18 @@ test("accueil : avant l'arrivée des vraies infos, aucune saison ni état des in
   assert.ok(site.indexOf("setPublicCharge(true)") > site.indexOf("const d = await fetchPublicDB("), "connu seulement après la réponse du serveur");
 });
 
+test("serveur occupé ou en panne : jamais « aucun tournoi » ni de valeurs inventées ; on garde l'affichage et on réessaie", async () => {
+  const db = lire("src/lib/db.ts"), site = lire("src/components/Site.tsx").replace(/\r\n/g, "\n"), t = lire("src/components/Tournois.tsx");
+  const f = db.slice(db.indexOf("export async function fetchPublicDB("), db.indexOf("insc_open: d.insc_open ?? true"));
+  assert.ok(f.indexOf("if (!res.ok) throw") > 0 && f.indexOf("if (!res.ok) throw") < f.indexOf("await res.json()"), "une réponse d'erreur n'est pas lue comme des données");
+  const r = site.slice(site.indexOf("const refreshPublic = useCallback"), site.indexOf("const refreshPublicRef = useRef"));
+  assert.ok(r.includes("} catch {\n      if (n !=="), "cas du chargement raté");
+  const rate = r.slice(r.indexOf("} catch {\n      if (n !=="));
+  assert.ok(rate.includes("setTimeout(() => refreshPublicRef.current()") && !rate.includes("setDb("), "nouvel essai, sans toucher à ce qui est affiché");
+  assert.ok(rate.includes("essaisRef.current >= 10"), "nombre d'essais limité");
+  assert.match(t, /etat === "ok" \? "Aucun tournoi à venir/);
+});
+
 test("formulaire « Nous écrire » : texte de 16 px sur téléphone (sinon l'iPhone zoome tout seul quand on touche un champ)", () => {
   const f = lire("src/components/ContactForm.tsx");
   const cls = f.slice(f.indexOf("const inputCls"), f.indexOf("const formCls"));

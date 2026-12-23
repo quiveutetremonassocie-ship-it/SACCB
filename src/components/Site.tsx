@@ -148,8 +148,15 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   const demandePublicRef = useRef(0);
   const cleLecteur = (s: MemberSession | null) => (s ? `${s.email}|${s.membreId}` : "");
 
+  // 🔁 Chargement raté (réseau, serveur occupé) : on garde ce qui est affiché et on réessaie tout seul, de moins en moins souvent
+  const [publicErreur, setPublicErreur] = useState(false);
+  const essaisRef = useRef(0);
+  const nouvelEssaiRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(nouvelEssaiRef.current), []);
+
   const refreshPublic = useCallback(async () => {
     const n = ++demandePublicRef.current;
+    clearTimeout(nouvelEssaiRef.current);
     try {
       const s = sessionRef.current || getMemberSession();
       let code: string | undefined;
@@ -163,11 +170,21 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       setMembresCount(d.membresCount);
       setNbEngagementReserve(d.nbEngagementReserve ?? 0);
       setPublicCharge(true);
+      setPublicErreur(false);
+      essaisRef.current = 0;
       // Admin connecté : on ne mélange pas la version publique (filtrée) dans sa copie complète
       if (adminBaseRef.current) return;
       setDb((prev) => ({ ...prev, ...d, membres: prev.membres, factures: prev.factures }));
-    } catch {}
+    } catch {
+      if (n !== demandePublicRef.current) return;
+      setPublicErreur(true);
+      if (essaisRef.current >= 10) return;
+      const attente = Math.min(30_000, 4_000 * 2 ** essaisRef.current++) * (0.8 + Math.random() * 0.4); // (décalé : pas tous les téléphones en même temps)
+      nouvelEssaiRef.current = setTimeout(() => refreshPublicRef.current(), attente);
+    }
   }, []);
+  const refreshPublicRef = useRef(refreshPublic);
+  refreshPublicRef.current = refreshPublic;
 
   // Connexion / déconnexion d'un adhérent : recharger la bonne version (pas au tout premier affichage)
   useEffect(() => {
@@ -633,6 +650,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
             <Tournois
               key={memberSession?.membreId ?? "visiteur"}
               titrePrincipal={mode === "tournois"}
+              etat={publicCharge || adminBaseRef.current ? "ok" : publicErreur ? "erreur" : "chargement"}
               db={db}
               memberSession={displaySession}
               onLoginRequest={db.presentationMode ? () => {} : () => setMemberLoginOpen(true)}

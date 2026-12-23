@@ -25,6 +25,8 @@ export async function fetchPublicDB(lecteur?: { email: string; membreId: string;
       ? { action: "fetch_public", email: lecteur.email.toLowerCase().trim(), membreId: lecteur.membreId, code: lecteur.code || undefined, jeton: jetonSession(lecteur.email) }
       : { action: "fetch_public" }),
   });
+  // Serveur occupé ou en panne : une erreur, jamais des valeurs par défaut (« aucun tournoi », « inscriptions ouvertes »)
+  if (!res.ok) throw new Error("fetch_public " + res.status);
   const d = await res.json();
   return {
     insc_open: d.insc_open ?? true,

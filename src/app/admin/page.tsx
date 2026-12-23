@@ -365,9 +365,11 @@ export default function AdminPage() {
 
   async function enterVisitorMode() {
     setLoading(true);
-    const d = await fetchPublicDB();
-    setDb({ ...emptyDB(), ...d } as DB);
-    setVisitorMode(true);
+    try {
+      const d = await fetchPublicDB();
+      setDb({ ...emptyDB(), ...d } as DB);
+      setVisitorMode(true);
+    } catch { alert("Le site n'arrive pas à se charger. Réessaie dans un instant."); }
     setLoading(false);
   }
 
