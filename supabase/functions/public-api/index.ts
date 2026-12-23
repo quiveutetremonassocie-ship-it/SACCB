@@ -4810,6 +4810,7 @@ async function traiter(req: Request): Promise<Response> {
       // Nettoyer le flag de masquage (si présent) avant de sauvegarder
       delete (m as Record<string, unknown>)._codeHashed;
       const c = String(m.code || "");
+      const choisiParLeBureau = !!c && !isHashedCode(c); // adhérent ajouté à la main : son code est provisoire
       if (!c) {
         // Code masqué côté admin → restaurer l'ancien code (hashé) depuis la DB
         const old = oldMembresMap.get(String(m.id || ""));
@@ -4827,7 +4828,7 @@ async function traiter(req: Request): Promise<Response> {
       if (ancienne?.vuLe) m.vuLe = ancienne.vuLe;
       else delete m.vuLe;
       // 🔑 Code provisoire : pareil, un écran admin ouvert avant la réinitialisation ne doit pas effacer la marque
-      if (ancienne?.codeJustReset) m.codeJustReset = true;
+      if (choisiParLeBureau || ancienne?.codeJustReset) m.codeJustReset = true;
       else delete m.codeJustReset;
       // 📜 Preuve d'acceptation des CGV : jamais effacée ni inventée depuis l'admin
       if (ancienne?.conditionsAcceptees) m.conditionsAcceptees = ancienne.conditionsAcceptees;
@@ -6956,7 +6957,7 @@ async function traiter(req: Request): Promise<Response> {
     // 🔒 SÉCURITÉ : on génère TOUJOURS un nouveau code aléatoire pour l'envoi de bienvenue
     // (les codes en base sont hashés, on ne peut plus les récupérer)
     const membreCode = code6Chiffres();
-    membres[membreIdx] = { ...membre, code: await hashCode(membreCode) };
+    membres[membreIdx] = { ...membre, code: await hashCode(membreCode), codeJustReset: true }; // 🔑 à changer dès la première connexion
     currentData.membres = membres;
     await saveDB(currentData);
 
@@ -7009,14 +7010,13 @@ async function traiter(req: Request): Promise<Response> {
                   <li>Rendez-vous sur <a href="https://saccb.fr" style="color: #1e3a5f; font-weight: bold;">saccb.fr</a></li>
                   <li>Cliquez sur <strong>«&nbsp;Espace adhérent&nbsp;»</strong> en haut de la page</li>
                   <li>Entrez votre email et votre code provisoire ci-dessus</li>
+                  <li>Choisissez votre propre code (8 caractères ou plus) : il remplace le code provisoire</li>
                 </ol>
               </div>
 
               <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px; margin: 16px 0;">
                 <p style="margin: 0; color: #166534; font-size: 13px;">
-                  💡 <strong>Changer votre code :</strong> une fois connecté, cliquez sur
-                  <em>«&nbsp;Changer mon code personnel&nbsp;»</em> dans votre espace.
-                  Vous pouvez aussi utiliser <em>«&nbsp;Code oublié ?&nbsp;»</em> sur la page de connexion.
+                  💡 <strong>Un oubli ?</strong> Touchez <em>«&nbsp;Code oublié ?&nbsp;»</em> sur la page de connexion pour choisir un nouveau code.
                 </p>
               </div>
 

@@ -266,6 +266,22 @@ test("code provisoire : demandé à CHAQUE connexion tant qu'il n'est pas chang�
   assert.equal((await connexion(marie)).json.ok, false, "le code provisoire ne marche plus");
 });
 
+test("code provisoire : un adhérent ajouté à la main doit aussi choisir le sien, avec ou sans mail de bienvenue", async () => {
+  const preuve = { trustToken: await verifier(ADMIN) };
+  const base = (await admin(ADMIN, "admin_fetch", preuve)).json.data;
+  const nouvelle = { id: "m-ajoutee", nom: "Alix Ajout", email: "alix@exemple.fr", tel: "0600000009", type: "Adulte", paymentMethod: "virement", code: "734512", ok: true, newsOptIn: false };
+  assert.equal((await admin(ADMIN, "admin_save", { ...preuve, base, data: { ...structuredClone(base), membres: [...base.membres, nouvelle] } })).json.ok, true);
+  assert.equal((await connexion({ email: "alix@exemple.fr", code: "734512" })).json.codeJustReset, true, "code donné de vive voix");
+  assert.ok(etat.base.membres.filter((m) => m.id !== "m-ajoutee").every((m) => m.codeJustReset === undefined), "les autres ne sont pas touchés");
+  assert.equal((await admin(ADMIN, "send_welcome", { ...preuve, membreId: "m-ajoutee" })).json.ok, true);
+  const html = mailsIntercepte().map((m) => m.htmlContent ?? m.html).at(-1);
+  assert.match(html, /Choisissez votre propre code \(8 caractères ou plus\)/);
+  const alix = { email: "alix@exemple.fr", code: html.match(/letter-spacing: 8px[^>]*>(\d{6})</)[1] };
+  assert.equal((await connexion(alix)).json.codeJustReset, true, "code du mail de bienvenue");
+  assert.equal((await appeler({ action: "change_code", email: alix.email, oldCode: alix.code, newCode: "MonVolant27" })).json.ok, true);
+  assert.equal((await connexion({ email: alix.email, code: "MonVolant27" })).json.codeJustReset, false);
+});
+
 test("code provisoire : « Code oublié » le remplace aussi, et un admin n'est jamais bloqué par cette étape", async () => {
   const marie = etat.base.membres.find((m) => m.email === "marie.secrete@exemple.fr");
   marie.codeJustReset = true;
