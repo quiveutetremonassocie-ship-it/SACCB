@@ -95,13 +95,20 @@ function AjusteEcran({ children, colonnes }: { children: React.ReactNode; colonn
     const el = contenu.current;
     if (!el) return;
     const calcul = () => {
-      const essai = (noms: "1" | "2") => {
+      const regler = (noms: "1" | "2", unMatchParLigne: boolean) => {
         el.dataset.noms = noms;
+        if (unMatchParLigne) el.style.setProperty("--matchs", "minmax(0, 1fr)"); else el.style.removeProperty("--matchs");
+      };
+      const placer = (t: { largeur: number; colonnes: number }) => {
+        el.style.width = t.largeur + "px";
+        el.style.setProperty("--colonnes", String(t.colonnes));
+      };
+      const essai = (noms: "1" | "2", unMatchParLigne = false) => {
+        regler(noms, unMatchParLigne);
         let mieux = { echelle: 0, hauteur: 0, largeur: LARGEURS[0], colonnes: 1 };
         for (const c of choix.split(",").map(Number)) for (const l of LARGEURS) {
           if (l < c * 370) continue; // colonnes trop étroites : noms coupés
-          el.style.width = l + "px";
-          el.style.setProperty("--colonnes", String(c));
+          placer({ largeur: l, colonnes: c });
           const h = el.scrollHeight, e = Math.min(window.innerWidth / l, window.innerHeight / h);
           if (e > mieux.echelle * 1.02) mieux = { echelle: e, hauteur: h, largeur: l, colonnes: c };
         }
@@ -110,10 +117,17 @@ function AjusteEcran({ children, colonnes }: { children: React.ReactNode; colonn
       // Noms longs sur 2 lignes (en entier), sauf si les textes devenaient nettement plus petits
       const uneLigne = essai("1"), deuxLignes = essai("2");
       const enEntier = deuxLignes.echelle >= uneLigne.echelle * 0.85;
-      const mieux = enEntier ? deuxLignes : uneLigne;
-      el.dataset.noms = enEntier ? "2" : "1";
-      el.style.width = mieux.largeur + "px";
-      el.style.setProperty("--colonnes", String(mieux.colonnes));
+      let mieux = enEntier ? deuxLignes : uneLigne;
+      regler(enEntier ? "2" : "1", false);
+      placer(mieux);
+      // Prénoms coupés dans la liste des matchs : un match par ligne, à la même condition
+      if ([...el.querySelectorAll<HTMLElement>("[data-match] .truncate")].some((x) => x.scrollWidth > x.clientWidth)) {
+        const parLigne = essai(enEntier ? "2" : "1", true);
+        const garde = parLigne.echelle >= uneLigne.echelle * 0.85;
+        if (garde) mieux = parLigne;
+        regler(enEntier ? "2" : "1", garde);
+        placer(mieux);
+      }
       setTaille((t) => (t.echelle === mieux.echelle && t.hauteur === mieux.hauteur && t.largeur === mieux.largeur ? t : mieux));
     };
     calcul();
@@ -210,13 +224,13 @@ function PouleTV({ poule, equipes, sets }: { poule: LivePoule; equipes: EquipesM
         </tbody>
       </table>
       {/* Matchs (compacts, sur deux colonnes si la place le permet) */}
-      <div className="grid gap-x-3 gap-y-1 px-3 py-2 bg-slate-50 border-t border-slate-200" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${sets === 1 ? 150 : 260}px, 1fr))` }}>
+      <div className="grid gap-x-3 gap-y-1 px-3 py-2 bg-slate-50 border-t border-slate-200" style={{ gridTemplateColumns: `var(--matchs, repeat(auto-fit, minmax(${sets === 1 ? 150 : 260}px, 1fr)))` }}>
         {poule.matchs.map((m) => {
           const w = vainqueur(m);
           const e1 = equipes[m.a], e2 = equipes[m.b];
           const court = (e?: { joueur1: string; joueur2: string }) => (e ? `${e.joueur1.split(" ")[0]}/${e.joueur2.split(" ")[0]}` : "—");
           return (
-            <div key={m.id} className="flex items-center gap-1.5 text-sm leading-tight min-w-0">
+            <div key={m.id} data-match className="flex items-center gap-1.5 text-sm leading-tight min-w-0">
               <span className={`w-2 h-2 rounded-full shrink-0 ${m.forfait ? "bg-red-500" : m.conteste && m.etat !== "valide" ? "bg-violet-500" : !matchJoue(m) ? "bg-slate-300" : m.etat === "valide" || m.par === "admin" ? "bg-emerald-500" : "bg-amber-400"}`} />
               <span className={`truncate ${w === m.a ? "font-bold" : w ? "text-slate-400" : ""}`}>{court(e1)}</span>
               <span className="shrink-0 font-mono font-bold text-[#0F1B26]">{matchJoue(m) ? m.sa!.map((v, i) => `${v}-${m.sb![i]}`).join(" ") : "–"}</span>
