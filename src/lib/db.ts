@@ -411,7 +411,7 @@ export const adminPrevenirReouverture = (adminEmail: string, adminCode: string, 
   appelServeur<{ envoyes?: number; reste?: number }>({ action: "admin_prevenir_reouverture", adminEmail, adminCode, op, id });
 
 // 🎄 Mails de fête
-export type MailFeteAdmin = { id: string; nom: string; emoji: string; date: string; objet: string; html: string; actif: boolean; mot: string };
+export type MailFeteAdmin = { id: string; nom: string; emoji: string; date: string; quand?: string; programme?: boolean; objet: string; html: string; actif: boolean; mot: string };
 export const adminMailsFetes = (adminEmail: string, adminCode: string, op: "voir" | "regler" | "essai", id = "", plus: { actif?: boolean; mot?: string } = {}) =>
   appelServeur<{ destinataires?: number; mails?: MailFeteAdmin[] }>({ action: "admin_mails_fetes", adminEmail, adminCode, op, id, ...plus });
 

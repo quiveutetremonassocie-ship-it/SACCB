@@ -718,6 +718,7 @@ type EmailPayload = {
   // compter les clics) sans qu'on puisse l'en empêcher : le mail a l'air d'un faux, et Gmail le rangeait dans « Promotions » (essai du 2026-12-22).
   resendDabord?: boolean;
   sansDecor?: boolean; // ce mail a déjà son propre décor (Noël, bonne année)
+  programme?: string; // heure de départ (ISO, UTC) : le service de mail garde le mail et l'envoie à cette heure-là
 };
 
 // Conditions de fallback : on retente sur Resend dès que Brevo nous lâche pour
@@ -761,6 +762,7 @@ async function callBrevo(brevoKey: string, payload: EmailPayload): Promise<Respo
   if (payload.attachments && payload.attachments.length) {
     body.attachment = payload.attachments.map((a) => ({ name: a.filename, content: a.content }));
   }
+  if (payload.programme) body.scheduledAt = payload.programme;
 
   return fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
@@ -787,6 +789,7 @@ async function callResend(resendKey: string, payload: EmailPayload): Promise<Res
   if (payload.attachments && payload.attachments.length) {
     body.attachments = payload.attachments;
   }
+  if (payload.programme) body.scheduled_at = payload.programme;
 
   return fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -1469,7 +1472,7 @@ async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Respo
     if (!s.cle) continue;
     try {
       const res = await s.envoyer();
-      if (res.ok || !shouldFallback(res.status)) return res;
+      if (res.ok || !(shouldFallback(res.status) || payload.programme)) return res; // (envoi programmé refusé : l'autre service essaie toujours)
       console.warn(`[email] ${s.nom} ${res.status}`);
       echec = res;
     } catch (err) {
@@ -2178,17 +2181,22 @@ function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
 // Pour arriver dans la boîte principale de Gmail et pas dans « Promotions » (20 essais le 2026-12-23), il faut les trois :
 // un objet tout simple (ni « Joyeux Noël », ni emoji, ni prénom), aucun lien « se désabonner » (on propose de répondre au mail), et l'envoi par Resend.
 // Le bandeau de couleur ne gêne pas. Ne rien changer ici sans refaire un essai.
-type MailFete = { id: string; nom: string; date: (annee: number) => string; emoji: string; objet: string; bandeau: string; couleur: string; titre: string; texte: string[]; fin: string };
+// 🕛 Ils arrivent à MINUIT PILE (demande du bureau). GitHub passe à n'importe quelle heure : dès 2 jours avant, le premier passage confie
+// les mails au service d'envoi avec l'heure de départ. S'il n'a pas pu, ils partent le jour même entre 9 h et 20 h.
+const FETES_AVANCE = 0; // jours
+const minuitParis = (date: string) => new Date(`${date}T00:00:00+01:00`).toISOString(); // (25 décembre et 1er janvier : toujours l'heure d'hiver)
+const quandFete = (f: MailFete, date: string) => `${f.nuit} ${date.slice(0, 4)}, à 00 h`;
+type MailFete = { id: string; nom: string; date: (annee: number) => string; nuit: string; emoji: string; objet: string; bandeau: string; couleur: string; titre: string; texte: string[]; fin: string };
 // (Seulement ces deux-là : choix du bureau le 2026-12-23, pour ne pas fatiguer les adhérents.)
 const MAILS_FETES: MailFete[] = [
   {
-    id: "noel", nom: "Joyeux Noël", date: (a) => `${a}-12-24`, emoji: "🎄", objet: "Un petit mot de votre bureau pour les fêtes", bandeau: "🎄 🎅 🎁", couleur: "#a3202b", titre: "Joyeux Noël !",
+    id: "noel", nom: "Joyeux Noël", date: (a) => `${a}-12-25`, nuit: "dans la nuit du 24 au 25 décembre", emoji: "🎄", objet: "Un petit mot de votre bureau pour les fêtes", bandeau: "🎄 🎅 🎁", couleur: "#a3202b", titre: "Joyeux Noël !",
     texte: [
       "Tout le bureau du SACCB vous souhaite un très joyeux Noël, à vous et à ceux que vous aimez. 🎁",
     ], fin: "Belles fêtes à tous 🎅",
   },
   {
-    id: "nouvelan", nom: "Bonne année", date: (a) => `${a}-01-01`, emoji: "🎆", objet: "Un petit mot de votre bureau pour la nouvelle année", bandeau: "🎆 🥂 🎉", couleur: "#1b2f6b", titre: "Bonne année {annee} !",
+    id: "nouvelan", nom: "Bonne année", date: (a) => `${a}-01-01`, nuit: "dans la nuit du 31 décembre au 1er janvier", emoji: "🎆", objet: "Un petit mot de votre bureau pour la nouvelle année", bandeau: "🎆 🥂 🎉", couleur: "#1b2f6b", titre: "Bonne année {annee} !",
     texte: [
       "Tout le bureau du SACCB vous souhaite une très belle année {annee}. 🥂",
       "La santé d'abord, de bons moments avec vos proches, et de beaux échanges sur le terrain.",
@@ -2233,15 +2241,15 @@ function destinatairesFete(d: Record<string, unknown>): { email: string; prenoms
   }
   return [...par].map(([email, prenoms]) => ({ email, prenoms })).sort((a, b) => (a.email < b.email ? -1 : 1));
 }
-/** Mails allumés dont c'est le jour (ou la veille, si la tâche n'a pas tourné) et pas encore partis à tout le monde */
-function fetesAEnvoyer(d: Record<string, unknown>, jour: string): { fete: MailFete; date: string }[] {
+/** Mails allumés à programmer (avance), ou dont c'est le jour (ou la veille, si la tâche n'a pas tourné), et pas encore partis à tout le monde */
+function fetesAEnvoyer(d: Record<string, unknown>, jour: string): { fete: MailFete; date: string; avance: boolean }[] {
   const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, { date?: string; fini?: boolean }>;
-  return MAILS_FETES.flatMap((fete) => {
-    const date = fete.date(Number(jour.slice(0, 4)));
+  const an = Number(jour.slice(0, 4)); // (an + 1 : le 1er janvier se prépare en décembre)
+  return MAILS_FETES.flatMap((fete) => [fete.date(an), fete.date(an + 1)].flatMap((date) => {
     const retard = joursEntre(date, jour);
-    if (!reglageFete(d, fete.id).actif || retard < 0 || retard > 1 || (partis[fete.id]?.date === date && partis[fete.id]?.fini)) return [];
-    return [{ fete, date }];
-  });
+    if (!reglageFete(d, fete.id).actif || retard < -FETES_AVANCE || retard > 1 || (partis[fete.id]?.date === date && partis[fete.id]?.fini)) return [];
+    return [{ fete, date, avance: retard < 0 }];
+  }));
 }
 /** Rappels dus : ceux d'aujourd'hui, ceux des jours où la tâche n'a pas tourné (3 au plus) et ceux pas encore partis */
 function rappelsAEnvoyer(d: Record<string, unknown>, jour: string): { jour: string; file: Rappel[] } {
@@ -5254,8 +5262,11 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const aujourdhui = aujourdhuiParis(), an = Number(aujourdhui.slice(0, 4));
     const fete = MAILS_FETES.find((f) => f.id === body.id);
     if (body.op !== "voir" && !fete) return json({ ok: false, reason: "Mail inconnu." }, 400);
-    const prochaine = (f: MailFete) => joursEntre(f.date(an), aujourdhui) > 1 || (d.mailsFetesPartis as Record<string, { date?: string; fini?: boolean }> | undefined)?.[f.id]?.date === f.date(an) ? f.date(an + 1) : f.date(an);
+    const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, { date?: string }>;
+    const prochaine = (f: MailFete) => [f.date(an), f.date(an + 1)].find((x) => x > aujourdhui || (joursEntre(x, aujourdhui) <= 1 && partis[f.id]?.date !== x))!;
+    const programme = (f: MailFete) => partis[f.id]?.date === prochaine(f); // déjà confié au service d'envoi
     if (body.op === "regler" && fete) {
+      if (programme(fete)) return json({ ok: false, reason: `Ce mail est déjà programmé : il part ${quandFete(fete, prochaine(fete))}. On ne peut plus le changer ici.` });
       const avant = reglageFete(d, fete.id);
       d.mailsFetes = { ...(isPlainObject(d.mailsFetes) ? d.mailsFetes : {}), [fete.id]: {
         actif: typeof body.actif === "boolean" ? body.actif : avant.actif,
@@ -5273,7 +5284,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     }
     return json({ ok: true, destinataires: destinatairesFete(d).length, mails: MAILS_FETES.map((f) => {
       const m = fabriquer(f);
-      return { id: f.id, nom: f.nom, emoji: f.emoji, date: prochaine(f), objet: m.subject, html: m.html.replaceAll("{{lien_desabonnement}}", "#"), ...reglageFete(d, f.id) };
+      return { id: f.id, nom: f.nom, emoji: f.emoji, date: prochaine(f), quand: quandFete(f, prochaine(f)), programme: programme(f), objet: m.subject, html: m.html.replaceAll("{{lien_desabonnement}}", "#"), ...reglageFete(d, f.id) };
     }).sort((a, b) => (a.date < b.date ? -1 : 1)) });
   }
 
@@ -6086,35 +6097,52 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     }
     // ── 🎄 Mails de fête allumés par le bureau. Avant chaque paquet, on note jusqu'à quelle adresse on est allé :
     //    coupure au milieu = la suite au prochain passage, et personne n'en reçoit deux ──
-    if (heure >= RAPPELS_HEURES.debut && heure < RAPPELS_HEURES.fin) {
+    {
       const an = Number(jour.slice(0, 4)), essai = MAILS_FETES.find((f) => f.id === body.fete); // (fete : imposée par les tests, sa prochaine date)
       const jourFete = essai ? (essai.date(an) < jour ? essai.date(an + 1) : essai.date(an)) : jour;
-      for (const { fete, date } of fetesAEnvoyer(d, jourFete)) {
+      for (const { fete, date, avance } of fetesAEnvoyer(d, jourFete)) {
+        if (!avance && (heure < RAPPELS_HEURES.debut || heure >= RAPPELS_HEURES.fin)) continue; // (programmer un mail ne réveille personne)
+        const minuit = minuitParis(date);
         const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, { date?: string; jusqua?: string; fini?: boolean }>;
         const annee = Number(date.slice(0, 4)), { mot } = reglageFete(d, fete.id);
         let reste = destinatairesFete(d).filter((x) => partis[fete.id]?.date !== date || x.email > (partis[fete.id]?.jusqua || ""));
         const envoyesA: string[] = [];
         let essayes = 0;
         while (Date.now() - debutTache < 90_000) {
-          const lot = reste.slice(0, 15);
+          const lot = reste.slice(0, 15), dejaPartis = d.mailsFetesPartis ?? {}, reglages = d.mailsFetes ?? {};
           reste = reste.slice(15);
           d.mailsFetesPartis = { ...partis, [fete.id]: { date, jusqua: lot.at(-1)?.email ?? partis[fete.id]?.jusqua ?? "", fini: reste.length === 0 } };
+          // Le mot du bureau ne sert qu'une fois : « la salle rouvre le 4 janvier » serait faux l'année d'après
+          if (reste.length === 0 && mot) d.mailsFetes = { ...(reglages as Record<string, unknown>), [fete.id]: { actif: true, mot: "" } };
           if ((await saveDB(d)).error) break;
+          const avant = envoyesA.length;
           for (const x of lot) {
             essayes++;
-            const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [x.email], ...mailFete(fete, x.prenoms, annee, mot), resendDabord: true }).catch(() => null);
+            const res = await sendBrevo(brevoKey, {
+              from: "SACCB <contact@saccb.fr>", to: [x.email], ...mailFete(fete, x.prenoms, annee, mot), resendDabord: true,
+              ...(avance && Date.parse(minuit) - Date.now() > 120_000 ? { programme: minuit } : {}),
+            }).catch(() => null);
             if (res?.ok) envoyesA.push(x.email);
             await sleep(EMAIL_THROTTLE_MS);
+          }
+          if (avance && lot.length > 0 && envoyesA.length === avant) { // les deux services en panne : on a le temps, ce paquet repartira au prochain passage
+            d.mailsFetesPartis = dejaPartis;
+            d.mailsFetes = reglages;
+            await saveDB(d);
+            reste = [...lot, ...reste];
+            break;
           }
           if (reste.length === 0) break;
         }
         if (essayes > 0) {
           await logEmailToHistory(supabaseAdmin, {
-            type: "mail_fete", subject: mailFete(fete, [], annee).subject, recipients: envoyesA,
+            type: "mail_fete", subject: mailFete(fete, [], annee).subject + (avance ? ` (programmé ${quandFete(fete, date)})` : ""), recipients: envoyesA,
             sentCount: envoyesA.length, status: envoyesA.length === essayes ? "sent" : envoyesA.length > 0 ? "partial" : "failed",
           });
           results.mail_fete = { id: fete.id, envoyes: envoyesA.length, reste: reste.length };
-          if (reste.length === 0) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » envoyé`, `${envoyesA.length} mail${envoyesA.length > 1 ? "s sont partis" : " est parti"} aux adhérents.`, "emailing");
+          const s = envoyesA.length > 1;
+          if (reste.length === 0 && avance) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » prêt`, `${envoyesA.length} mail${s ? "s partiront tout seuls" : " partira tout seul"} aux adhérents ${quandFete(fete, date)}.`, "emailing");
+          else if (reste.length === 0) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » envoyé`, `${envoyesA.length} mail${s ? "s sont partis" : " est parti"} aux adhérents.`, "emailing");
         }
       }
     }
@@ -7420,6 +7448,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       html: String(m.html || ""),
       text: String(m.texte || ""),
       ...(Array.isArray(m.pieces) && m.pieces.length ? { attachments: m.pieces as { filename: string; content: string }[] } : {}),
+      ...(m.sansDecor === true ? { sansDecor: true } : {}),
+      ...(Number(m.dansMinutes) > 0 ? { programme: new Date(Date.now() + Math.min(Number(m.dansMinutes), 60) * 60_000).toISOString() } : {}),
     })).status;
     const statuts: number[] = [];
     for (const m of (Array.isArray(body.mails) ? body.mails as Record<string, unknown>[] : []).slice(0, 5)) {

@@ -5,7 +5,8 @@ import { demarrer, appeler, avancerHorloge, etat, mailsIntercepte } from "./outi
 import { ADMIN, baseDeTest, chiffrer } from "./outils/donnees.mjs";
 
 const H = 3_600_000;
-const jour = (n) => new Date(Date.now() + n * 24 * H).toISOString().slice(0, 10);
+// (vraie date, pas l'horloge avancée par les tests : sinon « hier » devenait « aujourd'hui » quand on les lance le soir)
+const jour = (n) => new Date(new Date().getTime() + n * 24 * H).toISOString().slice(0, 10);
 const PERSONNES = ["Lea", "Tom", "Zoe", "Max", "Ines", "Noe"].map((p) => ({ id: `m-${p}`, nom: `${p} Essai`, email: `${p.toLowerCase()}@exemple.fr`, code: `Code${p}42`, tel: "0600000000", ok: true, date: "2026-09-02", type: "Adulte" }));
 const jetons = {};
 before(async () => { await demarrer(); });

@@ -5,6 +5,8 @@ import { adminMailsFetes, type MailFeteAdmin } from "@/lib/db";
 
 const dateLongue = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
+const quand = (m: MailFeteAdmin) => m.quand || `le ${dateLongue(m.date)}`;
+
 /** 🎄 Mails de fête (Noël, bonne année…) : allumés d'office, le bureau éteint ceux qu'il ne veut pas. Textes et envoi : serveur (MAILS_FETES). */
 export default function MailsFetes({ adminEmail, adminCode, readOnly }: { adminEmail: string; adminCode: string; readOnly: boolean }) {
   const [mails, setMails] = useState<MailFeteAdmin[] | null>(null);
@@ -28,14 +30,14 @@ export default function MailsFetes({ adminEmail, adminCode, readOnly }: { adminE
 
   const basculer = async (m: MailFeteAdmin) => {
     if (await appeler("regler", m.id, { actif: !m.actif }))
-      setInfo(m.actif ? `« ${m.nom} » est éteint : il ne partira pas.` : `« ${m.nom} » est allumé : il partira tout seul le ${dateLongue(m.date)}, entre 9 h et 20 h.`);
+      setInfo(m.actif ? `« ${m.nom} » est éteint : il ne partira pas.` : `« ${m.nom} » est allumé : il partira tout seul ${quand(m)}.`);
   };
 
   return (
     <section className="glass p-4 md:p-6 mt-6" aria-labelledby="titre-fetes">
       <h3 id="titre-fetes" className="font-display text-2xl text-encre">🎄 Mails de fête</h3>
       <p className="text-sm text-slate-600 mt-1">
-        Écrits d&apos;avance, ils partent tout seuls le bon jour, chaque année. Pour en arrêter un, éteins-le.
+        Écrits d&apos;avance, ils partent tout seuls à minuit, chaque année. Pour en arrêter un, éteins-le au moins 3 jours avant : après, il est déjà prêt à partir.
         {mails && ` Aujourd'hui, ${nombre} adresse${nombre > 1 ? "s les recevraient" : " les recevrait"} (adhérents à jour qui acceptent les nouvelles du club).`}
       </p>
       <p role="status" className={info ? "mt-3 rounded-xl bg-clair text-encre font-semibold px-4 py-3" : "sr-only"}>{info}</p>
@@ -47,9 +49,9 @@ export default function MailsFetes({ adminEmail, adminCode, readOnly }: { adminE
               <span aria-hidden="true" className="text-2xl">{m.emoji}</span>
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-lg leading-tight text-encre">{m.nom}</p>
-                <p className="text-sm text-slate-600">{m.actif ? "Partira le " : "Éteint. Date prévue : "}{dateLongue(m.date)}</p>
+                <p className="text-sm text-slate-600">{m.programme ? "✅ Prêt, il part tout seul " : m.actif ? "Partira tout seul " : "Éteint. Il serait parti "}{quand(m)}</p>
               </div>
-              <button type="button" role="switch" aria-checked={m.actif} aria-label={`Envoyer le mail « ${m.nom} »`} disabled={occupe} onClick={() => basculer(m)}
+              <button type="button" role="switch" aria-checked={m.actif} aria-label={`Envoyer le mail « ${m.nom} »`} disabled={occupe || m.programme} onClick={() => basculer(m)}
                 className={`relative shrink-0 w-14 h-8 !min-h-0 rounded-full transition-colors disabled:opacity-60 ${m.actif ? "bg-emerald-600" : "bg-slate-500"}`}>
                 <span className={`absolute top-1 left-1 w-6 h-6 bg-white rounded-full transition-transform ${m.actif ? "translate-x-6" : ""}`} />
               </button>
@@ -66,10 +68,10 @@ export default function MailsFetes({ adminEmail, adminCode, readOnly }: { adminE
                   <div className="[&_p]:mb-3 [&_img]:inline" dangerouslySetInnerHTML={{ __html: m.html }} />
                 </div>
                 <label className="block mt-4 font-semibold text-encre" htmlFor={`mot-${m.id}`}>Ajouter un mot du bureau (facultatif)</label>
-                <textarea id={`mot-${m.id}`} className="input w-full min-h-[90px] mt-1" maxLength={600} value={mot} onChange={(e) => setMot(e.target.value)}
+                <textarea id={`mot-${m.id}`} className="input w-full min-h-[90px] mt-1" maxLength={600} disabled={m.programme} value={mot} onChange={(e) => setMot(e.target.value)}
                   placeholder="Exemple : la salle est fermée jusqu'au lundi 4 janvier." />
                 <div className="flex flex-wrap gap-2 mt-2">
-                  <button type="button" className="btn-primary" disabled={occupe || mot.trim() === m.mot}
+                  <button type="button" className="btn-primary" disabled={occupe || m.programme || mot.trim() === m.mot}
                     onClick={async () => { if (await appeler("regler", m.id, { mot })) setInfo("Le mot du bureau est enregistré."); }}>Enregistrer le mot</button>
                   <button type="button" className="btn-ghost" disabled={occupe}
                     onClick={async () => { if (await appeler("essai", m.id)) setInfo(`Un essai est parti à ${adminEmail}, et à personne d'autre.`); }}>M&apos;envoyer un essai</button>

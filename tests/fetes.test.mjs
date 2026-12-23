@@ -95,10 +95,10 @@ test("un écran admin resté ouvert ne peut ni rallumer un mail, ni le faire rep
   assert.ok(!pub.includes("mailsFetes"), "rien de tout ça côté public");
 });
 
-test("dates : 24 décembre et 1er janvier, et chaque mail annonce sa prochaine date", async () => {
+test("dates : 25 décembre et 1er janvier, et chaque mail annonce sa prochaine date", async () => {
   const hier = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
   const { mails: vus } = (await fetes("voir")).json;
-  assert.deepEqual(vus.map((m) => m.date.slice(5)), ["12-24", "01-01"]);
+  assert.deepEqual(vus.map((m) => m.date.slice(5)), ["12-25", "01-01"]);
   for (const m of vus) assert.ok(m.date >= hier, `${m.nom} : ${m.date}`);
 });
 
