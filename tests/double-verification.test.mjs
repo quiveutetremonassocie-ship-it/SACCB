@@ -241,7 +241,23 @@ test("nouveaux mots de passe : 8 caractères ; les anciens plus courts marchent 
 
 // ─── Personne ne peut deviner si une adresse est inscrite ───
 
-test("code oublié : même réponse, tout de suite, et même trace publique que l'adresse soit inscrite ou non ; le mail part après", async () => {
+test("code oublié : le mail part PENDANT la demande, même si le travail après la réponse est coupé ; et la durée est la même pour tous", async () => {
+  const retenir = globalThis.EdgeRuntime.waitUntil;
+  globalThis.EdgeRuntime.waitUntil = () => {}; // rien n'est garanti après la réponse
+  ENV.ATTENTE_CODE_OUBLIE_MS = "400";
+  try {
+    for (const [email, mails] of [["personne@exemple.fr", 0], ["marie.secrete@exemple.fr", 1]]) {
+      const t = performance.now();
+      assert.equal((await appeler({ action: "forgot_code", email })).texte, '{"ok":true}');
+      const d = performance.now() - t;
+      assert.ok(d >= 395 && d < 700, `${email} : ${d}`);
+      assert.equal(mailsIntercepte().length, mails, email);
+    }
+  } finally { globalThis.EdgeRuntime.waitUntil = retenir; ENV.ATTENTE_CODE_OUBLIE_MS = "0"; }
+  assert.match(source, /ATTENTE_CODE_OUBLIE_MS"\) \?\? 2500/);
+});
+
+test("code oublié : même réponse et même trace publique que l'adresse soit inscrite ou non, même avec un service de mail très lent", async () => {
   const retenir = globalThis.EdgeRuntime.waitUntil;
   const demander = async (email) => {
     const apres = [], avant = etat.base._rev || 0;
@@ -262,6 +278,7 @@ test("code oublié : même réponse, tout de suite, et même trace publique que 
   assert.deepEqual(inscrite, inconnue);
   assert.deepEqual([inscrite.reponse, inscrite.ecritures], ['{"ok":true}', 1]);
   assert.equal(mailsIntercepte().length, 1, "le mail part bien");
+  assert.match(mailsIntercepte()[0].html, /8 caractères ou plus/);
   assert.equal(etat.base.emailHistory.at(-1).type, "code_forgot");
   const jeton = mailsIntercepte()[0].html.match(/\?reset=([0-9a-f]{64})/)[1];
   assert.equal((await appeler({ action: "reset_code_token", token: jeton, newCode: "NouveauMdp8" })).json.ok, true, "et son lien marche");

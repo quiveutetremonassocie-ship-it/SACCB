@@ -5938,9 +5938,10 @@ async function traiter(req: Request): Promise<Response> {
     );
     const membre = membreIdx !== -1 ? membres[membreIdx] : undefined;
 
-    // 🔒 Ne pas révéler si l'adresse est inscrite : même réponse, tout de suite, et le travail se fait APRÈS.
+    // 🔒 Ne pas révéler si l'adresse est inscrite : même réponse, au bout de la même durée. Le mail part pendant cette attente
+    // (et la tâche de fond le protège si le service de mail est plus lent) : il ne dépend pas de ce qui se passe après la réponse.
     // La base est enregistrée une fois dans les deux cas (son numéro de version est public : il trahirait l'adresse).
-    enTacheDeFond((async () => {
+    const travail = (async () => {
       if (!membre) { await saveDB(currentData); return; }
       // 🔒 Lien de réinitialisation à usage unique (valable 1 h). L'ancien code reste valable
       // tant que le lien n'est pas utilisé : taper l'email de quelqu'un ne casse plus son accès.
@@ -5986,7 +5987,7 @@ async function traiter(req: Request): Promise<Response> {
               <div style="background: #f8fafc; padding: 24px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0;">
                 <h2 style="color: #1e3a5f; margin-top: 0;">Réinitialisation de code</h2>
                 <p style="color: #475569;">Bonjour <strong>${membre.nom}</strong>,</p>
-                <p style="color: #475569;">Vous avez demandé à réinitialiser votre code personnel. Cliquez sur le bouton ci-dessous pour <strong>choisir directement votre nouveau code</strong> (lettres et/ou chiffres, 4 caractères minimum).</p>
+                <p style="color: #475569;">Vous avez demandé à réinitialiser votre code personnel. Cliquez sur le bouton ci-dessous pour <strong>choisir directement votre nouveau code</strong> (8 caractères ou plus).</p>
                 <a href="${resetUrl}" style="display: inline-block; background: #1e3a5f; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; margin-top: 8px;">
                   Choisir mon nouveau code →
                 </a>
@@ -6012,7 +6013,12 @@ async function traiter(req: Request): Promise<Response> {
             </div>
           `,
         });
-    })().catch((e) => console.error("[code oublié]", e)));
+    })().catch((e) => {
+      console.error("[code oublié]", e);
+      signalerProbleme("code-oublie", "⚠️ « Code oublié » en panne", "Un mail « Code oublié » n'a pas pu être préparé. Si ça continue, le site a un problème.");
+    });
+    enTacheDeFond(travail);
+    await sleep(Number(Deno.env.get("ATTENTE_CODE_OUBLIE_MS") ?? 2500));
 
     return json({ ok: true });
   }

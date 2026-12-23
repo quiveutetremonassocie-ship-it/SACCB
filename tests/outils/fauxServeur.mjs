@@ -17,6 +17,7 @@ export const ENV = {
   // 🎫 Fin de la transition des anciennes sessions repoussée pour les tests (un test précis la met dans le passé)
   FIN_ANCIENNES_SESSIONS: "2999-01-01T00:00:00Z",
   REFUS_MS: "0", // (la durée fixe d'un refus a son propre test)
+  ATTENTE_CODE_OUBLIE_MS: "0",
 };
 
 export const etat = {
