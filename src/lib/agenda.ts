@@ -30,8 +30,8 @@ export function dateISO(s: string | null | undefined): string {
   return "";
 }
 
-/** 🧪 Tournoi de démonstration (équipes inventées) : ni agenda, ni palmarès. Même règle dans le serveur (estDemo) */
-export const estDemo = (t: { name?: string; demo?: boolean }) => t.demo === true || /^\s*d[ée]mo\b/i.test(t.name || "");
+/** 🧪 Tournoi de démonstration (nom commençant par « DÉMO ») : ni agenda, ni palmarès. Renommé, il devient un vrai tournoi. Même règle dans le serveur (estDemo) */
+export const estDemo = (t: { name?: string }) => /^\s*d[ée]mo\b/i.test(t.name || "");
 
 /** Tous les événements de l'agenda, triés par date (la DATE DU TOURNOI, jamais la date limite d'inscription) */
 type TournoiAgenda = { id: string; name: string; date: string; interne?: boolean; visible?: boolean; salleNom?: string; salleAdresse?: string };

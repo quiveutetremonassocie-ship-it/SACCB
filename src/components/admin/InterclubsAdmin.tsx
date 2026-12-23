@@ -101,7 +101,7 @@ export default function InterclubsAdmin({
 
   // 🧪 Tournoi de démonstration : 4 clubs × 5 binômes fictifs, pour essayer le jour J
   async function creerDemo() {
-    if (!confirm("Créer un tournoi de démonstration avec 20 équipes fictives (4 clubs) ?\n\nTu pourras le supprimer ensuite.")) return;
+    if (!confirm("Créer un tournoi de démonstration avec 20 équipes fictives (4 clubs) ?\n\nTant que son nom commence par « DÉMO », les adhérents ne le voient ni dans l'agenda ni dans le palmarès. Tu pourras le supprimer ensuite.")) return;
     const prenoms = [
       ["Lucas", "Emma"], ["Hugo", "Léa"], ["Louis", "Chloé"], ["Nathan", "Manon"], ["Enzo", "Camille"],
       ["Théo", "Sarah"], ["Tom", "Inès"], ["Maxime", "Jade"], ["Paul", "Lola"], ["Axel", "Zoé"],
@@ -115,7 +115,6 @@ export default function InterclubsAdmin({
     const precedent = list.find((x) => x.sallePhotoUrl) || list[0];
     const t: InterClub = {
       id: uid(),
-      demo: true,
       name: "DÉMO — Tournoi SACCB (à supprimer)",
       date: dans(14),
       type: "Mixte",

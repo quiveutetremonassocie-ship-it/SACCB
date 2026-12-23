@@ -819,7 +819,8 @@ export default function TshirtAdmin({
               <div className="w-9 h-9 rounded-lg bg-amber-100 flex items-center justify-center shrink-0 font-mono text-sm font-bold text-amber-800">
                 {o.taille}
               </div>
-              <div className="flex-1 min-w-0">
+              {/* Téléphone : le nom garde toute la ligne, les boutons passent dessous (sinon il s'écrit lettre par lettre) */}
+              <div className="grow basis-[calc(100%-3rem)] sm:basis-0 min-w-0">
                 <p className="text-sm font-semibold text-slate-800">
                   {o.prenom} {o.nom}
                   {o.sexe === "H" && <span className="ml-2 text-[11px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">👕 Homme</span>}

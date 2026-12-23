@@ -1274,7 +1274,7 @@ function dateAgendaISO(s: unknown): string {
   return "";
 }
 /** 🧪 Tournoi de démonstration : jamais montré aux adhérents (même règle que src/lib/agenda.ts) */
-const estDemo = (t: Record<string, unknown>) => t.demo === true || /^\s*d[ée]mo\b/i.test(String(t.name || ""));
+const estDemo = (t: Record<string, unknown>) => /^\s*d[ée]mo\b/i.test(String(t.name || ""));
 type EvenementCalendrier = { id: string; titre: string; date: string; heureDebut?: string; heureFin?: string; lieu?: string; description?: string };
 /** Les mêmes événements que l'agenda de l'espace adhérent (tournois, inter-clubs / internes publiés, vie du club) */
 function evenementsCalendrier(d: Record<string, unknown>): EvenementCalendrier[] {

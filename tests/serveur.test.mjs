@@ -1394,7 +1394,7 @@ function agendaDeTest() {
     { id: "int1", name: "Tournoi interne en préparation", date: dans(25), interne: true, visible: false },
     { id: "int2", name: "Tournoi interne de Noël", date: dans(30), interne: true, visible: true },
     { id: "demo1", name: "DÉMO — Tournoi SACCB (à supprimer)", date: dans(14) },
-    { id: "demo2", demo: true, name: "Essai du jour J", date: dans(15) },
+    { id: "demo2", name: "Demo du jour J", date: dans(15) },
   ];
   etat.base.agendaEvents = [
     { id: "ev1", titre: "🎉 Repas du club ; apéro, jeux", date: dans(5), heureDebut: "19:30", heureFin: "23:00", lieu: "Salle des fêtes", description: "Chacun apporte un plat.\nInscription auprès du bureau." },
@@ -1421,8 +1421,8 @@ test("agenda : chaque adhérent a son lien personnel (sans son adresse), qui don
   assert.ok(ics.split("\r\n").every((l) => new TextEncoder().encode(l).length <= 75), "lignes de 75 octets au plus");
   assert.ok(!/\r?\n(?!\s)[^\r]*\n/.test(ics.replace(/\r\n/g, "")), "fins de ligne CRLF");
   // 🧪 Un tournoi de démonstration (équipes inventées) n'est jamais montré aux adhérents
-  assert.ok(!/DÉMO|Essai du jour J/.test(r.texte), "pas dans l'agenda du téléphone");
-  assert.ok(!/DÉMO|Essai du jour J/.test(session.texte), "pas dans l'espace adhérent");
+  assert.ok(!/DÉMO|Demo du jour J/.test(r.texte), "pas dans l'agenda du téléphone");
+  assert.ok(!/DÉMO|Demo du jour J/.test(session.texte), "pas dans l'espace adhérent");
   // Mêmes événements que l'agenda affiché dans l'espace adhérent (sauf le très vieux)
   const A = await import(compiler("src/lib/agenda.ts", "agenda-test.mjs"));
   const ag = session.json.agenda;
