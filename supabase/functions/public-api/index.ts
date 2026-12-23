@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Buffer } from "node:buffer"; // conversion base64 native (rapide) pour la sauvegarde des fichiers
 import { dessinerBonPdf } from "./bonPdf.ts";
+import { habillerMail } from "./decorMail.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -1369,7 +1370,7 @@ async function agendaPourJeton(jeton: string): Promise<string | null> {
 
 // ─── 📬 MAILS PROPRES (contre le dossier spam) ───
 // Fait sur TOUS les mails juste avant l'envoi (voir sendBrevo), donc aussi sur ceux qu'on ajoutera plus tard :
-// vraie page HTML, version texte, couleur unie sous les dégradés. Rien ne change à l'œil.
+// le paysage de la saison en haut (decorMail.ts), vraie page HTML, version texte, couleur unie sous les dégradés.
 const ENTITES_HTML: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "·", laquo: "«", raquo: "»", hellip: "…", ndash: "–", mdash: "—", rarr: "→", euro: "€" };
 const decoderEntites = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (tout, e: string) => {
   if (e[0] !== "#") return ENTITES_HTML[e.toLowerCase()] ?? tout;
@@ -1400,7 +1401,7 @@ function texteDepuisHtml(html: string): string {
 function mailPropre(p: EmailPayload): EmailPayload {
   if (!p.html) return p;
   // Outlook n'affiche pas les dégradés : sans couleur unie dessous, le titre blanc devient invisible (et passe pour du texte caché)
-  let html = p.html.replace(/background:\s*(linear-gradient\([^,()]+,\s*(#[0-9a-f]{3,8})\b[^()]*\))/gi, "background-color: $2; background-image: $1");
+  let html = habillerMail(p.html, aujourdhuiParis()).replace(/background:\s*(linear-gradient\([^,()]+,\s*(#[0-9a-f]{3,8})\b[^()]*\))/gi, "background-color: $2; background-image: $1");
   if (!/<html[\s>]/i.test(html)) {
     html = `<!DOCTYPE html>
 <html lang="fr">

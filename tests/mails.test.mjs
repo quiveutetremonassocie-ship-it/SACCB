@@ -1,6 +1,7 @@
 // 📬 Tests des mails : aucun ne doit ressembler à un spam (fausses données, rien ne part).
 import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import ts from "typescript";
@@ -36,6 +37,42 @@ test("chaque mail est complet : vraie page HTML, version texte, rien d'illisible
     assert.ok(!/href="https?:[^"]*(@|%40)/.test(m.html), `${m.nom} : pas d'adresse mail dans un lien`);
     assert.ok(!/gap:[^>]*>\s*<img/.test(m.html), `${m.nom} : Gmail ignore « gap » (logo collé au texte), mettre une marge à l'image`);
   }
+});
+
+test("haut des mails : même décor que le site, tous les jours jusqu'en 2032, et l'image existe", async () => {
+  const site = await import(compiler("src/lib/saison.ts", "saison.mjs"));
+  const mail = await import(compiler("supabase/functions/public-api/decorMail.ts", "decorMail.mjs"));
+  const images = new Set();
+  for (let t = Date.UTC(2026, 11, 23); t < Date.UTC(2033, 0, 1); t += 864e5) {
+    const jourIso = new Date(t).toISOString().slice(0, 10), [a, m, j] = jourIso.split("-").map(Number);
+    const d = mail.decorDuJour(jourIso);
+    assert.deepEqual(d, site.decorDuJour(a, m, j), jourIso);
+    images.add(`decor-${d.saison}${d.fete ? "-" + d.fete : ""}.jpg`);
+  }
+  assert.ok(images.size >= 19, `${images.size} décors`);
+  for (const f of images) assert.ok(fs.statSync(path.join(RACINE, "public/mail", f)).size < 120_000, `${f} : absente ou trop lourde`);
+});
+
+test("haut des mails : le paysage remplace le bandeau, le titre et le contenu restent, les mails simples ne changent pas", async () => {
+  const { habillerMail } = await import(compiler("supabase/functions/public-api/decorMail.ts", "decorMail.mjs"));
+  const mail = (couleur, titre) => `<div style="max-width: 600px;"><div style="background: ${couleur}; padding: 24px; border-radius: 12px 12px 0 0; display: flex;"><img src="https://saccb.fr/logo.png" alt="SACCB" /><div><h1>SACCB</h1><p>${titre}</p></div></div><div style="color: #1e3a5f;">Bonjour <a href="https://saccb.fr/#tournois" style="background: #b91c1c;">Voir</a></div></div>`;
+  const noel = habillerMail(mail("#1e3a5f", "Sainte-Adresse Club Compétition Badminton"), "2026-12-24");
+  assert.match(noel, /^<div style="max-width: 600px;"><img src="https:\/\/saccb\.fr\/mail\/decor-hiver-noel\.jpg" alt="SACCB, Sainte-Adresse Club Compétition Badminton" width="600"[^>]*\/><div style="color: #234f8a;">Bonjour <a href="https:\/\/saccb\.fr\/#tournois" style="background: #b91c1c;">Voir<\/a><\/div><\/div>$/);
+  assert.match(habillerMail(mail("#dc2626", "⚠️ Rappel cotisation"), "2027-07-20"), /decor-ete\.jpg"[^>]*\/><div style="background-color: #0b6283;[^>]*><p[^>]*>⚠️ Rappel cotisation<\/p><\/div><div style="color: #0b6283;">/);
+  assert.equal(habillerMail(noel, "2027-07-20"), noel, "jamais habillé deux fois");
+  for (const simple of ["<p>Votre code : 1234</p>", '<div style="border-radius: 12px 12px 0 0">pas fermé']) assert.equal(habillerMail(simple, "2026-12-24"), simple);
+
+  const habilles = tous.filter((m) => m.html.includes("/mail/decor-"));
+  assert.ok(habilles.length >= 35, `${habilles.length} mails habillés`);
+  for (const m of tous) {
+    const nb = (r) => (m.html.match(r) || []).length;
+    assert.ok(!/<div style="[^"]*border-radius: ?12px 12px 0 0/.test(m.html), `${m.nom} : plus de vieux bandeau`);
+    assert.ok(nb(/\/mail\/decor-/g) <= 1, `${m.nom} : un seul paysage`);
+    assert.equal(nb(/<div\b/g), nb(/<\/div>/g), `${m.nom} : blocs bien fermés`);
+  }
+  for (const n of ["rappel tournoi", "nouveau tournoi", "rappel cotisation J-30", "bienvenue"]) assert.ok(habilles.some((m) => m.nom === n), n);
+  for (const n of ["fête : noel", "code de connexion", "t-shirt arrivé", "sondage"]) assert.ok(!habilles.some((m) => m.nom === n), `${n} : reste simple`);
+  assert.match(habilles.find((m) => m.nom === "compte-rendu").html, />Compte-rendu de réunion<\/p><\/div>/);
 });
 
 test("aucun mail aux adhérents ne crie « URGENT » ou « dernière chance »", () => {
@@ -101,7 +138,7 @@ test("nouvelle saison : l'envoi va au bout (avant, le serveur plantait après le
 });
 
 test("aucune variable inconnue dans le serveur (une seule suffit à le faire planter en pleine action)", () => {
-  const fichiers = ["index.ts", "bonPdf.ts"].map((f) => path.join(RACINE, "supabase/functions/public-api", f));
+  const fichiers = ["index.ts", "bonPdf.ts", "decorMail.ts"].map((f) => path.join(RACINE, "supabase/functions/public-api", f));
   const prog = ts.createProgram(fichiers, { noEmit: true, skipLibCheck: true, noResolve: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"], types: [] });
   const inconnues = fichiers.flatMap((f) => prog.getSemanticDiagnostics(prog.getSourceFile(f)))
     .filter((d) => [2304, 2552, 18004].includes(d.code))
