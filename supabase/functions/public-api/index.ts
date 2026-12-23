@@ -1973,7 +1973,7 @@ function sectionInterdite(d: Record<string, unknown>, email: string, section: st
   return s === undefined || s.includes(section) ? null : json({ ok: false, reason: "Ton compte admin n'a pas accès à cette partie." }, 403);
 }
 // 🔒 Tenu par le serveur seul : un admin ne peut ni l'effacer ni l'inventer, et une vieille sauvegarde ne le remplace pas
-const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
+const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "mailsFetes", "mailsFetesPartis", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
 const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
 // Données sensibles et section d'admin requise pour les modifier
 const SECTION_DE_LA_CLE: Record<string, string> = {
@@ -2169,6 +2169,105 @@ function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
     if (limite && joursEntre(jour, limite) === RAPPEL_TOURNOI) out.push({ type: "tournoi", id: String(t.id), limite });
   }
   return out;
+}
+// ─── 🎄 Mails de fête (Noël, bonne année…) : écrits d'avance, envoyés tout seuls le bon jour ───
+// Chacun est ÉTEINT tant que le bureau ne l'a pas allumé (Admin → Envoyer un mail). Réglages : d.mailsFetes = { noel: { actif, mot } }.
+// Écrits comme une lettre du bureau (pas une pub) : un prénom, peu de mots, aucune image, aucun lien à cliquer sauf « se désabonner ».
+/** Dimanche de Pâques (calcul de Meeus) */
+function paques(annee: number): string {
+  const a = annee % 19, b = Math.floor(annee / 100), c = annee % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+  return `${annee}-${String(Math.floor(n / 31)).padStart(2, "0")}-${String((n % 31) + 1).padStart(2, "0")}`;
+}
+type MailFete = { id: string; nom: string; date: (annee: number) => string; emoji: string; objet: string; bandeau: string; couleur: string; titre: string; texte: string[]; fin: string };
+const MAILS_FETES: MailFete[] = [
+  {
+    id: "noel", nom: "Joyeux Noël", date: (a) => `${a}-12-24`, emoji: "🎄", objet: "joyeux Noël de la part du SACCB", bandeau: "🎄 🎅 🎁", couleur: "#a3202b", titre: "Joyeux Noël !",
+    texte: [
+      "Tout le bureau du SACCB vous souhaite un très joyeux Noël, à vous et à ceux que vous aimez. 🎁",
+      "Merci d'être avec nous cette saison : c'est grâce à vous que le club est aussi vivant, soir après soir.",
+      "Reposez-vous, régalez-vous… et pour la bûche en trop, on s'en occupera ensemble sur le terrain. 🏸",
+    ], fin: "Belles fêtes à tous 🎅",
+  },
+  {
+    id: "nouvelan", nom: "Bonne année", date: (a) => `${a}-01-01`, emoji: "🎆", objet: "bonne année {annee} de la part du SACCB", bandeau: "🎆 🥂 🎉", couleur: "#1b2f6b", titre: "Bonne année {annee} !",
+    texte: [
+      "Tout le bureau du SACCB vous souhaite une très belle année {annee}. 🥂",
+      "La santé d'abord, de bons moments avec vos proches, et de beaux échanges sur le terrain.",
+      "Notre bonne résolution : jouer encore plus souvent ensemble. Et la vôtre ? 😄",
+    ], fin: "À très vite à la salle 🏸",
+  },
+  {
+    id: "paques", nom: "Joyeuses Pâques", date: paques, emoji: "🐣", objet: "joyeuses Pâques de la part du SACCB", bandeau: "🐣 🥚 🌷", couleur: "#256b45", titre: "Joyeuses Pâques !",
+    texte: [
+      "Tout le bureau du SACCB vous souhaite de joyeuses Pâques, à vous et à vos proches. 🌷",
+      "Bonne chasse aux œufs ! Ils sont plus faciles à trouver qu'un volant perdu dans les gradins. 🥚",
+    ], fin: "À très vite sur les terrains 🏸",
+  },
+  {
+    id: "ete", nom: "Bel été", date: (a) => `${a}-07-01`, emoji: "☀️", objet: "bel été de la part du SACCB", bandeau: "☀️ 🏖️ 🏸", couleur: "#0b5f86", titre: "Bel été !",
+    texte: [
+      "L'été est là : tout le bureau du SACCB vous souhaite du soleil, du repos et de bons moments. 🏖️",
+      "Merci pour cette saison. Merci aux joueurs, aux bénévoles, et à tous ceux qui donnent un coup de main pour installer et ranger les filets.",
+    ], fin: "À bientôt sur les terrains 🏸",
+  },
+  {
+    id: "rentree", nom: "Bonne rentrée", date: (a) => `${a}-09-01`, emoji: "🎒", objet: "bonne rentrée avec le SACCB", bandeau: "🎒 🍂 🏸", couleur: "#8a3a17", titre: "Bonne rentrée !",
+    texte: [
+      "C'est la rentrée ! Tout le bureau du SACCB vous souhaite une belle reprise, au travail, en cours et sur les terrains. 🍂",
+      "Les horaires et les dates du club sont toujours à jour sur saccb.fr.",
+      "Et si un ami a envie d'essayer le badminton, parlez-lui de nous.",
+    ], fin: "On a hâte de vous revoir 🏸",
+  },
+];
+function mailFete(f: MailFete, prenoms: string[], annee: number, mot = ""): { subject: string; html: string; text: string } {
+  const an = (s: string) => s.replaceAll("{annee}", String(annee));
+  const noms = [...new Set(prenoms.filter(Boolean))].slice(0, 4);
+  const qui = noms.length > 1 ? `${noms.slice(0, -1).join(", ")} et ${noms.at(-1)}` : noms[0] || "";
+  const objet = an(f.objet);
+  const bonjour = qui ? `Bonjour ${qui},` : "Bonjour,";
+  const lignes = [...f.texte.map(an), ...mot.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)];
+  const pied = piedNouvelles("vous");
+  return {
+    subject: `${f.emoji} ${qui ? `${qui}, ${objet}` : objet.charAt(0).toUpperCase() + objet.slice(1)}`,
+    html: `<div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #1f2937; line-height: 1.6; font-size: 16px;">
+      <div style="background-color: ${f.couleur}; border-radius: 16px; padding: 22px 20px; text-align: center; margin: 0 0 22px;">
+        <p style="margin: 0; font-size: 34px; line-height: 1.3;">${f.bandeau}</p>
+        <h1 style="margin: 6px 0 0; font-size: 28px; line-height: 1.2; color: #ffffff;">${an(f.titre)}</h1>
+      </div>
+      <p>${escapeHtml(bonjour)}</p>
+      ${lignes.map((l) => `<p>${escapeHtml(l).replace(/\n/g, "<br>")}</p>`).join("\n      ")}
+      <p>${f.fin}<br>Le bureau du SACCB</p>
+      ${pied.html}
+    </div>`,
+    text: `${bonjour}\n\n${lignes.join("\n\n")}\n\n${f.fin}\nLe bureau du SACCB${pied.texte}`,
+  };
+}
+const reglageFete = (d: Record<string, unknown>, id: string): { actif: boolean; mot: string } => {
+  const r = isPlainObject(d.mailsFetes) ? (d.mailsFetes as Record<string, { actif?: boolean; mot?: string }>)[id] : undefined;
+  return { actif: r?.actif === true, mot: String(r?.mot || "") };
+};
+/** Un seul mail par adresse, même si deux personnes de la famille la partagent (« Bonjour Léa et Tom »). Rangés par adresse. */
+function destinatairesFete(d: Record<string, unknown>): { email: string; prenoms: string[] }[] {
+  const par = new Map<string, string[]>();
+  for (const m of listeDe(d, "membres")) {
+    const email = String(m.email || "").toLowerCase().trim();
+    if (!email || m.ok !== true || m.newsOptIn === false) continue;
+    par.set(email, [...(par.get(email) || []), extractFirstName(String(m.nom || ""))]);
+  }
+  return [...par].map(([email, prenoms]) => ({ email, prenoms })).sort((a, b) => (a.email < b.email ? -1 : 1));
+}
+/** Mails allumés dont c'est le jour (ou la veille, si la tâche n'a pas tourné) et pas encore partis à tout le monde */
+function fetesAEnvoyer(d: Record<string, unknown>, jour: string): { fete: MailFete; date: string }[] {
+  const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, { date?: string; fini?: boolean }>;
+  return MAILS_FETES.flatMap((fete) => {
+    const date = fete.date(Number(jour.slice(0, 4)));
+    const retard = joursEntre(date, jour);
+    if (!reglageFete(d, fete.id).actif || retard < 0 || retard > 1 || (partis[fete.id]?.date === date && partis[fete.id]?.fini)) return [];
+    return [{ fete, date }];
+  });
 }
 /** Rappels dus : ceux d'aujourd'hui, ceux des jours où la tâche n'a pas tourné (3 au plus) et ceux pas encore partis */
 function rappelsAEnvoyer(d: Record<string, unknown>, jour: string): { jour: string; file: Rappel[] } {
@@ -5168,6 +5267,42 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     return json({ ok: true, envoyes: body.op === "retirer" ? 0 : partis.length, reste: listeDe(d, "attenteReouverture").length });
   }
 
+  // ─── ACTION: 🎄 [ADMIN] Mails de fête : voir (aperçu), allumer / éteindre, ajouter un mot, s'envoyer un essai ───
+  if (action === "admin_mails_fetes") {
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    const refusSection = sectionInterdite(d, qui, "emailing");
+    if (refusSection) return refusSection;
+    const aujourdhui = aujourdhuiParis(), an = Number(aujourdhui.slice(0, 4));
+    const fete = MAILS_FETES.find((f) => f.id === body.id);
+    if (body.op !== "voir" && !fete) return json({ ok: false, reason: "Mail inconnu." }, 400);
+    const prochaine = (f: MailFete) => joursEntre(f.date(an), aujourdhui) > 1 || (d.mailsFetesPartis as Record<string, { date?: string; fini?: boolean }> | undefined)?.[f.id]?.date === f.date(an) ? f.date(an + 1) : f.date(an);
+    if (body.op === "regler" && fete) {
+      const avant = reglageFete(d, fete.id);
+      d.mailsFetes = { ...(isPlainObject(d.mailsFetes) ? d.mailsFetes : {}), [fete.id]: {
+        actif: typeof body.actif === "boolean" ? body.actif : avant.actif,
+        mot: typeof body.mot === "string" ? body.mot.replace(/[<>]/g, "").trim().slice(0, 600) : avant.mot,
+      } };
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    }
+    const moi = extractFirstName(String(listeDe(d, "membres").find((m) => String(m.email || "").toLowerCase() === qui)?.nom || "")) || "Camille";
+    const fabriquer = (f: MailFete) => mailFete(f, [moi], Number(prochaine(f).slice(0, 4)), reglageFete(d, f.id).mot);
+    if (body.op === "essai" && fete) { // (seulement à l'admin qui clique)
+      const brevoKey = Deno.env.get("BREVO_API_KEY");
+      if (!brevoKey) return json({ ok: false, reason: "Service email non configuré." });
+      const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [qui], ...fabriquer(fete) }).catch(() => null);
+      return res?.ok ? json({ ok: true }) : json({ ok: false, reason: "Le mail d'essai n'est pas parti. Réessaie dans un instant." });
+    }
+    return json({ ok: true, destinataires: destinatairesFete(d).length, mails: MAILS_FETES.map((f) => {
+      const m = fabriquer(f);
+      return { id: f.id, nom: f.nom, emoji: f.emoji, date: prochaine(f), objet: m.subject, html: m.html.replaceAll("{{lien_desabonnement}}", "#"), ...reglageFete(d, f.id) };
+    }).sort((a, b) => (a.date < b.date ? -1 : 1)) });
+  }
+
   // ─── ACTION: ⚠️ Problème vu par un contrôle automatique extérieur (GitHub) : site injoignable, mise en ligne ou tâche ratée ───
   // Les textes sont fixés ici : l'appel dit seulement lequel.
   if (action === "signaler_probleme") {
@@ -5972,6 +6107,39 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         } else {
           const t = tournois.find((x) => String(x.id) === r.id);
           if (t && !t.closed && limiteTournoi(t) === r.limite) await rappelTournoi(t, r.limite, reste); // (date changée ou tournoi fermé entre-temps : pas de rappel)
+        }
+      }
+    }
+    // ── 🎄 Mails de fête allumés par le bureau. Avant chaque paquet, on note jusqu'à quelle adresse on est allé :
+    //    coupure au milieu = la suite au prochain passage, et personne n'en reçoit deux ──
+    if (heure >= RAPPELS_HEURES.debut && heure < RAPPELS_HEURES.fin) {
+      const jourFete = MAILS_FETES.find((f) => f.id === body.fete)?.date(Number(jour.slice(0, 4))) ?? jour; // (fete : imposée par les tests)
+      for (const { fete, date } of fetesAEnvoyer(d, jourFete)) {
+        const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, { date?: string; jusqua?: string; fini?: boolean }>;
+        const annee = Number(date.slice(0, 4)), { mot } = reglageFete(d, fete.id);
+        let reste = destinatairesFete(d).filter((x) => partis[fete.id]?.date !== date || x.email > (partis[fete.id]?.jusqua || ""));
+        const envoyesA: string[] = [];
+        let essayes = 0;
+        while (Date.now() - debutTache < 90_000) {
+          const lot = reste.slice(0, 15);
+          reste = reste.slice(15);
+          d.mailsFetesPartis = { ...partis, [fete.id]: { date, jusqua: lot.at(-1)?.email ?? partis[fete.id]?.jusqua ?? "", fini: reste.length === 0 } };
+          if ((await saveDB(d)).error) break;
+          for (const x of lot) {
+            essayes++;
+            const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [x.email], ...mailFete(fete, x.prenoms, annee, mot) }).catch(() => null);
+            if (res?.ok) envoyesA.push(x.email);
+            await sleep(EMAIL_THROTTLE_MS);
+          }
+          if (reste.length === 0) break;
+        }
+        if (essayes > 0) {
+          await logEmailToHistory(supabaseAdmin, {
+            type: "mail_fete", subject: mailFete(fete, [], annee).subject, recipients: envoyesA,
+            sentCount: envoyesA.length, status: envoyesA.length === essayes ? "sent" : envoyesA.length > 0 ? "partial" : "failed",
+          });
+          results.mail_fete = { id: fete.id, envoyes: envoyesA.length, reste: reste.length };
+          if (reste.length === 0) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » envoyé`, `${envoyesA.length} mail${envoyesA.length > 1 ? "s sont partis" : " est parti"} aux adhérents.`, "emailing");
         }
       }
     }
