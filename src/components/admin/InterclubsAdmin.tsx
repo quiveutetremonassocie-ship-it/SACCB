@@ -12,6 +12,7 @@ import ProgrammeEditor from "./ProgrammeEditor";
 import BinomesInternes from "./BinomesInternes";
 import NombreInput from "./NombreInput";
 import { PROGRAMME_DEFAUT, classementFinal, equipesDuTournoi } from "@/lib/interclubLive";
+import { estDemo } from "@/lib/agenda";
 
 const SITE = "https://saccb.fr";
 
@@ -114,6 +115,7 @@ export default function InterclubsAdmin({
     const precedent = list.find((x) => x.sallePhotoUrl) || list[0];
     const t: InterClub = {
       id: uid(),
+      demo: true,
       name: "DÉMO — Tournoi SACCB (à supprimer)",
       date: dans(14),
       type: "Mixte",
@@ -235,7 +237,7 @@ export default function InterclubsAdmin({
       config = config.filter((c) => c.id !== idPalmares);
       inscrits = inscrits.filter((i) => i.tournoiId !== idPalmares);
     }
-    if (apres && live) {
+    if (apres && live && !estDemo(t)) { // (une démonstration ne va jamais au palmarès du site)
       const derniere = live.phases[live.phases.length - 1];
       const ordre = derniere ? classementFinal(derniere) : [];
       const eq = equipesDuTournoi(t);
@@ -335,8 +337,14 @@ export default function InterclubsAdmin({
 
   async function supprimer(t: InterClub) {
     const n = t.clubs.reduce((s, c) => s + c.binomes.length, 0);
-    if (!confirm(`Supprimer « ${t.name} » ?${n ? `\n\n⚠️ ${n} binôme(s) inscrit(s) seront perdus.` : ""}\nLes liens envoyés aux clubs ne fonctionneront plus.`)) return;
-    await persist(list.filter((x) => x.id !== t.id));
+    const demo = estDemo(t);
+    if (!confirm(demo ? `Supprimer le tournoi de démonstration « ${t.name} » ?` : `Supprimer « ${t.name} » ?${n ? `\n\n⚠️ ${n} binôme(s) inscrit(s) et leurs scores seront perdus.` : ""}\nLes liens envoyés aux clubs ne fonctionneront plus.${t.live?.termine ? "\n\nLe classement déjà envoyé au palmarès du site y reste." : ""}`)) return;
+    // Démonstration jouée avant que le palmarès les refuse : ses équipes inventées partent aussi
+    const idPalmares = "ic-" + t.id;
+    await onPersist({
+      ...db, interclubs: list.filter((x) => x.id !== t.id),
+      ...(demo ? { config_tournois: (db.config_tournois || []).filter((c) => c.id !== idPalmares), inscrits_tournoi: (db.inscrits_tournoi || []).filter((i) => i.tournoiId !== idPalmares) } : {}),
+    });
     setOuvert(null);
     setDraft(null);
   }

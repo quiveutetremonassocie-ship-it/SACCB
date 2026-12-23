@@ -1273,6 +1273,8 @@ function dateAgendaISO(s: unknown): string {
   if (fr) { const m = MOIS_AGENDA[fr[2].toLowerCase()]; if (m) return `${fr[3]}-${m}-${fr[1].padStart(2, "0")}`; }
   return "";
 }
+/** 🧪 Tournoi de démonstration : jamais montré aux adhérents (même règle que src/lib/agenda.ts) */
+const estDemo = (t: Record<string, unknown>) => t.demo === true || /^\s*d[ée]mo\b/i.test(String(t.name || ""));
 type EvenementCalendrier = { id: string; titre: string; date: string; heureDebut?: string; heureFin?: string; lieu?: string; description?: string };
 /** Les mêmes événements que l'agenda de l'espace adhérent (tournois, inter-clubs / internes publiés, vie du club) */
 function evenementsCalendrier(d: Record<string, unknown>): EvenementCalendrier[] {
@@ -1282,7 +1284,7 @@ function evenementsCalendrier(d: Record<string, unknown>): EvenementCalendrier[]
     if (date) out.push({ id: "t-" + t.id, titre: String(t.name || "Tournoi"), date, description: t.description ? String(t.description) : undefined });
   }
   for (const t of (d.interclubs || []) as Record<string, unknown>[]) {
-    if (t.interne === true && t.visible !== true) continue; // tournoi interne encore en préparation
+    if (estDemo(t) || (t.interne === true && t.visible !== true)) continue; // démonstration, ou tournoi interne encore en préparation
     const date = dateAgendaISO(t.date);
     if (!date) continue;
     const lieu = [t.salleNom, t.salleAdresse].filter(Boolean).map(String).join(", ");
@@ -7929,7 +7931,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       events: Array.isArray(d.agendaEvents) ? d.agendaEvents : [],
       masques: Array.isArray(d.agendaMasques) ? d.agendaMasques : [],
       tournois: ((d.interclubs || []) as Record<string, unknown>[])
-        .filter((t) => t.interne !== true || t.visible === true)
+        .filter((t) => !estDemo(t) && (t.interne !== true || t.visible === true))
         .map((t) => ({ id: t.id, name: t.name, date: t.date, interne: t.interne === true, salleNom: t.salleNom, salleAdresse: t.salleAdresse })),
     };
     // 📄 Fiche adhérent (nom, type, montant payé) pour le reçu d'adhésion de l'espace membre

@@ -353,6 +353,7 @@ export type InterClubClub = {
 
 export type InterClub = {
   id: string;
+  demo?: boolean; // 🧪 tournoi de démonstration : jamais montré aux adhérents (agenda, palmarès)
   name: string;
   date: string; // YYYY-MM-DD
   type?: string; // Mixte | Hommes | Femmes | Libre

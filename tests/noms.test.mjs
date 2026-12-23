@@ -15,6 +15,12 @@ test("joueur tapé à la main : l'adhérent reprend son nom exact, un prénom se
   assert.equal(T.nomJoueurSaisi("Max", noms), "Max", "le bureau peut noter un prénom seul");
 });
 
+test("tournoi de démonstration : reconnu, absent de l'agenda, jamais envoyé au palmarès", () => {
+  for (const [t, oui] of [[{ name: "DÉMO — Tournoi SACCB (à supprimer)" }, true], [{ name: "Tournoi d'essai", demo: true }, true], [{ name: "Tournoi de Noël" }, false], [{ name: "Démolition Cup" }, false], [{}, false]]) assert.equal(G.estDemo(t), oui, JSON.stringify(t));
+  assert.deepEqual(G.evenementsAgenda({ interclubs: [{ id: "a", name: "DÉMO — essai", date: "2027-01-06" }, { id: "b", name: "Inter-clubs", date: "2027-01-07" }] }, true).map((e) => e.id), ["ic-b"]);
+  assert.match(fs.readFileSync(path.join(RACINE, "src/components/admin/InterclubsAdmin.tsx"), "utf8"), /if \(apres && live && !estDemo\(t\)\)/);
+});
+
 test("agenda : une soirée qui finit après minuit se termine le lendemain", () => {
   const ev = (heureDebut, heureFin) => G.fichierIcs({ id: "e", titre: "Soirée", date: "2026-12-31", heureDebut, heureFin, genre: "club", modifiable: true });
   assert.match(ev("19:00", "01:00"), /DTSTART;TZID=Europe\/Paris:20261231T190000\r\nDTEND;TZID=Europe\/Paris:20270101T010000/);

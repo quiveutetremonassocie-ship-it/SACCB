@@ -30,6 +30,9 @@ export function dateISO(s: string | null | undefined): string {
   return "";
 }
 
+/** 🧪 Tournoi de démonstration (équipes inventées) : ni agenda, ni palmarès. Même règle dans le serveur (estDemo) */
+export const estDemo = (t: { name?: string; demo?: boolean }) => t.demo === true || /^\s*d[ée]mo\b/i.test(t.name || "");
+
 /** Tous les événements de l'agenda, triés par date (la DATE DU TOURNOI, jamais la date limite d'inscription) */
 type TournoiAgenda = { id: string; name: string; date: string; interne?: boolean; visible?: boolean; salleNom?: string; salleAdresse?: string };
 
@@ -42,7 +45,7 @@ export function evenementsAgenda(db: Partial<DB> & { agendaTournois?: TournoiAge
   // Admin : la liste complète ; site public : la version allégée renvoyée par le serveur
   const tournois: TournoiAgenda[] = db.interclubs || db.agendaTournois || [];
   for (const t of tournois) {
-    if (t.interne && db.interclubs && t.visible !== true) continue; // tournoi interne encore en préparation
+    if (estDemo(t) || (t.interne && db.interclubs && t.visible !== true)) continue; // démonstration, ou tournoi interne encore en préparation
     const date = dateISO(t.date);
     if (!date) continue;
     out.push({
