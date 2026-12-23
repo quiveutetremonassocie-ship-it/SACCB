@@ -135,7 +135,7 @@ function LibererEspace({ adminEmail, adminCode, onFini }: { adminEmail: string; 
           </>
         )}
       </div>
-      <p className="text-[11px] text-slate-400">Les fichiers ajoutés il y a moins de 24 h ne sont jamais proposés (une actualité peut être en cours de rédaction).</p>
+      <p className="text-[12.5px] text-slate-400">Les fichiers ajoutés il y a moins de 24 h ne sont jamais proposés (une actualité peut être en cours de rédaction).</p>
     </div>
   );
 }
@@ -165,7 +165,7 @@ function FicheSite({ db, adminEmail, adminCode }: { db: DB; adminEmail?: string;
         <p className="text-sm font-bold text-slate-700">📘 Fiche du site pour Claude</p>
         <p className="text-xs text-slate-500">Un PDF qui explique tout le site (fonctionnement, services utilisés, règles, état actuel, historique des modifications). Donne-le à Claude au début d&apos;une nouvelle conversation. Toujours à jour : il est créé au moment du clic.</p>
       </div>
-      <button onClick={telecharger} disabled={enCours} className="text-xs font-semibold px-3 py-2 rounded-lg bg-[#0F1B26] text-white disabled:opacity-50">
+      <button onClick={telecharger} disabled={enCours} className="text-xs font-semibold px-3 py-2 rounded-lg bg-encre text-white disabled:opacity-50">
         {enCours ? "Création…" : "📥 Télécharger la fiche (PDF)"}
       </button>
     </div>
@@ -218,7 +218,7 @@ function RequetesBloquees({ blocages }: { blocages: NonNullable<DB["securiteBloc
           </table>
         </div>
       )}
-      <p className="text-[11px] text-slate-400">Le serveur bloque une adresse qui envoie trop de requêtes ou essaie trop de codes. Les blocages sont notés par paquets (toutes les 10 min environ). Adresses partiellement masquées.</p>
+      <p className="text-[12.5px] text-slate-400">Le serveur bloque une adresse qui envoie trop de requêtes ou essaie trop de codes. Les blocages sont notés par paquets (toutes les 10 min environ). Adresses partiellement masquées.</p>
     </div>
   );
 }
@@ -287,15 +287,15 @@ function PlaceServeur({ adminEmail, adminCode }: { adminEmail?: string; adminCod
       {e?.ok && e.limites && (
         <div className="flex flex-wrap gap-3">
           <Jauge titre="🗄 Base de données" utilise={e.base || 0} limite={e.limites.base}
-            details={<p className="text-[11px] text-slate-400 mt-0.5">Adhérents, tournois, scores, réglages, journal… (estimation)</p>} />
+            details={<p className="text-[12.5px] text-slate-400 mt-0.5">Adhérents, tournois, scores, réglages, journal… (estimation)</p>} />
           <Jauge titre="📁 Fichiers" utilise={fichiers} limite={e.limites.fichiers}
-            details={<ul className="text-[11px] text-slate-500 mt-1 space-y-0.5">
+            details={<ul className="text-[12.5px] text-slate-500 mt-1 space-y-0.5">
               {Object.entries(e.dossiers || {}).map(([k, d]) => <li key={k}>{DOSSIERS[k] || k} : {d.nombre} fichier{d.nombre > 1 ? "s" : ""} · {mo(d.octets)}</li>)}
             </ul>} />
         </div>
       )}
       {e?.ok && adminEmail && adminCode && <LibererEspace adminEmail={adminEmail} adminCode={adminCode} onFini={charger} />}
-      <p className="text-[11px] text-slate-400">Limites de l&apos;offre gratuite Supabase. Le détail officiel est sur supabase.com → ton projet → Usage.</p>
+      <p className="text-[12.5px] text-slate-400">Limites de l&apos;offre gratuite Supabase. Le détail officiel est sur supabase.com → ton projet → Usage.</p>
     </div>
   );
 }
@@ -468,15 +468,15 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
             jourPrec = jour;
             return (
               <div key={i}>
-                {titre && <p className="px-4 py-1.5 bg-slate-50 text-[11px] uppercase tracking-wider font-semibold text-slate-500">{titre}</p>}
+                {titre && <p className="px-4 py-1.5 bg-slate-50 text-[12.5px] uppercase tracking-wider font-semibold text-slate-500">{titre}</p>}
                 <div className="px-4 py-2 flex gap-3 text-sm">
                   <span className="font-mono text-xs text-slate-400 shrink-0 pt-0.5">{d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[#0F1B26] truncate">{l.email}</p>
+                    <p className="text-xs font-semibold text-encre truncate">{l.email}</p>
                     <ul className={`text-[13px] space-y-0.5 ${l.annulee ? "text-slate-400 line-through" : "text-slate-700"}`}>
                       {l.actions.map((a, k) => <li key={k} className="break-words">{a}</li>)}
                     </ul>
-                    {l.annulee && <p className="text-[11px] text-amber-700 mt-0.5">↩️ Annulé le {new Date(l.annulee.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</p>}
+                    {l.annulee && <p className="text-[12.5px] text-amber-700 mt-0.5">↩️ Annulé le {new Date(l.annulee.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</p>}
                   </div>
                   {l.annulable && (
                     <button
@@ -497,7 +497,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
       {filtres.length > voir && (
         <button onClick={() => setVoir(voir + 200)} className="btn-ghost w-full !text-xs">Voir plus ({filtres.length - voir} restantes)</button>
       )}
-      <p className="text-[11px] text-slate-400">Visible uniquement par toi. Les 1000 dernières actions sont conservées ; les 150 plus récentes peuvent être annulées avec ↩️ (seul ce changement revient en arrière, le reste est gardé). Pour un gros souci : Réglages → Sauvegarde &amp; export → Restaurer.</p>
+      <p className="text-[12.5px] text-slate-400">Visible uniquement par toi. Les 1000 dernières actions sont conservées ; les 150 plus récentes peuvent être annulées avec ↩️ (seul ce changement revient en arrière, le reste est gardé). Pour un gros souci : Réglages → Sauvegarde &amp; export → Restaurer.</p>
     </div>
   );
 }

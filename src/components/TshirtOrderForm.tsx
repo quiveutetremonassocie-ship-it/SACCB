@@ -282,8 +282,8 @@ export default function TshirtOrderForm({
           <p>
             <strong>Taille :</strong>{" "}
             <span className="inline-block bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-mono">{order.taille}</span>
-            {order.sexe === "H" && <span className="ml-2 text-[11px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">👕 Homme</span>}
-            {order.sexe === "F" && <span className="ml-2 text-[11px] font-semibold text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded">👚 Femme</span>}
+            {order.sexe === "H" && <span className="ml-2 text-[12.5px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">👕 Homme</span>}
+            {order.sexe === "F" && <span className="ml-2 text-[12.5px] font-semibold text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded">👚 Femme</span>}
           </p>
           {order.couleur && <p><strong>Couleur :</strong> {order.couleur}</p>}
           {order.nomFloque && <p><strong>Floqué :</strong> &quot;{order.nomFloque}&quot;</p>}
@@ -301,8 +301,8 @@ export default function TshirtOrderForm({
               </p>
             )}
             {/* 🎫 Bon de retrait à montrer au magasin */}
-            <div className="mt-3 border-2 border-dashed border-[#0F1B26] rounded-xl overflow-hidden bg-white">
-              <p className="bg-[#0F1B26] text-white font-bold text-sm px-3 py-2">🎫 Bon de retrait, à montrer chez {lieuRetrait}</p>
+            <div className="mt-3 border-2 border-dashed border-encre rounded-xl overflow-hidden bg-white">
+              <p className="bg-encre text-white font-bold text-sm px-3 py-2">🎫 Bon de retrait, à montrer chez {lieuRetrait}</p>
               <dl className="px-3 py-2 text-sm grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                 <dt className="text-slate-500">Nom</dt><dd className="font-bold">{order.prenom} {order.nom}</dd>
                 <dt className="text-slate-500">Taille</dt><dd className="font-bold">{order.taille}{order.sexe === "H" ? " (homme)" : order.sexe === "F" ? " (femme)" : ""}</dd>
@@ -326,7 +326,7 @@ export default function TshirtOrderForm({
             >
               💳 Payer mon t-shirt en ligne{price !== null ? ` (${price}€)` : ""}
             </a>
-            <p className="text-[11px] text-slate-500 mt-1 text-center">
+            <p className="text-[12.5px] text-slate-500 mt-1 text-center">
               Paiement sécurisé HelloAsso. Le bureau valide ensuite ton paiement, puis tu n&apos;as plus qu&apos;à venir chercher ton t-shirt.
             </p>
           </div>
@@ -382,7 +382,7 @@ export default function TshirtOrderForm({
               >
                 🙋 {order.demande?.statut === "en_attente" ? "Compléter ma demande" : "Demander un changement"}
               </button>
-              <p className="text-[11px] text-slate-500 mt-1 text-center">
+              <p className="text-[12.5px] text-slate-500 mt-1 text-center">
                 Ta commande est payée, tu ne peux plus la modifier toi-même. Le bureau te dira si le changement est encore possible.
               </p>
             </>
@@ -425,7 +425,7 @@ export default function TshirtOrderForm({
         {/* 👤 Sexe pour le t-shirt — demandé UNIQUEMENT si pas renseigné sur la fiche adhérent */}
         {!membreSexe && (
           <div>
-            <label className="text-[10px] uppercase tracking-widest text-slate-500 block mb-0.5">
+            <label className="text-[12px] uppercase tracking-widest text-slate-500 block mb-0.5">
               Coupe du t-shirt <span className="text-red-500">*</span>
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -452,14 +452,14 @@ export default function TshirtOrderForm({
                 👚 Femme
               </button>
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">Les tailles disponibles dépendent de la coupe choisie.</p>
+            <p className="text-[12.5px] text-slate-500 mt-1">Les tailles disponibles dépendent de la coupe choisie.</p>
           </div>
         )}
         <div>
-          <label className="text-[10px] uppercase tracking-widest text-slate-500 block mb-0.5">
+          <label className="text-[12px] uppercase tracking-widest text-slate-500 block mb-0.5">
             Taille
-            {sexeEffectif === "H" && <span className="ml-2 text-[9px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded font-semibold">👕 Homme</span>}
-            {sexeEffectif === "F" && <span className="ml-2 text-[9px] text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded font-semibold">👚 Femme</span>}
+            {sexeEffectif === "H" && <span className="ml-2 text-[12.5px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded font-semibold">👕 Homme</span>}
+            {sexeEffectif === "F" && <span className="ml-2 text-[12.5px] text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded font-semibold">👚 Femme</span>}
           </label>
           <select
             value={taille}
@@ -471,7 +471,7 @@ export default function TshirtOrderForm({
               <option key={t} value={t}>{t}</option>
             ))}
           </select>
-          {!sexeEffectif && <p className="text-[11px] text-slate-500 mt-1">Choisis d&apos;abord Homme ou Femme ci-dessus.</p>}
+          {!sexeEffectif && <p className="text-[12.5px] text-slate-500 mt-1">Choisis d&apos;abord Homme ou Femme ci-dessus.</p>}
         </div>
         {catalogue && (
           <a href={catalogue.url} target="_blank" rel="noopener" className="flex items-center gap-2 text-sm font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg px-3 py-2">
@@ -480,7 +480,7 @@ export default function TshirtOrderForm({
         )}
         {photos.length > 0 && (
           <div>
-            <label className="text-[10px] uppercase tracking-widest text-slate-500 block mb-1">
+            <label className="text-[12px] uppercase tracking-widest text-slate-500 block mb-1">
               🖼️ Photos du catalogue
             </label>
             <div className="grid grid-cols-3 gap-1.5">
@@ -503,14 +503,14 @@ export default function TshirtOrderForm({
         {colors.length === 1 ? (
           // 🎨 Une seule couleur proposée : pas de choix, on affiche juste l'info
           <div>
-            <label className="text-[10px] uppercase tracking-widest text-slate-500 block mb-0.5">Couleur</label>
+            <label className="text-[12px] uppercase tracking-widest text-slate-500 block mb-0.5">Couleur</label>
             <div className="w-full text-sm border border-amber-200 rounded-lg px-3 py-1.5 bg-amber-50 text-slate-700 font-semibold">
               {colors[0]}
             </div>
           </div>
         ) : colors.length > 1 ? (
           <div>
-            <label className="text-[10px] uppercase tracking-widest text-slate-500 block mb-0.5">Couleur</label>
+            <label className="text-[12px] uppercase tracking-widest text-slate-500 block mb-0.5">Couleur</label>
             <select
               value={couleur}
               onChange={(e) => setCouleur(e.target.value)}
@@ -524,7 +524,7 @@ export default function TshirtOrderForm({
           </div>
         ) : null}
         <div>
-          <label className="text-[10px] uppercase tracking-widest text-slate-500 block mb-0.5">
+          <label className="text-[12px] uppercase tracking-widest text-slate-500 block mb-0.5">
             Nom / surnom à floquer <span className="text-slate-400 normal-case">(facultatif, max 12 car.)</span>
           </label>
           <input

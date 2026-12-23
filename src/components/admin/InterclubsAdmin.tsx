@@ -417,7 +417,7 @@ export default function InterclubsAdmin({
               <button onClick={() => ouvrir(t)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-100 transition text-left">
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-slate-800 truncate">{t.name}</p>
-                  <p className="text-[11px] text-slate-500 flex flex-wrap gap-x-3">
+                  <p className="text-[12.5px] text-slate-500 flex flex-wrap gap-x-3">
                     {t.date && <span>📅 {t.date}</span>}
                     {!t.interne && <span>🏟 {t.clubs.length} club{t.clubs.length > 1 ? "s" : ""}</span>}
                     <span>👥 {nbEquipes}/{nbPlaces} binômes</span>
@@ -463,7 +463,7 @@ export default function InterclubsAdmin({
                             key={n}
                             disabled={readOnly}
                             onClick={() => majDraft({ niveaux: on ? d.niveaux.filter((x) => x !== n) : INTERCLUB_NIVEAUX.filter((x) => x === n || d.niveaux.includes(x)) })}
-                            className={`text-xs px-3 py-1.5 rounded-full border font-semibold transition ${on ? "bg-[#0F1B26] text-white border-[#0F1B26]" : "bg-white text-slate-500 border-slate-300"}`}
+                            className={`text-xs px-3 py-1.5 rounded-full border font-semibold transition ${on ? "bg-encre text-white border-encre" : "bg-white text-slate-500 border-slate-300"}`}
                           >
                             {on ? "✓ " : ""}{n}
                           </button>
@@ -480,7 +480,7 @@ export default function InterclubsAdmin({
                           if ((d.deroulement || "").trim() && !confirm("Remplacer le texte actuel par le modèle ?")) return;
                           majDraft({ deroulement: MODELE_DEROULEMENT });
                         }}
-                        className="mb-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-md px-2 py-1 hover:bg-blue-100"
+                        className="mb-1.5 text-[12.5px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-md px-2 py-1 hover:bg-blue-100"
                       >
                         📝 Insérer le modèle à compléter
                       </button>
@@ -514,7 +514,7 @@ export default function InterclubsAdmin({
                       </Champ>
                     </div>
                     <div className="w-full md:w-48">
-                      <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-1">Photo de la salle</p>
+                      <p className="text-[12px] uppercase tracking-widest text-slate-400 font-semibold mb-1">Photo de la salle</p>
                       {d.sallePhotoUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={d.sallePhotoUrl} alt="" className="w-full h-28 object-cover rounded-lg border border-slate-200" />
@@ -523,12 +523,12 @@ export default function InterclubsAdmin({
                       )}
                       {!readOnly && (
                         <div className="flex gap-2 mt-1.5">
-                          <label className="flex-1 text-center text-[11px] text-blue-600 cursor-pointer bg-blue-50 border border-blue-200 rounded-md py-1 hover:bg-blue-100">
+                          <label className="flex-1 text-center text-[12.5px] text-blue-600 cursor-pointer bg-blue-50 border border-blue-200 rounded-md py-1 hover:bg-blue-100">
                             <Upload className="w-3 h-3 inline mr-1" />{d.sallePhotoUrl ? "Changer" : "Ajouter"}
                             <input type="file" accept="image/*" className="hidden" onChange={(e) => envoyerPhoto(e.target.files?.[0])} />
                           </label>
                           {d.sallePhotoUrl && (
-                            <button onClick={() => majDraft({ sallePhotoUrl: undefined, sallePhotoPath: undefined })} className="text-[11px] text-red-600 bg-red-50 border border-red-200 rounded-md px-2 hover:bg-red-100">
+                            <button onClick={() => majDraft({ sallePhotoUrl: undefined, sallePhotoPath: undefined })} className="text-[12.5px] text-red-600 bg-red-50 border border-red-200 rounded-md px-2 hover:bg-red-100">
                               Retirer
                             </button>
                           )}
@@ -586,7 +586,7 @@ export default function InterclubsAdmin({
                     </div>
                     {d.clubs.length === 0 && <p className="text-sm text-slate-400 text-center py-3">Aucun club invité</p>}
                     {d.clubs.length > 1 && (
-                      <div className="flex justify-end gap-3 mb-2 text-[11px]">
+                      <div className="flex justify-end gap-3 mb-2 text-[12.5px]">
                         <button onClick={() => setClubsOuverts(new Set(d.clubs.map((c) => c.id)))} className="text-blue-600 hover:underline">Tout déplier</button>
                         <button onClick={() => setClubsOuverts(new Set())} className="text-blue-600 hover:underline">Tout replier</button>
                       </div>
@@ -599,15 +599,15 @@ export default function InterclubsAdmin({
                         const deplie = clubsOuverts.has(c.id);
                         const complet = binomes.length >= c.quota;
                         return (
-                          <div key={c.id} className={"bg-white rounded-xl border overflow-hidden " + (deplie ? "border-[#0F1B26]/40 shadow-sm" : "border-slate-200")}>
+                          <div key={c.id} className={"bg-white rounded-xl border overflow-hidden " + (deplie ? "border-encre/40 shadow-sm" : "border-slate-200")}>
                             {/* En-tête du club (toujours visible) */}
                             <div className="flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 cursor-pointer" onClick={() => basculerClub(c.id)}>
-                              <span className="w-9 h-9 shrink-0 rounded-lg bg-gradient-to-br from-[#0F1B26] to-emerald-600 text-white font-bold flex items-center justify-center">
+                              <span className="w-9 h-9 shrink-0 rounded-lg bg-encre text-white font-bold flex items-center justify-center">
                                 {(c.nom.trim()[0] || "?").toUpperCase()}
                               </span>
                               <div className="flex-1 min-w-0">
                                 <p className="font-semibold text-slate-800 truncate">{c.nom.trim() || <span className="text-slate-400 italic">Nouveau club</span>}</p>
-                                <p className="text-[11px] text-slate-500 flex flex-wrap gap-x-2">
+                                <p className="text-[12.5px] text-slate-500 flex flex-wrap gap-x-2">
                                   <span className={complet ? "text-emerald-600 font-semibold" : ""}>👥 {binomes.length}/{c.quota} binômes</span>
                                   {c.code && <span>🔑 {c.code}</span>}
                                   {nouveau && <span className="text-amber-600 font-semibold">à enregistrer</span>}
@@ -616,7 +616,7 @@ export default function InterclubsAdmin({
                               {live && (
                                 <button
                                   onClick={(e) => { e.stopPropagation(); copier(messageClub(t, live), "msg-" + c.id); }}
-                                  className="hidden sm:flex text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-1 items-center gap-1 hover:bg-emerald-100"
+                                  className="hidden sm:flex text-[12.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-1 items-center gap-1 hover:bg-emerald-100"
                                   title="Message prêt à envoyer au club (lien + code)"
                                 >
                                   {copie === "msg-" + c.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} {copie === "msg-" + c.id ? "Copié" : "Message"}
@@ -652,7 +652,7 @@ export default function InterclubsAdmin({
                             </div>
 
                             <div className="mt-2 flex items-center gap-2 flex-wrap">
-                              <span className="text-[11px] text-slate-500 font-semibold">🔑 Code d&apos;accès</span>
+                              <span className="text-[12.5px] text-slate-500 font-semibold">🔑 Code d&apos;accès</span>
                               <input
                                 className="input !py-1 !px-2 !text-sm font-mono tracking-widest uppercase w-32"
                                 value={c.code || ""}
@@ -662,29 +662,29 @@ export default function InterclubsAdmin({
                                 onChange={(e) => majClub(c.id, { code: e.target.value.toUpperCase().replace(/\s/g, "") })}
                               />
                               {!readOnly && (
-                                <button onClick={() => majClub(c.id, { code: nouveauCode() })} className="text-[11px] text-slate-500 hover:text-slate-700 flex items-center gap-1">
+                                <button onClick={() => majClub(c.id, { code: nouveauCode() })} className="text-[12.5px] text-slate-500 hover:text-slate-700 flex items-center gap-1">
                                   <RefreshCw className="w-3 h-3" /> Générer
                                 </button>
                               )}
-                              {!c.code && <span className="text-[11px] text-amber-600">Sans code, le lien suffit pour accéder</span>}
-                              {live && (live.code || "") !== (c.code || "") && <span className="text-[11px] text-amber-600 font-semibold">Enregistre pour appliquer</span>}
+                              {!c.code && <span className="text-[12.5px] text-amber-600">Sans code, le lien suffit pour accéder</span>}
+                              {live && (live.code || "") !== (c.code || "") && <span className="text-[12.5px] text-amber-600 font-semibold">Enregistre pour appliquer</span>}
                             </div>
 
                             <div className="mt-2 flex items-center gap-2 flex-wrap">
-                              <code className="text-[11px] bg-slate-100 rounded px-2 py-1 text-slate-600 truncate max-w-full">{lienClub(c)}</code>
+                              <code className="text-[12.5px] bg-slate-100 rounded px-2 py-1 text-slate-600 truncate max-w-full">{lienClub(c)}</code>
                               {nouveau ? (
-                                <span className="text-[11px] text-amber-600 font-semibold">Enregistre pour activer ce lien</span>
+                                <span className="text-[12.5px] text-amber-600 font-semibold">Enregistre pour activer ce lien</span>
                               ) : (
                                 <>
-                                  <button onClick={() => copier(lienClub(c), c.id)} className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-md px-2 py-1 flex items-center gap-1 hover:bg-blue-100">
+                                  <button onClick={() => copier(lienClub(c), c.id)} className="text-[12.5px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-md px-2 py-1 flex items-center gap-1 hover:bg-blue-100">
                                     {copie === c.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} {copie === c.id ? "Copié" : "Copier le lien"}
                                   </button>
                                   {live && (
-                                    <button onClick={() => copier(messageClub(t, live), "msg-" + c.id)} className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-1 flex items-center gap-1 hover:bg-emerald-100" title="Message prêt à envoyer au club (lien + code)">
+                                    <button onClick={() => copier(messageClub(t, live), "msg-" + c.id)} className="text-[12.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-1 flex items-center gap-1 hover:bg-emerald-100" title="Message prêt à envoyer au club (lien + code)">
                                       {copie === "msg-" + c.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} {copie === "msg-" + c.id ? "Copié" : "Copier le message (lien + code)"}
                                     </button>
                                   )}
-                                  <a href={lienClub(c)} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 flex items-center gap-1 hover:bg-slate-100">
+                                  <a href={lienClub(c)} target="_blank" rel="noopener noreferrer" className="text-[12.5px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 flex items-center gap-1 hover:bg-slate-100">
                                     <ExternalLink className="w-3 h-3" /> Voir la page
                                   </a>
                                 </>
@@ -692,7 +692,7 @@ export default function InterclubsAdmin({
                               {!readOnly && !nouveau && (
                                 <button
                                   onClick={() => { if (confirm("Créer un nouveau lien ? L'ancien lien ne fonctionnera plus (les binômes déjà inscrits sont conservés).")) majClub(c.id, { token: nouveauJeton() }); }}
-                                  className="text-[11px] text-slate-500 hover:text-slate-700 flex items-center gap-1"
+                                  className="text-[12.5px] text-slate-500 hover:text-slate-700 flex items-center gap-1"
                                   title="Si le lien a été diffusé par erreur"
                                 >
                                   <RefreshCw className="w-3 h-3" /> Nouveau lien
@@ -701,7 +701,7 @@ export default function InterclubsAdmin({
                             </div>
 
                             <div className="mt-3 rounded-lg border border-slate-200 overflow-hidden">
-                              <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold bg-slate-50 px-3 py-1.5 flex justify-between gap-2">
+                              <p className="text-[12.5px] uppercase tracking-wider text-slate-500 font-semibold bg-slate-50 px-3 py-1.5 flex justify-between gap-2">
                                 <span>Binômes inscrits ({binomes.length}/{c.quota})</span>
                                 {live?.updatedAt && <span className="normal-case tracking-normal font-normal">modifié le {new Date(live.updatedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</span>}
                               </p>
@@ -711,9 +711,9 @@ export default function InterclubsAdmin({
                                 <ol className="divide-y divide-slate-100">
                                   {binomes.map((b, i) => (
                                     <li key={b.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-                                      <span className="w-5 text-[11px] text-slate-400 font-semibold">{i + 1}.</span>
+                                      <span className="w-5 text-[12.5px] text-slate-400 font-semibold">{i + 1}.</span>
                                       <span className="flex-1 min-w-0 truncate text-slate-700">{joueursCourts(`${b.joueur1} / ${b.joueur2}`)}</span>
-                                      {b.niveau && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">{b.niveau}</span>}
+                                      {b.niveau && <span className="text-[12px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">{b.niveau}</span>}
                                     </li>
                                   ))}
                                 </ol>
@@ -855,7 +855,7 @@ export default function InterclubsAdmin({
 function Champ({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-1 block">{label}</span>
+      <span className="text-[12px] uppercase tracking-widest text-slate-400 font-semibold mb-1 block">{label}</span>
       {children}
     </label>
   );

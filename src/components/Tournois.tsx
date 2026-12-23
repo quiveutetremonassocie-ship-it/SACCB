@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { DB, Tournoi, InscritTournoi, joueursCourts, nomJoueurSaisi } from "@/lib/types";
 import { publicRegisterTournoiWithCovoiturage, memberToggleTournoiIgnored, memberListeAttente, memberRetirerBinome, ListesTournois } from "@/lib/db";
 import { Partenaires, MonAttente, estMoi } from "./ListesTournoi";
+import { Vague } from "./decor/Paysage";
 import { MemberSession, accesReserve } from "@/lib/useMemberSession";
 import ChampAdherent from "./ChampAdherent";
 import { premierDuMois } from "@/lib/premierDuMois";
@@ -171,7 +172,6 @@ export default function Tournois({
   readOnly?: boolean;
 }) {
   const tournois = db.config_tournois ?? [];
-  const Titre = (titrePrincipal ? "h1" : "h2") as "h2";
   // 📅 À venir : le plus proche en premier · Passés : le plus récent en premier
   const upcoming = tournois.filter((t) => !isTermine(t)).sort((a, b) => tournoiTime(a) - tournoiTime(b));
   const done = tournois.filter((t) => isTermine(t)).sort((a, b) => tournoiTime(b) - tournoiTime(a));
@@ -186,16 +186,17 @@ export default function Tournois({
   const listes: ListesTournois = maj ?? db;
 
   return (
-    <section id="tournois" className="bg-[#F2F6F9] scroll-mt-20" aria-labelledby="titre-tournois">
-      <div className="max-w-6xl mx-auto px-5 py-16">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 mb-6">
-          <Titre id="titre-tournois" className="font-display text-4xl md:text-5xl text-[#0F1B26] leading-[0.95]">
+    <section id="tournois" className="qs-bande clair" aria-labelledby="titre-tournois">
+      <Vague couleur="clair" />
+      <div className="qs-w">
+        <div className="text-center mb-9">
+          <h2 id="titre-tournois" className="qs-h2">
             {tab === "avenir" ? "Les prochains tournois" : "Les tournois passés"}
-          </Titre>
+          </h2>
           {hasPast && (
             <button
               onClick={() => setTab(tab === "avenir" ? "passes" : "avenir")}
-              className="font-bold text-[#007DB0] underline underline-offset-4 min-h-[48px] inline-flex items-center"
+              className="btn-ghost mt-5"
             >
               {tab === "avenir" ? "Voir les tournois passés et le palmarès" : `Voir les tournois à venir${upcoming.length ? ` (${upcoming.length})` : ""}`}
             </button>
@@ -205,13 +206,13 @@ export default function Tournois({
         {/* ── Tournois à venir : feuille de matchs ── */}
         {tab === "avenir" && (
           upcoming.length === 0 ? (
-            <div className="border-t-[3px] border-[#0F1B26] py-10 text-slate-600 text-lg">
+            <div className="bg-white rounded-3xl p-8 text-center text-lg">
               {etat === "ok" ? "Aucun tournoi à venir pour le moment. Les prochains seront annoncés ici et par mail."
                 : etat === "erreur" ? "Les tournois n'arrivent pas à se charger. Nouvel essai automatique dans quelques secondes…"
                 : "Chargement des tournois…"}
             </div>
           ) : (
-            <div className="border-t-[3px] border-[#0F1B26]">
+            <div className="grid gap-4">
               {upcoming.map((t) => {
                 const inscrits = (db.inscrits_tournoi ?? []).filter((i) => i.tournoiId === t.id);
                 return <TournoiLigne key={t.id} t={t} inscrits={inscrits} memberSession={memberSession} onLoginRequest={onLoginRequest} membreNoms={membreNoms} readOnly={readOnly} listes={listes} onMaj={setMaj} />;
@@ -222,7 +223,7 @@ export default function Tournois({
 
         {/* ── Tournois passés (saison en cours) ── */}
         {tab === "passes" && done.length > 0 && (
-          <div className="border-t-[3px] border-[#0F1B26]">
+          <div className="grid gap-4">
             {done.map((t) => {
               const inscrits = (db.inscrits_tournoi ?? []).filter((i) => i.tournoiId === t.id);
               return <TournoiTermineLigne key={t.id} t={t} inscrits={inscrits} memberSession={memberSession} onLoginRequest={onLoginRequest} />;
@@ -233,19 +234,19 @@ export default function Tournois({
         {/* ── Saisons précédentes ── */}
         {tab === "passes" && archives.length > 0 && (
           <div className="mt-10">
-            <h3 className="font-display text-3xl text-[#0F1B26] mb-3">Tournois archivés</h3>
-            <div className="border-t-2 border-[#0F1B26]">
+            <h3 className="text-3xl mb-4 text-center">Tournois archivés</h3>
+            <div className="grid gap-3">
               {[...archives].reverse().map((archive) => {
                 const key = `${archive.y1}-${archive.y2}`;
                 const isOpen = openArchive === key;
                 const nb = (archive.config_tournois ?? []).length;
                 const hasResults = (archive.inscrits_tournoi ?? []).some((i) => i.resultat);
                 return (
-                  <div key={key} className="border-b border-[#D3DEE6]">
+                  <div key={key} className="bg-white rounded-3xl px-6">
                     <button
                       onClick={() => setOpenArchive(isOpen ? null : key)}
                       aria-expanded={isOpen}
-                      className="w-full flex items-center justify-between gap-3 py-4 min-h-[56px] text-left hover:text-[#007DB0]"
+                      className="w-full flex items-center justify-between gap-3 py-4 min-h-[56px] text-left hover:text-fort"
                     >
                       <span className="flex flex-wrap items-baseline gap-x-3">
                         <span className="font-display font-bold text-2xl">Saison {archive.y1}-{archive.y2}</span>
@@ -261,7 +262,7 @@ export default function Tournois({
                             {!memberSession && <button onClick={onLoginRequest} className="btn-primary">Se connecter</button>}
                           </p>
                         ) : nb ? (
-                          <div className="border-t border-[#D3DEE6]">
+                          <div className="grid gap-1">
                             {archive.config_tournois.map((t) => {
                               const inscrits = (archive.inscrits_tournoi ?? []).filter((i) => i.tournoiId === t.id);
                               return <TournoiTermineLigne key={t.id} t={t} inscrits={inscrits} memberSession={memberSession} onLoginRequest={onLoginRequest} />;
@@ -313,9 +314,9 @@ function TournoiTermineLigne({ t, inscrits, memberSession, onLoginRequest }: {
   });
 
   return (
-    <article className="grid grid-cols-[4.5rem_1fr] sm:grid-cols-[5.5rem_1fr] gap-x-4 py-5 border-b border-[#D3DEE6]">
-      <div className="font-display leading-[0.9] text-slate-500">
-        <span className="block text-4xl sm:text-5xl font-extrabold">{jour}</span>
+    <article className="grid grid-cols-[4.5rem_1fr] sm:grid-cols-[7rem_1fr] gap-x-4 sm:gap-x-7 bg-white rounded-3xl p-5 sm:p-7">
+      <div className="text-center text-slate-500">
+        <span className="block text-5xl sm:text-6xl font-bold leading-none tracking-tight">{jour}</span>
         <span className="text-lg font-bold">{mois}</span>
       </div>
       <div className="min-w-0">
@@ -325,7 +326,7 @@ function TournoiTermineLigne({ t, inscrits, memberSession, onLoginRequest }: {
         </p>
         {!accesReserve(memberSession) ? (
           <p className="mt-2 text-slate-600">
-            {memberSession ? "Résultats réservés aux adhérents à jour de leur cotisation." : <>Résultats réservés aux adhérents. <button onClick={onLoginRequest} className="font-bold text-[#007DB0] underline underline-offset-4">Se connecter</button></>}
+            {memberSession ? "Résultats réservés aux adhérents à jour de leur cotisation." : <>Résultats réservés aux adhérents. <button onClick={onLoginRequest} className="font-bold text-fort underline underline-offset-4">Se connecter</button></>}
           </p>
         ) : classement.length > 0 ? (
           <ol className="mt-2 space-y-1">
@@ -333,7 +334,7 @@ function TournoiTermineLigne({ t, inscrits, memberSession, onLoginRequest }: {
               const rang = parseInt(i.resultat!.split("/")[0]);
               return (
                 <li key={i.id} className="flex items-baseline gap-2">
-                  <span className="font-display font-bold text-xl w-8 text-[#007DB0] tabular-nums">{rang}<sup className="text-xs">{rang === 1 ? "er" : "e"}</sup></span>
+                  <span className="font-display font-bold text-xl w-8 text-fort tabular-nums">{rang}<sup className="text-xs">{rang === 1 ? "er" : "e"}</sup></span>
                   <span className="text-slate-800">{joueursCourts(i.joueurs)}</span>
                   <span className="ml-auto text-slate-500 tabular-nums">{i.resultat}</span>
                 </li>
@@ -457,28 +458,34 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
     : { texte: "Inscriptions ouvertes", couleur: "text-[#157A55]" };
 
   return (
-    <article className="py-5 border-b border-[#D3DEE6]">
-      <div className="grid grid-cols-[4.5rem_1fr] sm:grid-cols-[5.5rem_1fr_auto] gap-x-4 gap-y-3 items-start">
-        <div className="font-display leading-[0.9] text-[#0F1B26]">
-          <span className="block text-4xl sm:text-5xl font-extrabold">{jour}</span>
-          <span className="text-lg font-bold text-slate-600">{mois}</span>
+    <article className="bg-white rounded-3xl p-5 sm:p-8">
+      <div className="grid grid-cols-[4.5rem_1fr] sm:grid-cols-[7rem_1fr_auto] gap-x-4 sm:gap-x-8 gap-y-4 items-start">
+        <div className="text-center text-fort">
+          <span className="block text-6xl sm:text-8xl font-bold leading-[.85] tracking-tight">{jour}</span>
+          <span className="text-xl sm:text-2xl font-bold">{mois}</span>
         </div>
         <div className="min-w-0">
-          <h3 className="font-bold text-lg sm:text-xl leading-snug">{t.name}</h3>
+          <h3 className="text-2xl sm:text-[1.9rem] leading-tight mb-1">{t.name}</h3>
           <p className="text-slate-600">
             {[t.type ? `Double ${t.type}` : "", t.quota ? `${inscrits.length} / ${t.quota} binômes` : inscrits.length === 0 ? "aucun binôme inscrit pour l'instant" : `${inscrits.length} binôme${inscrits.length > 1 ? "s" : ""} inscrit${inscrits.length > 1 ? "s" : ""}`].filter(Boolean).join(", ")}
           </p>
-          <p className={`font-bold ${etat.couleur}`}>{etat.texte}</p>
+          <p className={`font-bold text-lg ${etat.couleur}`}>{etat.texte}</p>
+          {/* Une pastille par place : pleine = prise */}
+          {!!t.quota && t.quota <= 20 && (
+            <span className="flex flex-wrap gap-1.5 mt-2" aria-hidden="true">
+              {Array.from({ length: t.quota }, (_, i) => <i key={i} className={`w-5 h-5 rounded-full border-[3px] border-fort ${i < inscrits.length ? "bg-fort" : ""}`} />)}
+            </span>
+          )}
           {t.description && <p className="mt-2 text-slate-700 whitespace-pre-line max-w-[62ch]">{t.description}</p>}
 
           {/* Offres de covoiturage */}
           {accesReserve(memberSession) && covoiturageOffers.length > 0 && (
             <div className="mt-3">
-              <p className="font-bold mb-2 flex items-center gap-2"><Car className="w-4 h-4 text-[#007DB0]" aria-hidden="true" /> Covoiturage proposé</p>
+              <p className="font-bold mb-2 flex items-center gap-2"><Car className="w-4 h-4 text-fort" aria-hidden="true" /> Covoiturage proposé</p>
               <ul className="space-y-1">
                 {covoiturageOffers.map((i) => (
                   <li key={i.id} className="flex flex-wrap gap-x-4 text-slate-700">
-                    <span className="font-bold text-[#007DB0]">{i.covoiturage!.seats} place{i.covoiturage!.seats > 1 ? "s" : ""}</span>
+                    <span className="font-bold text-fort">{i.covoiturage!.seats} place{i.covoiturage!.seats > 1 ? "s" : ""}</span>
                     <span>{joueursCourts(i.joueurs)}</span>
                     {i.covoiturage!.depart && <span className="inline-flex items-center gap-1 text-slate-600"><MapPin className="w-3.5 h-3.5" /> {i.covoiturage!.depart}</span>}
                     {i.covoiturage!.contact && <span className="inline-flex items-center gap-1 text-slate-600"><Phone className="w-3.5 h-3.5" /> {i.covoiturage!.contact}</span>}
@@ -511,7 +518,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
             </>
           )}
         </div>
-        <div className="col-start-2 sm:col-start-3 sm:row-start-1 sm:self-center">
+        <div className="col-span-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:self-center max-sm:[&>button]:w-full">
           {enAttente ? null : isFull && (inscriptionsClosed || dejaInscrit) ? (
             <span className="inline-flex items-center gap-2 font-bold text-[#C62828] min-h-[48px]"><Lock className="w-4 h-4" /> Complet</span>
           ) : isFull ? (
@@ -529,7 +536,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
       </div>
 
       {ouvert && (
-        <div id={panneauId} className="mt-4 sm:ml-[6.5rem] bg-white border border-[#D3DEE6] rounded-xl p-5 space-y-4">
+        <div id={panneauId} className="mt-5 pt-5 border-t-2 border-clair space-y-4">
           {inscriptionsClosed ? (
             <p className="text-slate-700">
               <strong>Vous souhaitez participer à ce tournoi ?</strong> Contactez un membre du bureau : il est peut-être encore possible de vous inscrire.
@@ -557,7 +564,7 @@ function TournoiLigne({ t, inscrits, memberSession, onLoginRequest, membreNoms =
               {!isFull && <div>
                 <label className="inline-flex items-center gap-3 cursor-pointer min-h-[44px]">
                   <input type="checkbox" checked={showCovoiturage} onChange={(e) => setShowCovoiturage(e.target.checked)} className="w-5 h-5 rounded border-slate-400" />
-                  <Car className="w-5 h-5 text-[#007DB0]" aria-hidden="true" />
+                  <Car className="w-5 h-5 text-fort" aria-hidden="true" />
                   <span className="font-bold">Je propose des places en covoiturage</span>
                 </label>
                 {showCovoiturage && (

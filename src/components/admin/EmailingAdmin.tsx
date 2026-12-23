@@ -404,7 +404,7 @@ export default function EmailingAdmin({
         <div>
           <h3 className="font-display text-2xl tracking-wider text-slate-800">Envoyer un email</h3>
           <p className="text-xs text-slate-400">
-            Envoie un email aux adhérents avec pièces jointes optionnelles. Expéditeur : <code className="bg-slate-100 px-1 rounded text-[10px]">contact@saccb.fr</code>
+            Envoie un email aux adhérents avec pièces jointes optionnelles. Expéditeur : <code className="bg-slate-100 text-slate-700 px-1 rounded text-[12px]">contact@saccb.fr</code>
           </p>
         </div>
       </div>
@@ -554,7 +554,7 @@ export default function EmailingAdmin({
           <VariantButton current={variant} value="bonne_nouvelle" label="Bonne nouvelle" emoji="🎉" colorClass="from-emerald-500 to-emerald-700" onSelect={setVariant} disabled={readOnly} />
           <VariantButton current={variant} value="info" label="Info" emoji="ℹ️" colorClass="from-slate-500 to-slate-700" onSelect={setVariant} disabled={readOnly} />
         </div>
-        <p className="text-[11px] text-slate-500 mt-1.5">
+        <p className="text-[12.5px] text-slate-500 mt-1.5">
           {variant === "urgent" && "🚨 En-tête rouge, badge URGENT, sujet préfixé « 📌 Important : » (écrire URGENT dans un sujet attire les filtres anti-spam)"}
           {variant === "annonce" && "📢 En-tête bleu, badge ANNONCE, sujet préfixé « 📢 »"}
           {variant === "bonne_nouvelle" && "🎉 En-tête vert, badge BONNE NOUVELLE, sujet préfixé « 🎉 »"}
@@ -696,7 +696,7 @@ export default function EmailingAdmin({
                   <div className="flex items-start gap-2">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-slate-800 truncate">{d.subject || <span className="italic text-slate-400">(sans sujet)</span>}</p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
+                      <p className="text-[12.5px] text-slate-500 mt-0.5">
                         Modifié le {new Date(d.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                       </p>
                     </div>
@@ -838,7 +838,7 @@ export default function EmailingAdmin({
             )}
             {log.body && (
               <div className="bg-white border border-slate-200 rounded-lg p-3 mt-2">
-                <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-1">Contenu</p>
+                <p className="text-[12px] uppercase tracking-widest text-slate-400 font-semibold mb-1">Contenu</p>
                 <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto">
                   {log.body}
                 </p>
@@ -899,7 +899,7 @@ function TargetButton({
     >
       {icon}
       <span className="text-xs font-semibold">{label}</span>
-      <span className="text-[10px] opacity-80">{count}</span>
+      <span className="text-[12px] opacity-80">{count}</span>
     </button>
   );
 }
@@ -949,7 +949,7 @@ function VariantButton({
       } disabled:opacity-50 disabled:cursor-not-allowed`}
     >
       <span className="text-lg leading-none">{emoji}</span>
-      <span className="text-[11px] font-bold uppercase tracking-wider leading-tight">{label}</span>
+      <span className="text-[12.5px] font-bold uppercase tracking-wider leading-tight">{label}</span>
     </button>
   );
 }

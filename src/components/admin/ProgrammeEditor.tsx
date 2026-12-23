@@ -30,8 +30,8 @@ export default function ProgrammeEditor({
     <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
       <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
         <div>
-          <p className="font-bold text-[#0F1B26] text-sm">📋 Programme de la journée</p>
-          <p className="text-[11px] text-slate-500">
+          <p className="font-bold text-encre text-sm">📋 Programme de la journée</p>
+          <p className="text-[12.5px] text-slate-500">
             Prévu à l&apos;avance : le jour J, chaque tour se lance en un clic avec ces réglages. Le règlement du tournoi s&apos;écrit tout seul à partir de ce programme.
           </p>
         </div>
@@ -42,7 +42,7 @@ export default function ProgrammeEditor({
         )}
       </div>
       {!readOnly && (verrouille ?? 0) > 0 && (
-        <p className="px-4 py-2 text-[11px] text-amber-800 bg-amber-50 border-b border-amber-200">
+        <p className="px-4 py-2 text-[12.5px] text-amber-800 bg-amber-50 border-b border-amber-200">
           🔒 Les tours déjà lancés le jour J ne peuvent plus être modifiés (les poules et les matchs sont créés). Les tours suivants restent modifiables.
           Pour tout recommencer : bouton « 🏁 Jour J » → « Réinitialiser le jour J » en bas de la table de marque.
         </p>
@@ -53,7 +53,7 @@ export default function ProgrammeEditor({
           const [mn, mx] = matchsParEquipe(nbEquipes, p.poules);
           return (
             <div key={i} className={`px-4 py-3 flex flex-wrap items-center gap-2 ${bloque ? "bg-slate-50/70" : ""}`}>
-              <span className="w-7 h-7 shrink-0 rounded-full bg-[#0F1B26] text-white text-xs font-bold flex items-center justify-center">{i + 1}</span>
+              <span className="w-7 h-7 shrink-0 rounded-full bg-encre text-white text-xs font-bold flex items-center justify-center">{i + 1}</span>
               <input
                 className="input !py-1.5 !text-sm w-32"
                 value={p.nom}
@@ -75,8 +75,8 @@ export default function ProgrammeEditor({
                 <input type="checkbox" checked={p.format.cassant} disabled={bloque} onChange={(e) => maj(i, { format: { ...p.format, cassant: e.target.checked } })} />
                 cassants
               </label>
-              {nbEquipes > 1 && <span className="text-[11px] text-slate-500">≈ {fourchette(mn, mx)} match{mx > 1 ? "s" : ""}/équipe</span>}
-              {bloque && !readOnly && <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">🔒 déjà lancé le jour J</span>}
+              {nbEquipes > 1 && <span className="text-[12.5px] text-slate-500">≈ {fourchette(mn, mx)} match{mx > 1 ? "s" : ""}/équipe</span>}
+              {bloque && !readOnly && <span className="text-[12.5px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">🔒 déjà lancé le jour J</span>}
               {!bloque && (
                 <span className="ml-auto flex items-center gap-1">
                   <button onClick={() => deplacer(i, -1)} disabled={i === 0 || (verrouille ?? 0) > i - 1} className="p-1 text-slate-400 hover:text-slate-600 disabled:opacity-30" title="Monter"><ArrowUp className="w-3.5 h-3.5" /></button>

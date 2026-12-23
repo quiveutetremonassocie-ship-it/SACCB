@@ -36,7 +36,7 @@ export default function ChoixPersonne({ profils, session, code, onChange }: { pr
           const actif = p.id === session.membreId;
           return (
             <button key={p.id} type="button" aria-pressed={actif} disabled={!!enCours} onClick={() => choisir(p)}
-              className={`min-h-[44px] px-5 rounded-xl border-2 font-bold ${actif ? "bg-[#0F1B26] border-[#0F1B26] text-white" : "bg-white border-slate-300 text-slate-700 hover:border-[#0F1B26]"}`}>
+              className={`min-h-[44px] px-5 rounded-xl border-2 font-bold ${actif ? "bg-encre border-encre text-white" : "bg-white border-slate-300 text-slate-700 hover:border-encre"}`}>
               {enCours === p.id ? "Un instant…" : texte(p)}
             </button>
           );

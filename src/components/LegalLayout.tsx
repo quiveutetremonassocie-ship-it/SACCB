@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { EnTetePage } from "./decor/Paysage";
+import { Accessoires } from "./decor/Logo";
 
 export default function LegalLayout({
   title,
@@ -15,31 +16,35 @@ export default function LegalLayout({
   children: React.ReactNode;
 }) {
   return (
-    <main className="min-h-screen pt-24 pb-24 px-6 bg-slate-50">
-      <div className="max-w-3xl mx-auto">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F1B26] bg-white border border-slate-200 shadow-sm rounded-xl px-4 py-2.5 hover:bg-slate-100 transition mb-8"
-        >
-          <ArrowLeft className="w-4 h-4" /> Retour à l'accueil
-        </Link>
-
-        <header className="mb-12">
-          <p className="text-xs uppercase tracking-widest text-blue-600 font-semibold mb-3">
-            Informations légales
-          </p>
-          <h1 className="font-display text-4xl md:text-5xl text-slate-800 mb-3">{title}</h1>
-          {subtitle && <p className="text-slate-500">{subtitle}</p>}
-        </header>
-
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-8 md:p-10 prose max-w-none legal-content">
-          {children}
+    <>
+      <BarreRetour />
+      <main className="qs-seule">
+        <EnTetePage titre={title} texte={subtitle} objet="aide" />
+        <div className="qs-bande clair">
+          <div className="qs-w !max-w-4xl">
+            <div className="bg-white rounded-[34px] p-6 md:p-12 text-lg legal-content">
+              {children}
+            </div>
+            <p className="text-center mt-8">
+              Dernière mise à jour : {majLe.split("-").reverse().join("/")}
+            </p>
+          </div>
         </div>
+      </main>
+    </>
+  );
+}
 
-        <p className="text-xs text-slate-400 text-center mt-10">
-          Dernière mise à jour : {majLe.split("-").reverse().join("/")}
-        </p>
-      </div>
-    </main>
+/** Barre du haut des pages sans menu : le logo et le retour au site */
+export function BarreRetour() {
+  return (
+    <nav className="qs-nav" style={{ position: "absolute" }} aria-label="Retour au site">
+      <Link href="/" className="logo !mr-auto" aria-label="SACCB, retour à l'accueil">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="SACCB, Badminton Sainte-Adresse" width={84} height={66} />
+        <Accessoires />
+      </Link>
+      <Link href="/" className="bt">Retour à l&apos;accueil</Link>
+    </nav>
   );
 }

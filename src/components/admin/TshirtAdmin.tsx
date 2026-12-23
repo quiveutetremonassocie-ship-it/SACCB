@@ -429,7 +429,7 @@ export default function TshirtAdmin({
             <button onClick={() => { if (confirm("Retirer la date limite ?")) saveLimite(""); }} disabled={savingLimite} className="text-xs text-slate-500 hover:text-slate-700 px-2" title="Retirer la date limite">✕</button>
           )}
         </div>
-        <p className="text-[11px] text-slate-600 mt-1.5">
+        <p className="text-[12.5px] text-slate-600 mt-1.5">
           {!dateLimite
             ? "Sans date : les commandes restent ouvertes jusqu'à ce que tu les fermes."
             : limiteDepassee
@@ -476,7 +476,7 @@ export default function TshirtAdmin({
             </button>
           )}
         </div>
-        <p className="text-[11px] text-slate-500 mt-1.5">
+        <p className="text-[12.5px] text-slate-500 mt-1.5">
           Le prix s&apos;affiche dans la commande côté membre. Laisser vide pour ne pas afficher de prix.
           {totalRecette !== null && orders.length > 0 && (
             <> <strong className="text-amber-800">Recette estimée : {totalRecette.toFixed(2)}€</strong> ({orders.length} × {price}€)</>
@@ -534,7 +534,7 @@ export default function TshirtAdmin({
           </div>
         </div>
 
-        <p className="text-[11px] text-slate-500 mt-2">Chaque adhérent ne verra que les tailles correspondant à son sexe. S&apos;il n&apos;est pas renseigné, la commande lui demandera H ou F avant de choisir la taille.</p>
+        <p className="text-[12.5px] text-slate-500 mt-2">Chaque adhérent ne verra que les tailles correspondant à son sexe. S&apos;il n&apos;est pas renseigné, la commande lui demandera H ou F avant de choisir la taille.</p>
       </div>
 
       {/* 🎨 Couleurs proposées aux adhérents */}
@@ -564,7 +564,7 @@ export default function TshirtAdmin({
             <button onClick={ajouterCouleur} disabled={!nouvelleCouleur.trim()} className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-1.5 rounded-lg disabled:opacity-50">Ajouter</button>
           </div>
         )}
-        <p className="text-[11px] text-slate-500 mt-1.5">Si au moins une couleur est proposée, l&apos;adhérent doit en choisir une dans un menu déroulant au moment de commander.</p>
+        <p className="text-[12.5px] text-slate-500 mt-1.5">Si au moins une couleur est proposée, l&apos;adhérent doit en choisir une dans un menu déroulant au moment de commander.</p>
 
         {/* 📄 Catalogue PDF */}
         <div className="mt-3 pt-3 border-t border-slate-100">
@@ -590,7 +590,7 @@ export default function TshirtAdmin({
           ) : (
             <p className="text-xs text-slate-400">Aucun catalogue.</p>
           )}
-          <p className="text-[11px] text-slate-500 mt-1.5">Les adhérents voient un bouton « Voir le catalogue » dans leur formulaire de commande.</p>
+          <p className="text-[12.5px] text-slate-500 mt-1.5">Les adhérents voient un bouton « Voir le catalogue » dans leur formulaire de commande.</p>
         </div>
 
         {/* 🖼️ Photos du catalogue (en plus du PDF) */}
@@ -628,7 +628,7 @@ export default function TshirtAdmin({
               />
             </label>
           ) : (photos.length === 0 && <p className="text-xs text-slate-400">Aucune photo.</p>)}
-          <p className="text-[11px] text-slate-500 mt-1.5">Les adhérents voient les photos directement dans leur formulaire de commande, en plus du catalogue PDF s&apos;il y en a un. Images jusqu&apos;à 10 Mo.</p>
+          <p className="text-[12.5px] text-slate-500 mt-1.5">Les adhérents voient les photos directement dans leur formulaire de commande, en plus du catalogue PDF s&apos;il y en a un. Images jusqu&apos;à 10 Mo.</p>
         </div>
       </div>
 
@@ -637,7 +637,7 @@ export default function TshirtAdmin({
         <div className="flex flex-wrap gap-2 mb-4">
           {shownSizes.map((t) => (
             <div key={t} className="flex-1 min-w-[3.5rem] bg-amber-50 border border-amber-200 rounded-xl p-2 text-center">
-              <p className="text-[10px] uppercase tracking-widest text-amber-700 font-semibold">{t}</p>
+              <p className="text-[12px] uppercase tracking-widest text-amber-700 font-semibold">{t}</p>
               <p className="text-xl font-bold text-amber-900">{totals[t]}</p>
             </div>
           ))}
@@ -648,7 +648,7 @@ export default function TshirtAdmin({
       {orders.length > 0 && (
         <div className="mb-4 bg-blue-50 border border-blue-200 rounded-xl p-3">
           <p className="text-xs uppercase tracking-widest text-blue-700 font-semibold mb-1">🏭 Bon de commande fabricant</p>
-          <p className="text-[11px] text-slate-600 mb-2">PDF avec le récapitulatif par couleur et par taille, puis la taille, la couleur, le floquage et le nom de chaque t-shirt, à envoyer au fabricant.</p>
+          <p className="text-[12.5px] text-slate-600 mb-2">PDF avec le récapitulatif par couleur et par taille, puis la taille, la couleur, le floquage et le nom de chaque t-shirt, à envoyer au fabricant.</p>
           <button onClick={exportFabricantPdf} className="text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg flex items-center gap-1">
             <Download className="w-3.5 h-3.5" /> Télécharger le PDF
           </button>
@@ -673,7 +673,7 @@ export default function TshirtAdmin({
             </button>
           )}
         </div>
-        <p className="text-[11px] text-slate-500 mt-1.5">
+        <p className="text-[12.5px] text-slate-500 mt-1.5">
           {paymentUrl
             ? "✓ Les adhérents voient un bouton « Payer mon t-shirt en ligne » dans leur commande. Vide le champ et enregistre pour revenir au paiement au magasin."
             : "Sans lien : paiement au magasin. Avec un lien : les adhérents paient en ligne et n'ont plus qu'à venir chercher leur t-shirt."}
@@ -696,7 +696,7 @@ export default function TshirtAdmin({
                 {relancing ? "Envoi des rappels…" : unpaidOrders.length > 1 ? `📨 Relancer les ${unpaidOrders.length} personnes qui n'ont pas payé` : "📨 Relancer la personne qui n'a pas payé"}
               </button>
             )}
-            <p className="text-[11px] text-slate-500 mt-1.5">Coche « ✓ Payé » sur chaque commande quand tu vois le paiement dans HelloAsso (ou quand la personne paie au magasin).</p>
+            <p className="text-[12.5px] text-slate-500 mt-1.5">Coche « ✓ Payé » sur chaque commande quand tu vois le paiement dans HelloAsso (ou quand la personne paie au magasin).</p>
           </div>
         )}
       </div>
@@ -704,7 +704,7 @@ export default function TshirtAdmin({
       {/* 🏬 Retrait au magasin + 📦 prévenir que les t-shirts sont arrivés */}
       <div className="mb-4 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
         <p className="text-xs uppercase tracking-widest text-emerald-800 font-semibold mb-2">📦 Arrivée des t-shirts</p>
-        <label className="text-[11px] text-slate-600 block mb-1">Magasin où les adhérents récupèrent leur t-shirt</label>
+        <label className="text-[12.5px] text-slate-600 block mb-1">Magasin où les adhérents récupèrent leur t-shirt</label>
         <div className="flex gap-2 items-center">
           <input
             value={lieuInput}
@@ -734,7 +734,7 @@ export default function TshirtAdmin({
                   {envoiArrivee ? "Envoi des mails…" : aPrevenir > 1 ? `📦 Prévenir les ${aPrevenir} personnes qui ont payé que leur t-shirt est arrivé` : aPrevenir === 1 ? "📦 Prévenir la personne qui a payé que son t-shirt est arrivé" : "📦 Tous ceux qui ont payé ont été prévenus"}
                 </button>
               )}
-              <p className="text-[11px] text-slate-600 mt-1.5">
+              <p className="text-[12.5px] text-slate-600 mt-1.5">
                 Seules les commandes <strong>payées</strong> reçoivent le mail « ton t-shirt est arrivé chez {lieuRetrait} », avec leur bon de retrait. Personne n&apos;est prévenu deux fois{dejaPrevenus > 0 ? ` (${dejaPrevenus} déjà prévenu${dejaPrevenus > 1 ? "s" : ""})` : ""} : si quelqu&apos;un paie plus tard, le bouton ne prévient que lui.
               </p>
             </>
@@ -755,7 +755,7 @@ export default function TshirtAdmin({
           <p className="text-xs uppercase tracking-widest text-amber-800 font-semibold">👕 Nouvelle commande pour un adhérent</p>
           <div>
             <ChampAdherent autoFocus noms={membresSansCommande.map((m) => m.nom)} placeholder="Tape ou choisis un prénom" value={ajout.nom} onChange={(nom) => setAjout({ ...ajout, nom })} />
-            <p className="text-[11px] text-slate-600 mt-1">
+            <p className="text-[12.5px] text-slate-600 mt-1">
               {membreAjout
                 ? <>✓ {membreAjout.email}{membreAjout.ok ? "" : " · ⚠️ adhésion pas encore payée"}</>
                 : ajout.nom.trim() ? "Choisis un adhérent dans la liste." : "Les adhérents qui ont déjà une commande ne sont pas proposés."}
@@ -764,28 +764,28 @@ export default function TshirtAdmin({
           {membreAjout && (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <label className="text-[11px] text-slate-600">Coupe
+                <label className="text-[12.5px] text-slate-600">Coupe
                   <select value={sexeAjout} disabled={!!membreAjout.sexe} onChange={(e) => setAjout({ ...ajout, sexe: e.target.value as "H" | "F" | "" })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1.5 bg-white disabled:bg-slate-100">
                     <option value="">Choisir</option>
                     <option value="H">Homme</option>
                     <option value="F">Femme</option>
                   </select>
                 </label>
-                <label className="text-[11px] text-slate-600">Taille
+                <label className="text-[12.5px] text-slate-600">Taille
                   <select value={tailleAjout} onChange={(e) => setAjout({ ...ajout, taille: e.target.value })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
                     <option value="">Choisir</option>
                     {taillesAjout.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </label>
                 {couleurs.length > 0 && (
-                  <label className="text-[11px] text-slate-600">Couleur
+                  <label className="text-[12.5px] text-slate-600">Couleur
                     <select value={ajout.couleur} onChange={(e) => setAjout({ ...ajout, couleur: e.target.value })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
                       <option value="">Choisir</option>
                       {couleurs.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                   </label>
                 )}
-                <label className="text-[11px] text-slate-600">Flocage (facultatif)
+                <label className="text-[12.5px] text-slate-600">Flocage (facultatif)
                   <input value={ajout.nomFloque} onChange={(e) => setAjout({ ...ajout, nomFloque: e.target.value })} maxLength={12} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1.5 bg-white" />
                 </label>
               </div>
@@ -800,7 +800,7 @@ export default function TshirtAdmin({
               {savingAjout ? "Ajout…" : "Ajouter la commande"}
             </button>
             <button onClick={() => setAjout(null)} className="text-xs text-slate-600 border border-slate-300 bg-white px-3 py-2 rounded-lg">Annuler</button>
-            <span className="text-[11px] text-slate-500">Aucun mail n&apos;est envoyé.</span>
+            <span className="text-[12.5px] text-slate-500">Aucun mail n&apos;est envoyé.</span>
           </div>
         </div>
       ) : (
@@ -823,10 +823,10 @@ export default function TshirtAdmin({
               <div className="grow basis-[calc(100%-3rem)] sm:basis-0 min-w-0">
                 <p className="text-sm font-semibold text-slate-800">
                   {o.prenom} {o.nom}
-                  {o.sexe === "H" && <span className="ml-2 text-[11px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">👕 Homme</span>}
-                  {o.sexe === "F" && <span className="ml-2 text-[11px] font-semibold text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded">👚 Femme</span>}
-                  {!o.sexe && <span className="ml-2 text-[11px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded" title="Sexe non renseigné">H/F ?</span>}
-                  {o.couleur && <span className="ml-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">🎨 {o.couleur}</span>}
+                  {o.sexe === "H" && <span className="ml-2 text-[12.5px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">👕 Homme</span>}
+                  {o.sexe === "F" && <span className="ml-2 text-[12.5px] font-semibold text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded">👚 Femme</span>}
+                  {!o.sexe && <span className="ml-2 text-[12.5px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded" title="Sexe non renseigné">H/F ?</span>}
+                  {o.couleur && <span className="ml-2 text-[12.5px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">🎨 {o.couleur}</span>}
                 </p>
                 <p className="text-xs text-slate-500">
                   {o.nomFloque ? <>Floqué : <strong>&quot;{o.nomFloque}&quot;</strong> · </> : null}
@@ -888,19 +888,19 @@ export default function TshirtAdmin({
               {edition?.id === o.id && !readOnly && (
                 <div className="basis-full bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <label className="text-[11px] text-slate-600">Taille
+                    <label className="text-[12.5px] text-slate-600">Taille
                       <select value={edition.taille} onChange={(e) => setEdition({ ...edition, taille: e.target.value })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white">
                         {TAILLES.map((t) => <option key={t} value={t}>{t}</option>)}
                       </select>
                     </label>
-                    <label className="text-[11px] text-slate-600">Coupe
+                    <label className="text-[12.5px] text-slate-600">Coupe
                       <select value={edition.sexe} onChange={(e) => setEdition({ ...edition, sexe: e.target.value as "H" | "F" | "" })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white">
                         {!edition.sexe && <option value="">?</option>}
                         <option value="H">Homme</option>
                         <option value="F">Femme</option>
                       </select>
                     </label>
-                    <label className="text-[11px] text-slate-600">Couleur
+                    <label className="text-[12.5px] text-slate-600">Couleur
                       {couleurs.length > 0 ? (
                         <select value={edition.couleur} onChange={(e) => setEdition({ ...edition, couleur: e.target.value })} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white">
                           <option value="">Aucune</option>
@@ -910,12 +910,12 @@ export default function TshirtAdmin({
                         <input value={edition.couleur} onChange={(e) => setEdition({ ...edition, couleur: e.target.value })} maxLength={40} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white" />
                       )}
                     </label>
-                    <label className="text-[11px] text-slate-600">Flocage
+                    <label className="text-[12.5px] text-slate-600">Flocage
                       <input value={edition.nomFloque} onChange={(e) => setEdition({ ...edition, nomFloque: e.target.value })} maxLength={12} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white" />
                     </label>
                   </div>
                   {o.demande?.statut === "en_attente" && (
-                    <label className="block text-[11px] text-slate-600">Réponse affichée à l&apos;adhérent dans son espace
+                    <label className="block text-[12.5px] text-slate-600">Réponse affichée à l&apos;adhérent dans son espace
                       <textarea value={edition.reponse} onChange={(e) => setEdition({ ...edition, reponse: e.target.value })} maxLength={500} rows={2} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1 bg-white" />
                     </label>
                   )}
@@ -946,7 +946,7 @@ export default function TshirtAdmin({
                     )}
                     <button onClick={() => setEdition(null)} className="text-xs text-slate-600 border border-slate-300 px-3 py-1.5 rounded-lg">Annuler</button>
                   </div>
-                  <p className="text-[11px] text-slate-500">Aucun mail n&apos;est envoyé : l&apos;adhérent voit la réponse dans son espace, et le changement est noté dans le journal.</p>
+                  <p className="text-[12.5px] text-slate-500">Aucun mail n&apos;est envoyé : l&apos;adhérent voit la réponse dans son espace, et le changement est noté dans le journal.</p>
                 </div>
               )}
             </li>

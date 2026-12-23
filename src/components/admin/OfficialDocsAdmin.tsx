@@ -242,7 +242,7 @@ export default function OfficialDocsAdmin({
           </p>
 
           <div>
-            <label className="text-[11px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Type</label>
+            <label className="text-[12.5px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Type</label>
             <select
               value={form.type}
               onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as OfficialDoc["type"] }))}
@@ -255,7 +255,7 @@ export default function OfficialDocsAdmin({
           </div>
 
           <div>
-            <label className="text-[11px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Titre *</label>
+            <label className="text-[12.5px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Titre *</label>
             <input
               type="text"
               value={form.title || ""}
@@ -267,7 +267,7 @@ export default function OfficialDocsAdmin({
           </div>
 
           <div>
-            <label className="text-[11px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">
+            <label className="text-[12.5px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">
               Contenu / résumé (optionnel)
             </label>
             <textarea
@@ -282,7 +282,7 @@ export default function OfficialDocsAdmin({
 
           {/* Upload PDF */}
           <div>
-            <label className="text-[11px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">
+            <label className="text-[12.5px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">
               Fichier PDF (optionnel, max 10 Mo)
             </label>
             {form.pdfUrl ? (
@@ -344,11 +344,11 @@ export default function OfficialDocsAdmin({
                 )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <span className={`text-[10px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-full border ${typeColor}`}>
+                    <span className={`text-[12px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-full border ${typeColor}`}>
                       {typeLabel}
                     </span>
                     {doc.pdfUrl && (
-                      <a href={doc.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] text-blue-600 hover:text-blue-800 inline-flex items-center gap-1">
+                      <a href={doc.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-[12px] text-blue-600 hover:text-blue-800 inline-flex items-center gap-1">
                         <Download className="w-3 h-3" /> PDF
                       </a>
                     )}

@@ -16,16 +16,14 @@ export default function ContactForm({ theme = "dark" }: { theme?: "dark" | "ligh
   const [formOpenedAt] = useState(() => Date.now());
 
   const isLight = theme === "light";
-  const labelCls = isLight
-    ? "text-xs uppercase tracking-widest text-slate-500 mb-1.5 block"
-    : "text-xs uppercase tracking-widest text-blue-300 mb-1.5 block";
+  const labelCls = "text-lg font-semibold mb-1 block";
   const inputCls = isLight
-    ? "w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition text-base sm:text-sm"
-    : "w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white placeholder-white/60 focus:outline-none focus:border-blue-400 transition text-base sm:text-sm";
+    ? "input text-base sm:text-sm"
+    : "input !border-white text-base sm:text-sm";
   const formCls = isLight
-    ? "bg-white border border-slate-200 shadow-lg rounded-2xl p-7 space-y-4"
-    : "bg-white/10 border border-white/20 rounded-2xl p-7 space-y-4";
-  const counterCls = isLight ? "text-xs text-slate-400 text-right mt-0.5" : "text-xs text-white/60 text-right mt-0.5";
+    ? "bg-white rounded-3xl p-6 sm:p-9 space-y-4"
+    : "space-y-4";
+  const counterCls = isLight ? "text-xs text-slate-400 text-right mt-0.5" : "text-sm text-white/80 text-right mt-0.5";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -67,17 +65,18 @@ export default function ContactForm({ theme = "dark" }: { theme?: "dark" | "ligh
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className={labelCls}>Nom</label>
-          <input className={inputCls} placeholder="Votre nom" value={nom} onChange={(e) => setNom(e.target.value)} required />
+          <label htmlFor="contact-nom" className={labelCls}>Nom</label>
+          <input id="contact-nom" autoComplete="name" className={inputCls} placeholder="Votre nom" value={nom} onChange={(e) => setNom(e.target.value)} required />
         </div>
         <div>
-          <label className={labelCls}>Email</label>
-          <input className={inputCls} type="email" placeholder="votre@email.fr" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <label htmlFor="contact-email" className={labelCls}>Email</label>
+          <input id="contact-email" autoComplete="email" className={inputCls} type="email" placeholder="votre@email.fr" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </div>
       </div>
       <div>
-        <label className={labelCls}>Message</label>
+        <label htmlFor="contact-message" className={labelCls}>Message</label>
         <textarea
+          id="contact-message"
           className={`${inputCls} resize-none`}
           rows={5}
           placeholder="Votre message..."
@@ -88,11 +87,11 @@ export default function ContactForm({ theme = "dark" }: { theme?: "dark" | "ligh
         />
         <p className={counterCls}>{message.length}/1000</p>
       </div>
-      {error && <p className="text-red-400 text-sm">{error}</p>}
+      {error && <p role="alert" className={isLight ? "text-red-600 font-semibold" : "text-[#FFC9C9] font-semibold"}>{error}</p>}
       <button
         type="submit"
         disabled={loading}
-        className="w-full flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-semibold px-6 py-3 rounded-xl transition"
+        className="btn-primary !px-8"
       >
         <Send className="w-4 h-4" />
         {loading ? "Envoi en cours..." : "Envoyer le message"}

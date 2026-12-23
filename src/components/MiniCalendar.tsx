@@ -70,7 +70,7 @@ function CalendarGrid({
     <div>
       <div className="grid grid-cols-7 gap-0.5 mb-1">
         {JOURS.map((j) => (
-          <div key={j} className="text-center text-[10px] font-bold text-slate-400 uppercase py-1">
+          <div key={j} className="text-center text-[12px] font-bold text-slate-400 uppercase py-1">
             {j}
           </div>
         ))}
@@ -116,7 +116,7 @@ export function MiniCalendarBadge({ dateStr }: { dateStr: string }) {
         className="flex flex-col items-center justify-center w-14 h-14 rounded-xl bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200 hover:border-emerald-400 hover:shadow-md transition shrink-0 group"
         title="Voir le calendrier"
       >
-        <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 leading-none">
+        <span className="text-[12px] font-bold uppercase tracking-widest text-emerald-600 leading-none">
           {monthShort}
         </span>
         <span className="text-xl font-bold text-slate-800 leading-tight group-hover:text-emerald-700 transition">

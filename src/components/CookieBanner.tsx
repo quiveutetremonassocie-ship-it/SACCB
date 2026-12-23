@@ -21,7 +21,7 @@ export default function CookieBanner() {
   if (!show) return null;
 
   return (
-    <div className="fixed bottom-0 inset-x-0 z-[9000] bg-[#0f2440] border-t border-white/10 shadow-2xl">
+    <div className="fixed bottom-0 inset-x-0 z-[9000] bg-nuit border-t border-white/10 shadow-2xl">
       <div className="max-w-5xl mx-auto px-5 py-4 flex items-center gap-4 flex-wrap justify-between">
         <p className="text-sm text-white/75 flex-1 min-w-[260px]">
           🍪 Ce site utilise le <strong className="text-white/90">stockage local</strong> (localStorage)

@@ -24,7 +24,7 @@ import MemberLoginModal from "./modals/MemberLoginModal";
 import ResetPasswordModal from "./modals/ResetPasswordModal";
 // ⚡ L'admin et l'espace adhérent ne sont téléchargés que quand on les ouvre (site plus léger pour les visiteurs)
 const Chargement = () => (
-  <div className="fixed inset-0 z-[2000] bg-[#F2F6F9]/90 flex items-center justify-center text-slate-600 font-semibold" role="status">Chargement…</div>
+  <div className="fixed inset-0 z-[2000] bg-slate-50/90 flex items-center justify-center text-slate-600 font-semibold" role="status">Chargement…</div>
 );
 const AdminPanel = dynamic(() => import("./admin/AdminPanel"), { ssr: false, loading: Chargement });
 const MemberPanel = dynamic(() => import("./MemberPanel"), { ssr: false, loading: Chargement });
@@ -36,9 +36,20 @@ import FAQ from "./FAQ";
 import BureauPublic from "./BureauPublic";
 import ScrollButton from "./ScrollButton";
 import FadeInSection from "./FadeInSection";
+import { EnTetePage, Paysage } from "./decor/Paysage";
+import type { NomObjet } from "./decor/dessins";
 import ClassementAccueil from "./ClassementAccueil";
 
 type SiteMode = "full" | "actualites" | "tournois" | "inscription" | "contact" | "faq";
+
+/** 🌊 Haut de chaque page : le titre principal (h1), une phrase et l'objet qui flotte sur l'eau */
+const ENTETES: Record<Exclude<SiteMode, "full">, (etatInscriptions: string) => { titre: string; texte: string; objet: NomObjet }> = {
+  tournois: () => ({ titre: "Tournois", texte: "En double, au club et contre d'autres clubs.", objet: "tournois" }),
+  actualites: () => ({ titre: "Actualités", texte: "La vie du club, en quelques lignes et en photos.", objet: "actualites" }),
+  inscription: (etat) => ({ titre: "Rejoindre le club", texte: etat || "Débutant ou confirmé, tout le monde est le bienvenu.", objet: "inscription" }),
+  contact: () => ({ titre: "Nous écrire", texte: "Le bureau te répond par mail.", objet: "contact" }),
+  faq: () => ({ titre: "Questions fréquentes", texte: "Cherche un mot, la réponse est sûrement ici.", objet: "aide" }),
+};
 
 export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   const [db, setDb] = useState<DB>(emptyDB());
@@ -439,31 +450,20 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
           onAdmin={onReopenAdmin}
           onAdminLogin={() => ouvrirAdmin()}
         />
-        <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-[#0F1B26] to-slate-900 text-white px-6 relative overflow-hidden">
-          {/* Fond décoratif */}
-          <div className="absolute inset-0 opacity-10">
-            <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-blue-500 rounded-full blur-[120px]" />
-            <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-emerald-500 rounded-full blur-[100px]" />
-          </div>
-          <div className="relative text-center max-w-lg z-10">
-            <div className="text-6xl mb-6">🔧</div>
-            <h1 className="font-display text-4xl md:text-5xl tracking-wider mb-4">
-              Maintenance en cours
-            </h1>
-            <p className="text-slate-300 text-lg mb-2">
+        <div className="qs-hero">
+          <Paysage volant />
+          <div className="qs-accueil">
+            <h1 className="!text-6xl sm:!text-8xl">Maintenance en cours</h1>
+            <p>
               Le site est temporairement indisponible pour maintenance.
             </p>
-            <p className="text-slate-400 text-sm">
+            <p>
               Nous serons de retour très bientôt. Merci de votre patience !
             </p>
-            <div className="mt-8 flex items-center justify-center gap-2 text-slate-500 text-xs">
-              <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              Travaux en cours...
-            </div>
             {/* Bouton admin discret */}
             <button
               onClick={() => ouvrirAdmin()}
-              className="mt-10 text-slate-600 hover:text-slate-300 transition text-xs flex items-center gap-1.5 mx-auto opacity-50 hover:opacity-100"
+              className="mt-4 text-base flex items-center gap-1.5 mx-auto underline underline-offset-4 min-h-[44px]"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
@@ -490,6 +490,20 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     );
   }
 
+  // ⏳ Adhésion à renouveler : rappel en haut de chaque page, pour l'adhérent connecté qui n'a pas encore payé
+  const aRenouveler = !db.presentationMode && memberSession && memberSession.paid !== true && db.insc_open ? (
+    <div className="mx-auto mb-5 max-w-xl rounded-3xl bg-[#FFE0A6] text-[#3A2400] px-5 py-4 flex flex-wrap items-center justify-center gap-3 text-center">
+      <span className="text-lg font-bold">Adhésion {db.y1}-{db.y2} à renouveler</span>
+      <button type="button" onClick={() => setMemberPanelOpen(true)} className="btn bg-[#3A2400] text-white">Renouveler maintenant</button>
+    </div>
+  ) : null;
+
+  // Titre principal (h1) et petit dessin de chaque page
+  const connu = publicCharge || !!adminBaseRef.current;
+  const entete = mode === "full" ? null : ENTETES[mode](!connu ? "" : db.insc_open
+    ? `Saison ${db.y1}-${db.y2} : inscription en ligne en quelques minutes.`
+    : `Les inscriptions de la saison ${db.y1}-${db.y2} sont fermées pour le moment.`);
+
   return (
     <>
       {/* Bandeau mode présentation */}
@@ -500,83 +514,30 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       )}
       <Navbar
         rubriques={rubriques}
+        decale={db.presentationMode === true}
         onMember={db.presentationMode ? () => setDemoPanelOpen(true) : onMemberButtonClick}
         isMember={db.presentationMode ? true : !!memberSession}
         isAdmin={isMemberAdmin}
         onAdmin={onReopenAdmin}
         onAdminLogin={() => memberSession?.isAdmin ? setMemberLoginOpen(true) : ouvrirAdmin()}
       />
-      {/* Bannière de réinscription : visible uniquement aux adhérents connectés non-payés */}
-      {!db.presentationMode && memberSession && memberSession.paid !== true && db.insc_open && (
-        <div className="fixed top-[72px] inset-x-0 z-40 bg-gradient-to-r from-amber-500 to-orange-500 shadow-lg border-b border-amber-600/30 px-4 py-3 flex items-center justify-center gap-3 flex-wrap text-center">
-          <span className="text-sm md:text-base text-white font-semibold">
-            ⏳ Adhésion saison {db.y1}–{db.y2} à renouveler !
-          </span>
-          <button
-            onClick={() => setMemberPanelOpen(true)}
-            className="bg-white text-amber-700 hover:bg-amber-50 px-4 py-1.5 rounded-lg text-sm font-bold transition shadow-sm"
-          >
-            Renouveler maintenant →
-          </button>
-        </div>
-      )}
-      <main className={mode !== "full" ? "pt-24 md:pt-28" : ""}>
-        {mode !== "full" && (
-          <div className="max-w-7xl mx-auto px-6 pt-2 pb-4">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-[#0F1B26] transition group"
-            >
-              <svg className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-              </svg>
-              Retour au site
-            </Link>
-          </div>
-        )}
+      <main className={mode !== "full" ? "qs-seule" : ""}>
+        {entete && <EnTetePage {...entete} panneau={!connu ? "Bienvenue" : db.insc_open ? "Ouvert" : "Fermé"} bandeau={aRenouveler} />}
         {mode === "full" && (
           <AccueilHero
+            bandeau={aRenouveler}
             seasonY1={db.y1}
             seasonY2={db.y2}
             inscOpen={db.insc_open}
             statutConnu={publicCharge || !!adminBaseRef.current}
             isMember={!!memberSession}
-            membresCount={membresCount}
             horaires={getEffectiveHoraires(db)}
-            prixAdulte={getEffectivePrix(db).Adulte}
-            prixEtudiant={getEffectivePrix(db).Etudiant}
-            salleNom={getEffectiveConfig(db).salleName}
-            salleAdresse={getEffectiveConfig(db).salleAdresse}
-            onMember={db.presentationMode ? undefined : onMemberButtonClick}
-            rubriques={rubriques}
-            nextTournoi={(() => {
-              const MOIS: Record<string, string> = {
-                janvier:"01",fevrier:"02",mars:"03",avril:"04",mai:"05",juin:"06",
-                juillet:"07",aout:"08",septembre:"09",octobre:"10",novembre:"11",decembre:"12",
-                "février":"02","août":"08","décembre":"12",
-              };
-              function toISO(s: string): string {
-                if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0,10);
-                const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-                if (slash) return `${slash[3]}-${slash[2].padStart(2,"0")}-${slash[1].padStart(2,"0")}`;
-                const fr = s.match(/(\d{1,2})\s+([a-zéûî]+)\s+(\d{4})/i);
-                if (fr) { const m = MOIS[fr[2].toLowerCase()]; if (m) return `${fr[3]}-${m}-${fr[1].padStart(2,"0")}`; }
-                return "";
-              }
-              const now = new Date().toISOString().slice(0, 10);
-              const upcoming = (db.config_tournois ?? [])
-                .map((t) => ({ ...t, _iso: toISO(t.date || "") }))
-                .filter((t) => t._iso && t._iso >= now)
-                .sort((a, b) => a._iso.localeCompare(b._iso));
-              return upcoming[0] ? { name: upcoming[0].name, date: upcoming[0].date } : null;
-            })()}
           />
         )}
-        {/* Vague de transition Hero → Présentation */}
 
         {/* Mode présentation : toutes les sections visibles. Sinon on respecte les toggles. */}
         {mode === "full" && (db.presentationMode || db.sectionsVisible?.presentation !== false) && (
-          <FadeInSection><Presentation membresCount={membresCount} creneaux={getEffectiveHoraires(db).length} /></FadeInSection>
+          <FadeInSection><Presentation membresCount={membresCount} /></FadeInSection>
         )}
 
         {mode === "full" && visibleRubrique("classementBwf") && <ClassementAccueil data={db.classementBwf} haut />}
@@ -643,8 +604,6 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
           </FadeInSection>
         )}
 
-        {/* Vague de transition avant Tournois */}
-
         {(mode === "tournois" || (mode === "full" && (db.presentationMode || db.sectionsVisible?.tournois !== false))) && (
           <FadeInSection>
             <Tournois
@@ -672,10 +631,8 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
           </FadeInSection>
         )}
 
-        {/* Vague de transition avant Inscription */}
-
-        {/* Section inscription : cachée pour les membres connectés ou si toggle false */}
-        {(mode === "inscription" || (mode === "full" && (!memberSession || db.presentationMode) && (db.presentationMode || db.sectionsVisible?.inscription !== false))) && (
+        {/* Section inscription : sur l'accueil, seulement quand les inscriptions sont ouvertes (sinon : la page Adhésion et « Nous écrire ») */}
+        {(mode === "inscription" || (mode === "full" && (!memberSession || db.presentationMode) && db.insc_open && (db.presentationMode || db.sectionsVisible?.inscription !== false))) && (
           <FadeInSection>
             <Inscription
               titrePrincipal={mode === "inscription"}
@@ -709,19 +666,19 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
 
         {/* Si membre connecté arrive sur /inscription, on lui montre un message */}
         {mode === "inscription" && memberSession && (
-          <div className="max-w-2xl mx-auto py-20 px-6 text-center">
-            <p className="text-2xl font-display text-slate-700 mb-4">Tu es déjà adhérent ! 🏸</p>
-            <p className="text-slate-500 mb-6">Tu peux gérer ton adhésion depuis ton espace adhérent.</p>
+          <div className="bg-clair text-center px-6 pb-24">
+            <h2 className="qs-h2 mb-3">Tu es déjà adhérent !</h2>
+            <p className="text-lg mb-6">Tu peux gérer ton adhésion depuis ton espace adhérent.</p>
             <a href="/" className="btn-primary">← Retour à l'accueil</a>
           </div>
         )}
       </main>
       <FadeInSection>
-        <Footer year={db.y1} onAdmin={() => ouvrirAdmin()} />
+        <Footer year={db.y1} formulaire={mode !== "contact"} onAdmin={() => ouvrirAdmin()} />
         {/* 🏸 Bandeau « tournoi du club » : uniquement pour un adhérent connecté */}
         {bandeauTournoi && !memberPanelOpen && (
           <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-6 sm:max-w-sm z-[60]">
-            <div className={`rounded-2xl shadow-2xl text-white p-4 flex items-center gap-3 ${bandeauTournoi.direct ? "bg-gradient-to-r from-red-500 to-orange-500" : "bg-gradient-to-r from-[#0F1B26] to-emerald-600"}`}>
+            <div className={`rounded-2xl shadow-2xl text-white p-4 flex items-center gap-3 ${bandeauTournoi.direct ? "bg-gradient-to-r from-red-500 to-orange-500" : "bg-encre"}`}>
               <span className="text-2xl">{bandeauTournoi.direct ? "🔴" : "🏸"}</span>
               <button onClick={onMemberButtonClick} className="flex-1 min-w-0 text-left">
                 <span className="block text-sm font-bold truncate">{bandeauTournoi.direct ? "Ton tournoi est en cours" : "Nouveau tournoi du club"}</span>
@@ -794,7 +751,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
           <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl p-8 w-full max-w-sm my-auto">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0F1B26] to-emerald-600 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-encre flex items-center justify-center">
                   <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                 </div>
                 <div>
@@ -809,14 +766,13 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
 
             {/* Carte membre démo */}
             <div className="mb-6">
-              <div className="relative max-w-sm mx-auto bg-gradient-to-br from-[#0F1B26] to-[#0f2440] border-2 border-blue-400/60 rounded-2xl p-6 shadow-2xl shadow-blue-500/20 overflow-hidden">
-                <div className="absolute -top-10 -right-10 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl" />
-                <div className="font-display text-xl text-blue-400 tracking-widest border-b border-white/10 pb-2 mb-4">MEMBRE OFFICIEL SACCB</div>
-                <div className="text-2xl font-bold uppercase text-white">Visiteur Démo</div>
-                <div className="text-xs uppercase tracking-widest text-white/50 mt-1">Saison {db.y1}–{db.y2}</div>
+              <div className="relative max-w-sm mx-auto qs-carte rounded-[28px] p-6 overflow-hidden">
+                <div className="text-lg font-semibold mb-3">Membre officiel du SACCB</div>
+                <div className="text-3xl leading-tight font-bold [overflow-wrap:anywhere]">Visiteur Démo</div>
+                <div className="text-lg mt-1">Saison {db.y1}–{db.y2}</div>
                 <div className="flex items-end justify-between mt-6">
-                  <span className="text-xs uppercase tracking-widest text-white/60">Adulte</span>
-                  <span className="font-display text-lg text-white/70">ST-ADRESSE</span>
+                  <span className="text-lg font-semibold">Adulte</span>
+                  <span className="text-lg font-semibold">Sainte-Adresse</span>
                 </div>
               </div>
             </div>
@@ -833,7 +789,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-sm leading-tight">Voir le panneau admin</p>
-                  <p className="text-[11px] text-white/85 leading-tight mt-0.5">Mode visiteur — consultation uniquement</p>
+                  <p className="text-[12.5px] text-white/85 leading-tight mt-0.5">Mode visiteur — consultation uniquement</p>
                 </div>
                 <svg className="w-5 h-5 text-white group-hover:translate-x-1 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
               </div>

@@ -25,9 +25,9 @@ export default function PrevenirReouverture() {
   if (retour?.ok) return <p role="status" className="mt-6 text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">{retour.texte}</p>;
 
   return (
-    <form onSubmit={envoyer} className="mt-6 text-left bg-slate-50 border border-slate-200 rounded-xl p-4">
-      <label htmlFor="mail-reouverture" className="flex items-center gap-2 font-semibold text-slate-800">
-        <Bell className="w-4 h-4 text-[#007DB0]" aria-hidden="true" /> Me prévenir à la réouverture
+    <form onSubmit={envoyer} className="mt-6 text-left bg-clair rounded-3xl p-5">
+      <label htmlFor="mail-reouverture" className="flex items-center gap-2 font-bold text-xl">
+        <Bell className="w-4 h-4 text-fort" aria-hidden="true" /> Me prévenir à la réouverture
       </label>
       <div style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }} aria-hidden="true">
         <label>Ne pas remplir : <input type="text" tabIndex={-1} autoComplete="off" value={piege} onChange={(e) => setPiege(e.target.value)} /></label>
@@ -37,7 +37,7 @@ export default function PrevenirReouverture() {
         <button type="submit" className="btn-primary" disabled={enCours}>{enCours ? "Envoi…" : "Me prévenir"}</button>
       </div>
       {retour && <p role="alert" className="mt-2 text-sm text-red-700">{retour.texte}</p>}
-      <p id="note-reouverture" className="mt-2 text-xs text-slate-500">Votre adresse sert seulement à ce mail, puis elle est effacée.</p>
+      <p id="note-reouverture" className="mt-2 text-sm">Votre adresse sert seulement à ce mail, puis elle est effacée.</p>
     </form>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useReducedMotion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
+import { Vague } from "./decor/Paysage";
 import {
   DISCIPLINES, SOURCE_BWF, SOURCE_WIKIPEDIA, ageEnJours, nomsDePays,
   type ClassementDiscipline, type Discipline, type LigneClassement,
@@ -13,7 +14,7 @@ import { premierDuMois } from "@/lib/premierDuMois";
 
 // 🏸 Classement mondial BWF : le top 3 de chaque discipline, sous forme de podium.
 // Composant d'affichage uniquement : les données (et les photos) lui sont données.
-// Podium dès 480 px de large (portraits réduits), plus grand dès 768 px ; en dessous (téléphone) : liste 1, 2, 3.
+// Podium partout (téléphone compris) : 2e à gauche, 1er au milieu, 3e à droite, portraits ronds or, argent et bronze.
 
 type Props = {
   disciplines: Partial<Record<Discipline, ClassementDiscipline>>;
@@ -23,75 +24,33 @@ type Props = {
   chargement?: boolean;
 };
 
-// Chaque marche du podium a sa couleur de médaille et sa hauteur
-const MARCHES: Record<number, { anneau: string; fond: string; marche: string; hauteur: string; delai: number }> = {
-  1: { anneau: "ring-amber-400", fond: "from-amber-50 to-white", marche: "from-amber-400 to-amber-500", hauteur: "min-[480px]:h-24 md:h-28", delai: 0.25 },
-  2: { anneau: "ring-slate-300", fond: "from-slate-100 to-white", marche: "from-slate-300 to-slate-400", hauteur: "min-[480px]:h-16 md:h-20", delai: 0.1 },
-  3: { anneau: "ring-orange-300", fond: "from-orange-50 to-white", marche: "from-orange-300 to-orange-400", hauteur: "min-[480px]:h-10 md:h-14", delai: 0 },
-};
-
 const dateLongue = (d: string) => premierDuMois(new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }));
 const initiales = (nom: string) => nom.split(/\s+/).filter(Boolean).slice(0, 2).map((m) => m[0]).join("").toUpperCase();
 
-function Portrait({ nom, photo, taille, anneau, chevauche }: { nom: string; photo?: PhotoJoueur; taille: string; anneau: string; chevauche?: boolean }) {
+/** Podium : 2e à gauche, 1er au milieu (plus haut), 3e à droite. Lu dans l'ordre 1, 2, 3 par les lecteurs d'écran. */
+function Podium({ lignes, photos }: { lignes: LigneClassement[]; photos: Record<string, PhotoJoueur> }) {
   return (
-    <div className={`${taille} shrink-0 rounded-full ring-4 ${anneau} ring-offset-2 ring-offset-white overflow-hidden bg-gradient-to-br from-[#1e3a5f] to-[#2d5a8e] shadow-lg`}>
-      {photo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={photo.url} alt={nom} className="w-full h-full object-cover object-top" loading="lazy" referrerPolicy="no-referrer" />
-      ) : (
-        // Le 1er portrait d'un double est recouvert à droite par le 2e : on décale ses initiales pour qu'elles restent lisibles
-        <div className={`w-full h-full flex items-center justify-center font-display text-xl md:text-2xl text-white/90 tracking-wider ${chevauche ? "pr-5 min-[480px]:pr-4 md:pr-7" : ""}`} aria-hidden="true">{initiales(nom)}</div>
-      )}
-    </div>
-  );
-}
-
-function Colonne({ ligne, photos, sansAnimation }: { ligne: LigneClassement; photos: Record<string, PhotoJoueur>; sansAnimation: boolean }) {
-  const m = MARCHES[ligne.rang];
-  const double = ligne.joueurs.length > 1;
-  const premier = ligne.rang === 1;
-  // Podium : 2e à gauche, 1er au milieu, 3e à droite. Liste (téléphone) : 1, 2, 3 de haut en bas.
-  const ordre = ligne.rang === 1 ? "min-[480px]:order-2" : ligne.rang === 2 ? "min-[480px]:order-1" : "min-[480px]:order-3";
-  const tailleUnique = premier
-    ? "w-36 h-36 min-[480px]:w-24 min-[480px]:h-24 md:w-44 md:h-44"
-    : "w-28 h-28 min-[480px]:w-20 min-[480px]:h-20 md:w-36 md:h-36";
-  const tailleDouble = premier
-    ? "w-24 h-24 min-[480px]:w-16 min-[480px]:h-16 md:w-32 md:h-32"
-    : "w-20 h-20 min-[480px]:w-14 min-[480px]:h-14 md:w-28 md:h-28";
-  return (
-    <div className={`${ordre} flex min-[480px]:flex-col items-center min-[480px]:items-stretch gap-4 min-[480px]:gap-0 min-[480px]:flex-1 min-[480px]:min-w-0 min-[480px]:max-w-[17rem] w-full`}>
-      <div className={`flex-1 min-[480px]:flex-none rounded-2xl bg-gradient-to-b ${m.fond} border border-slate-200/80 px-4 min-[480px]:px-2 md:px-4 pt-5 pb-4 flex min-[480px]:flex-col items-center gap-4 min-[480px]:gap-3 shadow-sm`}>
-        <div className="flex items-center justify-center shrink-0">
-          {ligne.joueurs.map((nom, i) => (
-            <div key={nom} className={i > 0 ? "-ml-5 min-[480px]:-ml-4 md:-ml-7" : ""}>
-              <Portrait nom={nom} photo={photos[ligne.pages[i]]} taille={double ? tailleDouble : tailleUnique} anneau={m.anneau} chevauche={double && i === 0} />
-            </div>
-          ))}
-        </div>
-        <div className="min-w-0 min-[480px]:text-center">
-          <p className="min-[480px]:hidden text-xs font-semibold text-slate-400 mb-0.5">{ligne.rang === 1 ? "1re place" : `${ligne.rang}e place`}</p>
-          {ligne.joueurs.map((nom) => (
-            <p key={nom} className="font-display text-lg min-[480px]:text-sm md:text-xl tracking-wide text-slate-800 leading-tight break-words">{nom}</p>
-          ))}
-          <p className="text-sm min-[480px]:text-xs md:text-sm text-slate-500 mt-1">{nomsDePays(ligne.pays)}</p>
-          <p className="mt-2 text-slate-700">
-            <span className="font-display text-2xl min-[480px]:text-lg md:text-2xl tabular-nums">{ligne.points.toLocaleString("fr-FR")}</span>
-            <span className="text-xs text-slate-400 ml-1.5">points</span>
-          </p>
-        </div>
-      </div>
-      {/* La marche du podium : elle se redresse quand on change de discipline */}
-      <motion.div
-        aria-hidden="true"
-        className={`hidden min-[480px]:flex ${m.hauteur} mt-2 rounded-t-xl bg-gradient-to-b ${m.marche} items-start justify-center pt-2 origin-bottom shadow-inner`}
-        initial={sansAnimation ? false : { scaleY: 0 }}
-        animate={{ scaleY: 1 }}
-        transition={{ duration: 0.55, delay: m.delai, ease: [0.2, 0.8, 0.2, 1] }}
-      >
-        <span className="font-display text-3xl md:text-4xl text-white/90 drop-shadow">{ligne.rang}</span>
-      </motion.div>
-    </div>
+    <ol className="qs-podium max-w-4xl mx-auto">
+      {lignes.map((l) => (
+        <li key={l.rang} className={`p${l.rang} min-w-0`}>
+          <div className="tetes" aria-hidden="true">
+            {l.joueurs.map((nom, i) => {
+              const photo = photos[l.pages[i]];
+              return (
+                <span key={nom} className={`tete ${l.joueurs.length > 1 ? "duo" : "seul"}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {photo ? <img src={photo.url} alt="" loading="lazy" referrerPolicy="no-referrer" /> : initiales(nom)}
+                </span>
+              );
+            })}
+          </div>
+          <span className="sr-only">{l.rang === 1 ? "1re place : " : `${l.rang}e place : `}</span>
+          {l.joueurs.map((nom) => <span key={nom} className="nom">{nom}</span>)}
+          <span className="det">{nomsDePays(l.pays)}<br />{l.points.toLocaleString("fr-FR")} points</span>
+          <span className="marche" aria-hidden="true">{l.rang}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -122,13 +81,13 @@ function EnTeteRepli({ id, titre, detail, ouvert, onBasculer }: { id: string; ti
       onClick={onBasculer}
       aria-expanded={ouvert}
       aria-controls={id}
-      className="w-full flex items-center justify-between gap-3 rounded-2xl bg-white/80 border border-slate-200/80 shadow-sm px-4 py-3 text-left hover:border-slate-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
+      className="w-full flex items-center justify-between gap-3 rounded-3xl bg-white px-6 py-4 text-left"
     >
       <span className="min-w-0">
-        <span className="block font-display text-xl text-slate-800 tracking-wide leading-tight">{titre}</span>
-        <span className="block text-sm text-slate-500">{detail}</span>
+        <span className="block font-bold text-2xl leading-tight">{titre}</span>
+        <span className="block text-base">{detail}</span>
       </span>
-      <ChevronDown className={`w-5 h-5 shrink-0 text-slate-500 transition-transform ${ouvert ? "rotate-180" : ""}`} aria-hidden="true" />
+      <ChevronDown className={`w-7 h-7 shrink-0 text-fort transition-transform ${ouvert ? "rotate-180" : ""}`} aria-hidden="true" />
     </button>
   );
 }
@@ -149,11 +108,11 @@ function ProchainsTournois({ calendrier, discipline, titre, ouvert, onBasculer }
         {prochains.map((t) => {
           const enCours = t.debut <= aujourdhui && aujourdhui <= t.fin;
           return (
-            <li key={t.nom + t.debut} className="rounded-2xl bg-white/80 border border-slate-200/80 p-4 flex flex-col gap-2 shadow-sm">
+            <li key={t.nom + t.debut} className="rounded-3xl bg-white p-5 flex flex-col gap-2">
               <div className="flex items-start justify-between gap-2">
                 <p className="font-display text-xl text-slate-800 tracking-wide leading-tight">{periode(t.debut, t.fin)}</p>
                 {enCours && (
-                  <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold px-2 py-0.5">
+                  <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-800 text-[12.5px] font-semibold px-2 py-0.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                     En cours
                   </span>
@@ -174,7 +133,7 @@ function ProchainsTournois({ calendrier, discipline, titre, ouvert, onBasculer }
                   {DISCIPLINES.filter((d) => t.tableaux![d.id]).map((d) => (
                     <span
                       key={d.id}
-                      className={`text-[11px] rounded-md px-1.5 py-0.5 border ${d.id === discipline ? "bg-[#1e3a5f] text-white border-[#1e3a5f] font-semibold" : "bg-slate-50 text-slate-600 border-slate-200"}`}
+                      className={`text-[12.5px] rounded-md px-1.5 py-0.5 border ${d.id === discipline ? "bg-fort text-white border-fort font-semibold" : "bg-slate-50 text-slate-600 border-slate-200"}`}
                     >
                       {d.titre}
                     </span>
@@ -222,7 +181,7 @@ function LigneJoueurs({ noms, top3, vainqueur, manches }: { noms: string[]; top3
             <span key={n}>
               {i > 0 && " / "}
               {n}
-              {top3.get(n) && <span className="ml-1.5 align-middle text-[10px] font-semibold rounded-full bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-px whitespace-nowrap">n°{top3.get(n)} mondial</span>}
+              {top3.get(n) && <span className="ml-1.5 align-middle text-[12px] font-semibold rounded-full bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-px whitespace-nowrap">n°{top3.get(n)} mondial</span>}
             </span>
           ))}
         </p>
@@ -254,7 +213,7 @@ function DerniersVainqueurs({ calendrier, discipline, titre, top3, ouvert, onBas
           const manches = lireManches(t.finale.score);
           const forfait = /walkover|retired|w\/o/i.test(t.finale.score);
           return (
-            <li key={t.nom + t.debut} className="rounded-2xl bg-white/80 border border-slate-200/80 shadow-sm overflow-hidden">
+            <li key={t.nom + t.debut} className="rounded-3xl bg-white overflow-hidden">
               <div className="flex items-baseline justify-between gap-3 px-3 pt-3 pb-1.5">
                 <p className="font-semibold text-slate-800 leading-snug">{t.nom}</p>
                 <p className="text-xs text-slate-500 shrink-0">{t.niveau} · {jourFin(t.fin)}</p>
@@ -279,7 +238,6 @@ export default function ClassementBwf({ disciplines, erreurs = {}, photos, calen
   // Menus « dernières finales » et « prochains tournois » : fermés au départ, restent ouverts quand on change de discipline
   const [finalesOuvertes, setFinalesOuvertes] = useState(false);
   const [tournoisOuverts, setTournoisOuverts] = useState(false);
-  const sansAnimation = !!useReducedMotion();
   const courant = disciplines[actif];
   const age = courant ? ageEnJours(courant.date) : 0;
   const defini = DISCIPLINES.find((d) => d.id === actif)!;
@@ -290,29 +248,23 @@ export default function ClassementBwf({ disciplines, erreurs = {}, photos, calen
     : [];
 
   return (
-    <section id="classement-mondial" className="bg-section-wrap relative scroll-mt-16">
-      <div className="section-pad relative">
-        <div className="text-center mb-10">
-          <div className="sport-label mb-5">
-            <span className="sport-label-dot" />
-            <span className="sport-label-text text-cyan-600">Le badminton dans le monde</span>
-          </div>
-          <h2 className="font-display text-4xl md:text-5xl h-display mb-3">Classement mondial</h2>
-          <p className="text-slate-500 max-w-2xl mx-auto">Les trois meilleurs de chaque discipline, mis à jour chaque semaine.</p>
-        </div>
+    <section id="classement-mondial" className="qs-bande clair">
+      <Vague couleur="clair" />
+      <div className="qs-w">
+        <h2 className="qs-h2">Classement mondial</h2>
+        <p className="qs-intro">Les trois meilleurs de chaque discipline, mis à jour chaque semaine.</p>
 
-        <div role="tablist" aria-label="Discipline" className="flex flex-wrap justify-center gap-2 mb-10">
+        <div role="tablist" aria-label="Discipline" className="flex flex-wrap justify-center gap-2 mt-7 mb-10">
           {DISCIPLINES.map((d) => (
             <button
               key={d.id}
               role="tab"
               aria-selected={actif === d.id}
               onClick={() => setActif(d.id)}
-              className={`px-4 py-2 rounded-full text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 ${
-                actif === d.id
-                  ? "bg-gradient-to-r from-[#1e3a5f] to-[#2d5a8e] text-white shadow-md"
-                  : "bg-white/80 text-slate-600 border border-slate-200 hover:border-slate-300 hover:text-slate-800"
+              className={`min-h-[46px] px-5 py-2 rounded-full text-lg font-semibold leading-tight transition-colors ${
+                actif === d.id ? "bg-encre text-white" : "bg-white hover:bg-encre hover:text-white"
               }`}
+              style={actif === d.id ? undefined : { boxShadow: "inset 0 0 0 2px var(--ink)" }}
             >
               {d.titre}
             </button>
@@ -321,33 +273,29 @@ export default function ClassementBwf({ disciplines, erreurs = {}, photos, calen
 
         <div role="tabpanel" aria-label={defini.titre} className="max-w-4xl mx-auto min-h-[24rem]">
           {chargement && !courant ? (
-            <div className="flex flex-col min-[480px]:flex-row min-[480px]:items-end min-[480px]:justify-center gap-4 animate-pulse" aria-busy="true">
-              {[0, 1, 2].map((i) => <div key={i} className={`rounded-2xl bg-slate-200/70 w-full min-[480px]:flex-1 min-[480px]:max-w-[17rem] ${i === 1 ? "h-72" : "h-60"}`} />)}
+            <div className="grid grid-cols-3 items-end gap-2 max-w-3xl mx-auto animate-pulse" aria-busy="true">
+              {[0, 1, 2].map((i) => <div key={i} className={`rounded-t-3xl bg-white/70 ${i === 1 ? "h-72" : "h-56"}`} />)}
             </div>
           ) : !courant ? (
             <div className="glass-strong p-8 text-center max-w-md mx-auto">
               <p className="font-display text-lg text-slate-700 tracking-wider mb-1">Classement indisponible pour le moment</p>
               <p className="text-sm text-slate-500">Cette catégorie n&apos;a pas pu être lue. Elle reviendra à la prochaine mise à jour.</p>
-              {erreurs[actif] && <p className="text-[11px] text-slate-400 mt-2">({erreurs[actif]})</p>}
+              {erreurs[actif] && <p className="text-[12.5px] text-slate-400 mt-2">({erreurs[actif]})</p>}
             </div>
           ) : (
-            <AnimatePresence mode="wait">
-              <motion.div key={actif} initial={sansAnimation ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-                <div className="flex flex-col min-[480px]:flex-row min-[480px]:items-end min-[480px]:justify-center gap-3 md:gap-5">
-                  {courant.lignes.map((l) => <Colonne key={l.rang} ligne={l} photos={photos} sansAnimation={sansAnimation} />)}
-                </div>
-                <p className="text-center text-sm text-slate-500 mt-6">
+            <div key={actif}>
+                <Podium lignes={courant.lignes} photos={photos} />
+                <p className="text-center text-base mt-5">
                   Classement du {dateLongue(courant.date)}
                   {age > 28 && <span className="block text-amber-600 text-xs mt-1">Ce classement date de plus de 4 semaines : il n&apos;a pas été mis à jour récemment.</span>}
                 </p>
                 <DerniersVainqueurs calendrier={calendrier} discipline={actif} titre={defini.titre} top3={top3} ouvert={finalesOuvertes} onBasculer={() => setFinalesOuvertes((o) => !o)} />
                 <ProchainsTournois calendrier={calendrier} discipline={actif} titre={defini.titre} ouvert={tournoisOuverts} onBasculer={() => setTournoisOuverts((o) => !o)} />
-              </motion.div>
-            </AnimatePresence>
+              </div>
           )}
         </div>
 
-        <div className="max-w-2xl mx-auto mt-8 text-center text-xs text-slate-500 leading-relaxed">
+        <div className="max-w-2xl mx-auto mt-8 text-center text-sm leading-relaxed">
           <p>
             Source : classement mondial officiel de la BWF (
             <a href={SOURCE_BWF} target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-700">bwfbadminton.com/rankings</a>
@@ -390,40 +338,14 @@ export function ClassementApercu({ disciplines, photos }: { disciplines: Partial
     history.replaceState(null, "", "#classement-mondial");
   };
   return (
-    <section aria-label="Classement mondial, aperçu" className="px-4 py-8">
-      <div className="max-w-3xl mx-auto rounded-3xl bg-white/90 border border-slate-200/80 shadow-sm px-4 sm:px-8 py-6">
-        <p className="text-center font-display text-xl sm:text-2xl text-slate-800 tracking-wide">Classement mondial</p>
-        <p className="text-center text-sm text-slate-500 mb-5">Les 3 meilleurs joueurs du monde en simple hommes</p>
-        {/* Podium : le 1er au milieu, plus haut ; le 2e à gauche, le 3e à droite */}
-        <ol className="grid grid-cols-3 items-end gap-2 sm:gap-5 max-w-xl mx-auto">
-          {sh.lignes.map((l) => {
-            const m = MARCHES[l.rang];
-            const premier = l.rang === 1;
-            const ordre = l.rang === 1 ? "order-2" : l.rang === 2 ? "order-1" : "order-3";
-            const marche = l.rang === 1 ? "h-16 sm:h-20" : l.rang === 2 ? "h-11 sm:h-14" : "h-8 sm:h-10";
-            return (
-              <li key={l.rang} className={`${ordre} flex flex-col items-center text-center min-w-0`}>
-                <Portrait nom={l.joueurs[0]} photo={photos[l.pages[0]]} taille={premier ? "w-20 h-20 sm:w-28 sm:h-28" : "w-14 h-14 sm:w-20 sm:h-20"} anneau={m.anneau} />
-                <p className="mt-3 font-display text-sm sm:text-lg text-slate-800 leading-tight break-words">{l.joueurs[0]}</p>
-                <p className="text-[11px] sm:text-xs text-slate-500 tabular-nums mb-2">{l.points.toLocaleString("fr-FR")} points</p>
-                <div aria-hidden="true" className={`w-full ${marche} rounded-t-lg bg-gradient-to-b ${m.marche} flex items-start justify-center pt-1 shadow-inner`}>
-                  <span className="font-display text-xl sm:text-3xl text-white/90 drop-shadow">{l.rang}</span>
-                </div>
-                <span className="sr-only">{l.rang === 1 ? "1re place" : `${l.rang}e place`}</span>
-              </li>
-            );
-          })}
-        </ol>
-        <div className="mt-6 text-center">
-          <a
-            href="#classement-mondial"
-            onClick={descendre}
-            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#1e3a5f] to-[#2d5a8e] text-white text-sm font-semibold px-5 py-2.5 shadow-md hover:shadow-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
-          >
-            Voir les podiums des 5 disciplines
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6l5 5 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </a>
-        </div>
+    <section aria-labelledby="titre-top3" className="qs-bande clair">
+      <Vague couleur="clair" />
+      <div className="qs-w">
+        <h2 id="titre-top3" className="qs-h2 mb-9">Les trois meilleurs du monde en simple hommes</h2>
+        <Podium lignes={sh.lignes} photos={photos} />
+        <p className="text-center mt-7">
+          <a href="#classement-mondial" onClick={descendre} className="btn-accent">Voir les podiums des 5 disciplines</a>
+        </p>
       </div>
     </section>
   );

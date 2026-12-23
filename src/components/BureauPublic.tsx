@@ -1,65 +1,33 @@
 "use client";
 
-import { Users } from "lucide-react";
 import { BureauMember } from "@/lib/types";
-import { motion } from "framer-motion";
+import { Vague } from "./decor/Paysage";
+
+const FONDS = ["var(--t1)", "var(--t2)", "var(--t3)"];
 
 export default function BureauPublic({ members }: { members: BureauMember[] }) {
   if (members.length === 0) return null;
 
   return (
-    <section id="bureau" className="relative py-20 md:py-28 overflow-hidden">
-      {/* Fond subtil */}
-      <div className="absolute inset-0 bg-gradient-to-b from-indigo-50/60 via-white to-white pointer-events-none" />
-      <div className="absolute top-0 left-1/4 w-96 h-96 bg-indigo-100/40 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-80 h-80 bg-purple-100/30 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="relative max-w-5xl mx-auto px-6">
-        {/* Header */}
-        <motion.div
-          className="text-center mb-12"
-        >
-          <div className="inline-flex items-center gap-2 bg-indigo-100 text-indigo-700 px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-widest mb-4">
-            <Users className="w-3.5 h-3.5" />
-            Bureau de l&apos;association
-          </div>
-          <h2 className="font-display text-3xl md:text-4xl text-slate-800 tracking-wider">
-            Votre bureau
-          </h2>
-          <p className="text-slate-500 mt-3 max-w-lg mx-auto text-sm">
-            Les membres du bureau qui font vivre le club au quotidien.
-          </p>
-        </motion.div>
-
-        {/* Grille des membres */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    <section id="bureau" className="qs-bande blanc">
+      <Vague couleur="blanc" />
+      <div className="qs-w">
+        <h2 className="qs-h2">Le bureau</h2>
+        <p className="qs-intro">Les bénévoles qui font vivre le club au quotidien.</p>
+        <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-9">
           {members.map((m, i) => (
-            <motion.div
-              key={m.id}
-              className="group bg-white border border-slate-200 rounded-2xl p-5 hover:shadow-lg hover:border-indigo-200 transition-all duration-300"
-            >
-              <div className="flex items-start gap-4">
-                {/* Avatar */}
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white font-bold text-lg shrink-0 shadow-md group-hover:scale-105 transition-transform">
-                  {m.prenom.charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-slate-800">
-                    {m.prenom} {m.nom}
-                  </p>
-                  <p className="text-sm text-indigo-600 font-medium mt-0.5">
-                    {m.role}
-                  </p>
-                  {m.description && (
-                    <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-                      {m.description}
-                    </p>
-                  )}
-                </div>
+            <li key={m.id} className="flex items-center gap-4 bg-clair rounded-3xl px-6 py-5">
+              <span aria-hidden="true" className="w-[74px] h-[74px] rounded-full shrink-0 flex items-center justify-center font-bold text-3xl" style={{ background: FONDS[i % 3], boxShadow: "inset 0 0 0 2px var(--ink)" }}>
+                {m.prenom.charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <p className="font-bold text-xl leading-tight">{m.prenom} {m.nom}</p>
+                <p className="text-lg">{m.role}</p>
+                {m.description && <p className="text-base mt-1 leading-snug">{m.description}</p>}
               </div>
-            </motion.div>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   );

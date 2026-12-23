@@ -39,7 +39,7 @@ export function Partenaires({ t, moi, liste, inscrit, noms, readOnly, onMaj, onC
       {liste.length > 0 && (
         <>
           <p className="font-bold text-sm text-slate-700">Cherchent un partenaire</p>
-          <ul className="mt-1 divide-y divide-[#D3DEE6]">
+          <ul className="mt-1 divide-y divide-trait">
             {liste.map((c) => (
               <li key={c.id} className="py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-slate-700">
                 <span className="min-w-0">
@@ -50,7 +50,7 @@ export function Partenaires({ t, moi, liste, inscrit, noms, readOnly, onMaj, onC
                 {estMoi(c, moi) ? (
                   <button type="button" onClick={() => agir("retirer")} disabled={envoi} className="text-slate-600 underline underline-offset-4 min-h-[44px]">Retirer mon annonce</button>
                 ) : !inscrit ? (
-                  <button type="button" onClick={() => onChoisir(c.nom)} className="font-bold text-[#007DB0] underline underline-offset-4 min-h-[44px]">Jouer ensemble</button>
+                  <button type="button" onClick={() => onChoisir(c.nom)} className="font-bold text-fort underline underline-offset-4 min-h-[44px]">Jouer ensemble</button>
                 ) : null}
               </li>
             ))}
@@ -58,12 +58,12 @@ export function Partenaires({ t, moi, liste, inscrit, noms, readOnly, onMaj, onC
         </>
       )}
       {!mienne && !inscrit && !saisie && (
-        <button type="button" onClick={() => setSaisie(true)} className="font-bold text-[#007DB0] underline underline-offset-4 inline-flex items-center gap-2 min-h-[44px]">
+        <button type="button" onClick={() => setSaisie(true)} className="font-bold text-fort underline underline-offset-4 inline-flex items-center gap-2 min-h-[44px]">
           <UserPlus className="w-4 h-4" aria-hidden="true" /> Je cherche un partenaire
         </button>
       )}
       {!mienne && saisie && (
-        <form onSubmit={(e) => { e.preventDefault(); agir("chercher"); }} className="mt-2 bg-white border border-[#D3DEE6] rounded-xl p-4 space-y-3">
+        <form onSubmit={(e) => { e.preventDefault(); agir("chercher"); }} className="mt-2 bg-white border border-trait rounded-xl p-4 space-y-3">
           <div className="grid sm:grid-cols-2 gap-3">
             <label className="block"><span className="label">Comment te joindre</span><input className="input w-full" required minLength={3} maxLength={60} value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Téléphone ou WhatsApp" /></label>
             <label className="block"><span className="label">Un mot (facultatif)</span><input className="input w-full" maxLength={120} value={mot} onChange={(e) => setMot(e.target.value)} placeholder="Ex : niveau débutant" /></label>
@@ -98,8 +98,8 @@ export function MonAttente({ t, moi, liste, readOnly, onMaj }: Geste & { liste: 
   }
 
   return (
-    <div className="mt-3 bg-white border border-[#D3DEE6] rounded-xl p-4">
-      <p className="font-bold flex items-center gap-2"><Hourglass className="w-4 h-4 text-[#007DB0]" aria-hidden="true" /> {e.jusqua ? "Une place s'est libérée pour vous !" : `Sur la liste d'attente : n°\u00a0${rang + 1}`}</p>
+    <div className="mt-3 bg-white border border-trait rounded-xl p-4">
+      <p className="font-bold flex items-center gap-2"><Hourglass className="w-4 h-4 text-fort" aria-hidden="true" /> {e.jusqua ? "Une place s'est libérée pour vous !" : `Sur la liste d'attente : n°\u00a0${rang + 1}`}</p>
       <p className="text-slate-700">{joueursCourts(e.joueurs)}</p>
       <p className="text-slate-600">{e.jusqua ? `Elle est gardée jusqu'au ${quand(e.jusqua)}.` : "Un mail part tout seul dès qu'une place se libère pour vous."}</p>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">

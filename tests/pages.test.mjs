@@ -9,11 +9,9 @@ const lire = (f) => fs.readFileSync(path.join(RACINE, f), "utf8");
 
 test("accueil : avant l'arrivée des vraies infos, aucune saison ni état des inscriptions inventés (ex. « ouvertes 2024-2025 »)", () => {
   const hero = lire("src/components/AccueilHero.tsx");
-  const bandeau = hero.slice(hero.indexOf("{statutConnu ? ("), hero.indexOf("<h1"));
-  assert.ok(bandeau.includes(`pour la saison {seasonY1}-{seasonY2}`), "le vrai bandeau seulement quand le statut est connu");
-  const vide = bandeau.slice(bandeau.indexOf(") : ("));
-  assert.ok(vide.includes(`aria-hidden="true"`) && vide.includes("/>"), "à la place : une forme vide (aucun texte que Google pourrait lire)");
-  assert.ok(!/saison|Inscriptions/.test(vide), "aucun texte dans la place vide");
+  const pastille = hero.indexOf("pour la saison {seasonY1}-{seasonY2}");
+  assert.ok(pastille > 0 && /\{statutConnu && inscOpen[^\n]*&& \($/m.test(hero.slice(pastille - 400, pastille)), "la pastille « Inscriptions ouvertes » seulement quand le statut est connu ET ouvert");
+  assert.equal(hero.split("pour la saison {seasonY1}").length, 2, "la saison n'est écrite qu'à cet endroit");
   assert.ok(hero.includes("{statutConnu && inscOpen && !isMember && ("), "pas de bouton « S'inscrire » tant qu'on ne sait pas si c'est ouvert");
   const site = lire("src/components/Site.tsx");
   assert.ok(site.includes("statutConnu={publicCharge || !!adminBaseRef.current}"));
@@ -46,15 +44,13 @@ test("page Contact : accents corrigés", () => {
 });
 
 test("chaque page a un titre principal (h1) : Tournois, Actualités, Adhésion, FAQ, Contact — et un seul sur l'accueil", () => {
-  for (const f of ["src/components/Tournois.tsx", "src/components/Actualites.tsx", "src/components/Inscription.tsx"]) {
-    assert.match(lire(f), /const Titre = \(titrePrincipal \? "h1" : "h2"\) as "h2";/, f);
-  }
-  const site = lire("src/components/Site.tsx");
-  for (const m of ["actualites", "tournois", "inscription"]) assert.ok(site.includes(`titrePrincipal={mode === "${m}"}`), m);
-  assert.ok(lire("src/components/FAQ.tsx").includes(`<h1 className="font-display text-5xl md:text-6xl h-display">Questions fréquentes</h1>`));
-  assert.ok(lire("src/components/ContactSection.tsx").includes(">Contactez-nous</h1>"));
-  // Sur l'accueil (mode « full »), ces blocs restent des sous-titres : le seul h1 est celui de la grande photo
-  for (const m of ["actualites", "tournois", "inscription"]) assert.ok(!site.includes(`titrePrincipal={mode === "full"}`), m);
+  // Le titre principal de chaque page est dans son paysage (EnTetePage) ; les rubriques n'ont que des sous-titres
+  const site = lire("src/components/Site.tsx"), paysage = lire("src/components/decor/Paysage.tsx");
+  assert.equal(paysage.split("<h1").length, 2);
+  for (const t of ["Tournois", "Actualités", "Rejoindre le club", "Nous écrire", "Questions fréquentes"]) assert.ok(site.includes(`titre: "${t}"`), t);
+  assert.ok(site.includes(`const entete = mode === "full" ? null`), "sur l'accueil : le seul h1 est celui du grand paysage");
+  assert.equal(lire("src/components/AccueilHero.tsx").split("<h1").length, 2);
+  for (const f of ["Tournois", "Actualites", "Inscription", "FAQ", "ContactSection", "Agenda", "Palmares", "Horaires", "BureauPublic", "Presentation", "Footer"]) assert.ok(!lire(`src/components/${f}.tsx`).includes("<h1"), f);
 });
 
 // ─── 🔎 Google : plan du site à jour, bonnes adresses, admin caché ───

@@ -1,0 +1,230 @@
+/* 🌊 Paysage et mise en page du design « quatre saisons ».
+   Tout est dessiné en SVG (src/components/decor) ; les couleurs viennent de saisons.css. */
+
+/* ─── Le grand haut de page ─── */
+.qs-hero {
+  position: relative; overflow: hidden; display: flex; flex-direction: column;
+  min-height: 720px; min-height: min(100vh, 860px); min-height: min(100svh, 860px);
+  padding-top: 98px; color: var(--ht);
+  background: linear-gradient(var(--c1) 0, var(--c2) 34%, var(--c3) 60%);
+}
+.qs-decor { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
+.qs-decor svg { height: auto; }
+.qs-decor .mer { position: absolute; left: 0; right: 0; bottom: 0; height: 41%; z-index: 1; }
+.qs-decor .mer svg { overflow: visible; max-width: none; }
+.qs-decor .mer > .eau, .qs-mer-admin > .eau { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; max-width: none; }
+.eau .o { animation: qs-houle 9s ease-in-out infinite alternate; }
+.eau .o2 { animation-duration: 12s; animation-direction: alternate-reverse; }
+@keyframes qs-houle { from { transform: translateX(-22px); } to { transform: translateX(22px); } }
+
+.qs-decor .astre { position: absolute; left: 68%; bottom: calc(100% - 4vw); width: 130px; height: 130px; width: clamp(84px, 10.5vw, 170px); height: clamp(84px, 10.5vw, 170px); border-radius: 50%; background: var(--astre); }
+[data-saison="ete"] .qs-decor .astre { left: 70%; bottom: calc(100% + 1.5vw); }
+[data-saison="hiver"] .qs-decor .astre { left: 69%; bottom: calc(100% + 4vw); width: clamp(52px, 6vw, 100px); height: clamp(52px, 6vw, 100px); }
+.qs-decor .falaise, .qs-decor .plage, .qs-decor .bat, .qs-decor .cerf, .qs-decor .moue { position: absolute; display: block; }
+.qs-decor .falaise { left: 0; bottom: calc(100% - 3px); width: 27vw; width: clamp(150px, 27vw, 500px); }
+.qs-decor .plage { right: 0; bottom: calc(100% - 26px); width: 25vw; width: clamp(150px, 25vw, 470px); }
+.qs-decor .bat { bottom: calc(100% - 13px); }
+.qs-decor .b1 { left: 30%; width: 4.2vw; width: clamp(40px, 4.2vw, 76px); }
+.qs-decor .b2 { left: 63%; width: 2.4vw; width: clamp(26px, 2.4vw, 44px); }
+.qs-decor .cerf { right: 20.5%; bottom: calc(100% + 6.5vw); width: 6vw; width: clamp(48px, 6vw, 100px); }
+.qs-decor .moue { left: 13%; bottom: calc(100% + 14vw); width: 8vw; width: clamp(70px, 8vw, 130px); }
+.qs-decor .etoiles { opacity: .65; position: absolute; top: 0; left: 0; width: 100%; height: 46%; }
+.qs-decor .phare-feu { opacity: 0; }
+[data-saison="hiver"] .qs-decor .phare-feu { opacity: .75; animation: qs-feu 5s ease-in-out infinite alternate; transform-origin: 92px 26px; }
+@keyframes qs-feu { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
+.qs-decor .vol { position: absolute; z-index: 2; right: 9%; top: 16%; width: 11vw; width: clamp(92px, 11vw, 164px); transform: rotate(52deg); color: var(--ink); overflow: visible; }
+[data-saison="hiver"] .qs-decor .vol { color: #0a1a38; }
+
+/* Détails d'une seule saison */
+.qs-decor [class^="s-"], .qs-mer-admin [class^="s-"], .qs-decor .cerf, .qs-decor .moue, .qs-decor .etoiles { display: none; }
+[data-saison="printemps"] .s-p, [data-saison="ete"] .s-e, [data-saison="automne"] .s-a, [data-saison="hiver"] .s-h { display: inline !important; }
+[data-saison="automne"] .qs-decor .cerf, [data-saison="ete"] .qs-decor .moue, [data-saison="hiver"] .qs-decor .etoiles { display: block; }
+[data-saison="hiver"] .qs-decor .b2, [data-saison="automne"] .qs-decor .b2 { display: none; }
+
+/* Pétales, feuilles, neige */
+.qs-decor .pluie { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; z-index: 2; }
+[data-saison="ete"] .qs-decor .pluie { display: none; }
+.qs-decor .pluie i { opacity: .9; position: absolute; top: -30px; left: var(--x); width: calc(var(--t) * 1px); height: calc(var(--t) * 1px); animation: qs-tombe var(--d) linear var(--r) infinite; }
+[data-saison="printemps"] .pluie i { background: #ff9dbe; border-radius: 90% 10% 90% 10%; height: calc(var(--t) * .7px); }
+[data-saison="automne"] .pluie i { background: #b8431b; border-radius: 4% 86% 14% 86%; width: calc(var(--t) * 1.25px); height: calc(var(--t) * 1.25px); }
+[data-saison="automne"] .pluie i:nth-child(3n) { background: #d98a1f; }
+[data-saison="automne"] .pluie i:nth-child(3n+1) { background: #8c2f14; }
+[data-saison="hiver"] .pluie i { background: #fff; border-radius: 50%; width: calc(var(--t) * .62px); height: calc(var(--t) * .62px); }
+@keyframes qs-tombe { from { transform: translate(0, -20px) rotate(0); } to { transform: translate(var(--v), 1050px) rotate(520deg); } }
+
+/* Objet posé sur l'eau */
+.qs-decor .objet { position: absolute; z-index: 1; left: 62.5%; bottom: calc(100% - 22px); width: 11.5vw; width: clamp(96px, 11.5vw, 190px); animation: qs-flotte 5s ease-in-out infinite alternate; transform-origin: 50% 90%; }
+.qs-decor .objet svg { display: block; width: 100%; }
+@keyframes qs-flotte { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg) translateY(3px); } }
+
+/* Textes de l'accueil */
+.qs-accueil { position: relative; z-index: 3; text-align: center; padding: 34px 20px 0; padding: clamp(16px, 4.2vh, 56px) 20px 0; }
+.qs-accueil h1 { font-size: 88px; font-size: clamp(50px, 8.4vw, 124px); line-height: .92; letter-spacing: -.025em; }
+.qs-accueil > p { font-size: 21px; font-size: clamp(19px, 1.7vw, 23px); line-height: 1.4; margin: 20px auto 24px; max-width: 32ch; }
+.qs-soirs { position: relative; z-index: 3; list-style: none; margin: auto auto 44px; padding: 24px 20px 0; width: 100%; max-width: 980px; display: grid; grid-template-columns: repeat(3, 1fr); grid-gap: 16px; gap: 16px; scroll-margin-top: 200px; }
+.qs-soirs li { background: #fff; color: var(--ink); border-radius: 30px; padding: 20px 26px 22px; text-align: center; font-weight: 600; font-size: 20px; }
+.qs-soirs b { display: block; font-weight: 700; line-height: 1; letter-spacing: -.025em; font-size: 60px; font-size: clamp(42px, 5vw, 68px); margin: 5px 0; }
+.qs-soirs small { font-size: 16px; font-weight: 400; }
+.qs-soirs .aussi { grid-column: 1 / -1; background: none; color: #fff; padding: 0; font-size: 17px; }
+
+/* Titre des autres pages */
+.qs-hero.court { min-height: 440px; min-height: clamp(420px, 54vh, 500px); }
+.court .qs-decor .mer { height: 28%; }
+.court .qs-decor .b2 { display: none; }
+.court .qs-decor .falaise, .court .qs-decor .plage { width: 20vw; width: clamp(130px, 20vw, 370px); }
+.court .qs-decor .astre { left: 74%; bottom: calc(100% + .5vw); width: clamp(60px, 7vw, 120px); height: clamp(60px, 7vw, 120px); }
+.court .qs-decor .cerf { right: 2.5%; bottom: calc(100% + 8vw); }
+.court .qs-decor .moue { left: auto; right: 2.5%; bottom: calc(100% + 10vw); }
+.court .qs-decor .b1 { left: 27%; }
+.qs-titre { position: relative; z-index: 3; text-align: center; padding: 16px 20px 0; padding: clamp(6px, 2.4vh, 26px) 20px 0; }
+.qs-titre h1 { font-size: 68px; font-size: clamp(42px, 6.2vw, 92px); line-height: 1; letter-spacing: -.025em; text-wrap: balance; }
+.qs-titre p { font-size: 19px; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.35; margin: 14px auto 0; max-width: 32ch; text-wrap: balance; }
+
+@media (max-width: 1060px) { .qs-hero { padding-top: 134px; } }
+@media (max-width: 900px) {
+  .qs-hero { min-height: 850px; }
+  .qs-decor .mer { height: 36%; }
+  .qs-decor .pluie i:nth-child(2n) { display: none; }
+  .qs-decor .falaise { width: 44vw; max-width: 270px; }
+  .qs-decor .plage { width: 41vw; max-width: 250px; }
+  .qs-decor .b1 { left: 46%; }
+  .qs-decor .b2 { display: none; }
+  .qs-decor .astre { left: 60%; bottom: calc(100% - 26px); }
+  [data-saison="ete"] .qs-decor .astre { left: 8%; bottom: auto; top: -410px; width: 62px; height: 62px; }
+  [data-saison="hiver"] .qs-decor .astre { left: 9%; bottom: auto; top: -404px; width: 52px; height: 52px; }
+  .qs-decor .cerf { right: 3%; bottom: calc(100% + 40px); width: 42px; }
+  .qs-decor .moue { left: 36%; bottom: auto; top: -398px; width: 58px; }
+  .qs-decor .vol { width: 86px; top: 138px; right: 12%; }
+  .qs-accueil { padding-top: 72px; }
+  .qs-accueil h1 { font-size: 60px; font-size: clamp(48px, 15.4vw, 92px); }
+  .qs-accueil > p { margin: 16px auto 20px; }
+  .qs-soirs { grid-gap: 8px; gap: 8px; padding: 20px 10px 0; margin-bottom: 22px; }
+  .qs-soirs li { padding: 14px 4px 15px; border-radius: 24px; font-size: 17px; }
+  .qs-soirs b { font-size: 36px; font-size: clamp(32px, 9.4vw, 46px); }
+  .qs-soirs small { font-size: 14px; display: block; line-height: 1.2; }
+  .qs-hero.court { min-height: 480px; }
+  .court .qs-decor .falaise { width: 36vw; max-width: 250px; }
+  .court .qs-decor .plage { width: 36vw; max-width: 240px; }
+  .court .qs-decor .b1 { display: none; }
+  .court .qs-decor .objet { left: 41%; width: clamp(84px, 14vw, 130px); bottom: calc(100% - 18px); }
+  .court .qs-decor .astre, [data-saison="ete"] .court .qs-decor .astre, [data-saison="hiver"] .court .qs-decor .astre { left: 56%; top: auto; bottom: calc(100% - 22px); width: 62px; height: 62px; }
+  .court .qs-decor .cerf { right: 4%; bottom: calc(100% + 58px); width: 38px; }
+  .court .qs-decor .moue { left: auto; right: 5%; top: auto; bottom: calc(100% + 74px); width: 46px; }
+  .qs-titre { padding-top: 20px; }
+}
+@media (min-width: 1500px) { .qs-hero:not(.court) { min-height: min(100vh, 1000px); min-height: min(100svh, 1000px); } }
+
+/* ─── Menu du haut ─── */
+.qs-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 50; display: flex; align-items: center; gap: 26px; padding: 24px 32px 16px; color: var(--ht); transition: background-color .2s, padding .2s; }
+.qs-nav .logo { flex: none; background: #fff; border-radius: 18px; padding: 4px 9px; line-height: 0; }
+.qs-nav .logo img { width: 84px; height: 66px; object-fit: cover; }
+.qs-nav .liens { display: flex; flex: 1; gap: 20px; gap: clamp(12px, 1.45vw, 26px); }
+.qs-nav .liens a { color: inherit; font-weight: 600; font-size: 18px; padding: 8px 0; white-space: nowrap; flex: none; text-underline-offset: 7px; }
+.qs-nav .liens a:hover, .qs-nav .liens a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; }
+.qs-nav .bt { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 10px 24px; border-radius: 99px; font-weight: 700; font-size: 18px; line-height: 1.15; white-space: nowrap; background: var(--btn); color: var(--btnt); }
+.qs-nav .bt:hover { background: var(--acc); color: var(--sur); }
+.qs-nav .menu { display: none; background: rgba(255, 255, 255, .78); color: var(--ink); }
+.qs-nav.colle { background: #fff; color: var(--ink); padding-top: 7px; padding-bottom: 7px; box-shadow: 0 2px 0 var(--clair); }
+.qs-nav.colle .bt { background: var(--ink); color: #fff; min-height: 44px; }
+.qs-nav.colle .bt:hover { background: var(--fort); }
+.qs-nav.colle .logo { padding: 0; }
+.qs-nav.colle .logo img { width: 66px; height: 50px; }
+@media (min-width: 1061px) and (max-width: 1300px) {
+  .qs-nav { padding-left: 18px; padding-right: 18px; gap: 16px; }
+  .qs-nav .bt { padding-left: 17px; padding-right: 17px; font-size: 16px; }
+  .qs-nav .liens { gap: 11px; }
+  .qs-nav .liens a { font-size: 16px; }
+}
+@media (max-width: 1060px) {
+  .qs-nav { flex-wrap: wrap; gap: 8px; padding: 22px 14px 6px; }
+  .qs-nav .logo { margin-right: auto; }
+  .qs-nav .bt { min-height: 46px; padding-left: 18px; padding-right: 18px; }
+  .qs-nav .menu { display: inline-flex; }
+  .qs-nav .adm { display: none; }
+  .qs-nav .liens { order: 5; flex: 1 0 100%; justify-content: space-between; gap: clamp(8px, 1.6vw, 20px); overflow-x: auto; scrollbar-width: none; }
+  .qs-nav .liens::-webkit-scrollbar { display: none; }
+  .qs-nav .liens a { font-size: 16px; padding: 10px 2px; }
+  .qs-nav.colle { flex-wrap: nowrap; padding: 4px 14px; }
+  .qs-nav.colle .logo, .qs-nav.colle .bt:not(.menu) { display: none; }
+  .qs-nav.colle .liens { flex: 1 1 0%; order: 0; min-width: 0; }
+}
+@media (max-width: 700px) {
+  .qs-nav .liens { justify-content: flex-start; gap: 18px; padding-right: 44px; -webkit-mask-image: linear-gradient(90deg, #000 86%, transparent); mask-image: linear-gradient(90deg, #000 86%, transparent); }
+  .qs-nav .liens .avant { order: -1; }
+}
+@media (max-width: 400px) { .qs-nav .bt { padding-left: 13px; padding-right: 13px; font-size: 16px; } }
+.qs-menu { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 70; overflow-y: auto; padding: 16px 22px 30px; color: var(--ht); background: linear-gradient(var(--c1), var(--c2) 60%, var(--c3)); }
+.qs-menu a.lien { display: block; font-size: 30px; font-weight: 700; letter-spacing: -.02em; padding: 8px 4px; }
+
+/* ─── Bandes de couleur séparées par des vagues ─── */
+.qs-bande { position: relative; padding: 56px 0 84px; padding: clamp(32px, 4.6vw, 64px) 0 clamp(64px, 9vw, 130px); scroll-margin-top: 50px; }
+.qs-bande.clair { background: var(--clair); }
+.qs-bande.blanc { background: #fff; }
+.qs-bande.nuit { background: var(--m4); color: #fff; }
+.qs-vague { position: absolute; left: 0; bottom: 100%; bottom: calc(100% - 1px); width: 100%; max-width: none; height: 5vw; height: clamp(30px, 5vw, 72px); pointer-events: none; }
+.qs-seule .qs-vague { display: none; }
+.qs-seule .qs-bande { padding-bottom: 60px; }
+.qs-seule + footer { margin-top: 0; }
+.qs-w { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+.qs-h2 { font-size: 44px; font-size: clamp(32px, 4vw, 54px); line-height: 1; letter-spacing: -.025em; text-align: center; text-wrap: balance; }
+.qs-intro { text-align: center; font-size: 20px; line-height: 1.45; max-width: 48ch; margin: 16px auto 0; text-wrap: balance; }
+@media (max-width: 900px) { .qs-w { padding: 0 16px; } }
+
+/* Quatre tuiles de couleur */
+.qs-tuiles { display: grid; grid-template-columns: repeat(4, 1fr); grid-gap: 16px; gap: 16px; margin-top: 44px; text-align: left; }
+.qs-tuiles > div { border-radius: 30px; padding: 26px 24px 28px; color: var(--ink); background: var(--t1); }
+.qs-tuiles > div:nth-child(2) { background: var(--t2); }
+.qs-tuiles > div:nth-child(3) { background: var(--t3); }
+.qs-tuiles > div:nth-child(4) { background: var(--t4); }
+.qs-tuiles dt { font-weight: 700; font-size: 36px; font-size: clamp(30px, 2.75vw, 42px); line-height: 1; letter-spacing: -.03em; }
+.qs-tuiles dd { font-size: 18px; line-height: 1.45; margin-top: 12px; }
+@media (max-width: 1000px) { .qs-tuiles { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .qs-tuiles { grid-template-columns: 1fr; grid-gap: 12px; gap: 12px; margin-top: 32px; } .qs-tuiles > div { padding: 20px 22px 22px; } .qs-tuiles dt { font-size: 34px; } }
+
+/* La salle : photo en forme de fenêtre arrondie */
+.qs-salle img { width: 100%; height: 340px; height: clamp(280px, 42vw, 500px); object-fit: cover; object-position: 42% 50%; border-radius: 50% 50% 34px 34px / 42% 42% 34px 34px; display: block; }
+
+/* Podium */
+.qs-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 260px)); justify-content: center; align-items: end; grid-gap: 10px; gap: 10px; text-align: center; border-bottom: 8px solid var(--ink); }
+.qs-podium .p1 { --or: #f5ae17; order: 2; }
+.qs-podium .p2 { --or: #aebccd; order: 1; }
+.qs-podium .p3 { --or: #f09a55; order: 3; }
+.qs-podium .tetes { display: flex; justify-content: center; margin-bottom: 10px; }
+.qs-podium .tete { width: 92px; height: 92px; width: clamp(74px, 8vw, 104px); height: clamp(74px, 8vw, 104px); border-radius: 50%; border: 5px solid var(--or); background: var(--clair); color: var(--ink); overflow: hidden; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 26px; flex: none; }
+.qs-podium .tete img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+.qs-podium .p1 .seul { width: clamp(96px, 11vw, 142px); height: clamp(96px, 11vw, 142px); }
+.qs-podium .duo { width: clamp(56px, 6.4vw, 82px); height: clamp(56px, 6.4vw, 82px); }
+.qs-podium .p1 .duo { width: clamp(66px, 7.6vw, 98px); height: clamp(66px, 7.6vw, 98px); }
+.qs-podium .duo + .duo { margin-left: -14px; }
+.qs-podium .nom { display: block; font-weight: 700; font-size: 19px; font-size: clamp(15px, 1.7vw, 22px); line-height: 1.2; }
+.qs-podium .det { display: block; font-size: 16px; line-height: 1.3; margin: 4px 0 12px; }
+.qs-podium .marche { display: flex; align-items: center; justify-content: center; color: #10264a; font-weight: 700; font-size: 60px; line-height: 1; border-radius: 26px 26px 0 0; background: var(--or); }
+.qs-podium .p1 .marche { height: 150px; font-size: 88px; }
+.qs-podium .p2 .marche { height: 104px; }
+.qs-podium .p3 .marche { height: 72px; }
+@media (max-width: 900px) { .qs-podium { grid-gap: 6px; gap: 6px; } .qs-podium .marche { font-size: 48px; } .qs-podium .p1 .marche { font-size: 68px; height: 120px; } }
+@media (max-width: 560px) { .qs-podium .det { font-size: 14px; } }
+
+/* Carte d'adhérent : le ciel de la saison */
+.qs-carte { color: var(--ht); background: linear-gradient(var(--c1), var(--c2) 60%, var(--c3)); }
+
+/* ─── Admin ─── */
+.qs-cap { position: relative; color: var(--ht); background: linear-gradient(var(--c1), var(--c2) 46%, var(--c3)); }
+.qs-cap .rond { position: relative; z-index: 1; min-width: 46px; width: 46px; height: 46px; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; background: var(--btn); color: var(--btnt); }
+.qs-cap .rond:hover { box-shadow: 0 0 0 3px var(--btnt); }
+.qs-mer-admin { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; overflow: visible; pointer-events: none; }
+.qs-mer-admin .plage { position: absolute; right: 340px; bottom: 20px; width: 150px; max-width: none; }
+@media (max-width: 1279px) { .qs-mer-admin .plage { display: none; } }
+@media (max-width: 1023px) { .qs-mer-admin { height: 26px; } }
+/* Petits boutons à icône dans les tableaux de l'admin */
+.admin-shell td .btn-primary, .admin-shell td .btn-ghost, .admin-shell td .btn-danger, .admin-shell td .btn-accent { min-height: 36px; min-width: 36px; }
+.admin-shell aside nav { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.4) transparent; }
+.admin-shell aside nav::-webkit-scrollbar { width: 8px; }
+.admin-shell aside nav::-webkit-scrollbar-track { background: transparent; }
+.admin-shell aside nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,.4); border-radius: 9px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .qs-decor *, .eau * { animation: none !important; }
+  .qs-decor .pluie i { top: calc(var(--n) * 3%); }
+}
+@media print { .qs-decor, .qs-vague, .qs-mer-admin { display: none !important; } }

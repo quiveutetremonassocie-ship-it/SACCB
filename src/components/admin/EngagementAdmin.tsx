@@ -170,7 +170,7 @@ export default function EngagementAdmin({
           <HelpCircle className="w-4 h-4 inline mr-1.5" />
           Questions au bureau ({(db.questionsBureau ?? []).length})
           {questionsATraiter > 0 && (
-            <span className="ml-1.5 inline-flex min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold items-center justify-center align-middle" title="Nouvelles questions à traiter">{questionsATraiter}</span>
+            <span className="ml-1.5 inline-flex min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[12px] font-bold items-center justify-center align-middle" title="Nouvelles questions à traiter">{questionsATraiter}</span>
           )}
         </button>
         <button
@@ -187,7 +187,7 @@ export default function EngagementAdmin({
           <MessageSquare className="w-4 h-4 inline mr-1.5" />
           Questions AG ({(db.agItems ?? []).length})
           {agATraiter > 0 && (
-            <span className="ml-1.5 inline-flex min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold items-center justify-center align-middle" title="Nouvelles questions à traiter">{agATraiter}</span>
+            <span className="ml-1.5 inline-flex min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[12px] font-bold items-center justify-center align-middle" title="Nouvelles questions à traiter">{agATraiter}</span>
           )}
         </button>
         <button
@@ -472,7 +472,7 @@ function AGTab({ db, onPersist, readOnly }: { db: DB; onPersist: (db: DB) => Pro
             <div className="flex items-start justify-between gap-3 mb-2">
               <div className="flex items-center gap-2 flex-wrap">
                 {isQ ? <MessageSquare className="w-4 h-4 text-amber-600" /> : <Lightbulb className="w-4 h-4 text-emerald-600" />}
-                <span className={`text-[10px] uppercase tracking-widest font-bold ${isQ ? "text-amber-700" : "text-emerald-700"}`}>
+                <span className={`text-[12px] uppercase tracking-widest font-bold ${isQ ? "text-amber-700" : "text-emerald-700"}`}>
                   {isQ ? "Question" : "Idée"}
                 </span>
                 <span className="text-xs text-slate-500">
@@ -483,11 +483,11 @@ function AGTab({ db, onPersist, readOnly }: { db: DB; onPersist: (db: DB) => Pro
                   {premierDuMois(new Date(item.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }))}
                 </span>
                 {item.resolved ? (
-                  <span className="text-[10px] uppercase tracking-widest bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">
+                  <span className="text-[12px] uppercase tracking-widest bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">
                     Traitée
                   </span>
                 ) : (
-                  <span className="text-[10px] uppercase tracking-widest bg-red-500 text-white px-2 py-0.5 rounded-full font-bold" title="Pas encore de réponse : réponds ou coche ✓">
+                  <span className="text-[12px] uppercase tracking-widest bg-red-500 text-white px-2 py-0.5 rounded-full font-bold" title="Pas encore de réponse : réponds ou coche ✓">
                     Nouvelle
                   </span>
                 )}

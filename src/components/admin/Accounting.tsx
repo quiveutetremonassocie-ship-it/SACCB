@@ -428,7 +428,7 @@ function euros(n: number): string {
 function Stat({ label, value, accent }: { label: string; value: string; accent: string }) {
   return (
     <div className="bg-slate-50 rounded-xl p-4 border border-slate-200">
-      <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold">{label}</p>
+      <p className="text-[12px] uppercase tracking-widest text-slate-400 font-semibold">{label}</p>
       <p className={`text-3xl font-display tracking-wider mt-1 ${accent}`}>{value}</p>
     </div>
   );

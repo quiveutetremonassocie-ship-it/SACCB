@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { Vague } from "./decor/Paysage";
 import { BarChart3, MessageSquare, Lock, Send, Lightbulb, ChevronDown, ChevronUp, FileText, CheckCircle2, EyeOff, Calendar, FileDown } from "lucide-react";
 import { Poll, AGItem, ReunionReport, SeasonArchive } from "@/lib/types";
 import { MemberSession } from "@/lib/useMemberSession";
@@ -160,16 +160,11 @@ export default function Engagement({
   if (!hasContent) return null;
 
   return (
-    <section id="engagement" className="bg-section-wrap">
-      <div className="section-pad">
-        <motion.div
-          className="text-center mb-10"
-        >
-          <div className="sport-label mb-5 animate-pulse">
-            <span className="sport-label-dot" />
-            <span className="sport-label-text text-purple-600">📣 La parole aux adhérents</span>
-          </div>
-          <h2 className="font-display text-4xl md:text-5xl h-display mb-3">
+    <section id="engagement" className="qs-bande clair">
+      <Vague couleur="clair" />
+      <div className="qs-w">
+        <div className="mb-9">
+          <h2 className="qs-h2">
             {(() => {
               // 📋 Les comptes-rendus sont désormais accessibles uniquement via la modale
               // dans Mon espace. On ne les liste plus dans le titre ici.
@@ -179,7 +174,7 @@ export default function Engagement({
               return parts.join(" & ") || "Engagement";
             })()}
           </h2>
-          <p className="text-slate-500 max-w-2xl mx-auto">
+          <p className="qs-intro">
             {pollsOpen && agOpen
               ? "Donnez votre avis, posez vos questions, proposez vos idées pour faire vivre l’association."
               : pollsOpen
@@ -188,12 +183,7 @@ export default function Engagement({
               ? "Posez vos questions et proposez vos idées pour préparer ensemble la prochaine assemblée."
               : "Espace participatif de l’association."}
           </p>
-          <div className="inline-block mt-4 px-4 py-1.5 bg-gradient-to-r from-purple-100 to-amber-100 border border-purple-200 rounded-full">
-            <span className="text-xs font-bold uppercase tracking-widest text-purple-700">
-              ✨ Espace ouvert — participez !
-            </span>
-          </div>
-        </motion.div>
+        </div>
 
         {/* 🔒 Section entièrement réservée aux membres connectés */}
         {!isLoggedIn ? (
@@ -510,7 +500,7 @@ function PollCard({
       <div className="flex items-start justify-between gap-3 mb-3">
         <h4 className="font-semibold text-slate-800 text-base">{poll.question}</h4>
         {poll.closed && (
-          <span className="text-[10px] uppercase tracking-widest bg-slate-100 text-slate-500 px-2 py-1 rounded-full font-semibold shrink-0">
+          <span className="text-[12px] uppercase tracking-widest bg-slate-100 text-slate-500 px-2 py-1 rounded-full font-semibold shrink-0">
             Fermé
           </span>
         )}
@@ -567,11 +557,11 @@ function AGItemCard({ item }: { item: AGItem }) {
       <div className="flex items-start justify-between gap-2 mb-2">
         <div className="flex items-center gap-2">
           {isQ ? <MessageSquare className="w-4 h-4 text-amber-600 shrink-0" /> : <Lightbulb className="w-4 h-4 text-emerald-600 shrink-0" />}
-          <span className={`text-[10px] uppercase tracking-widest font-semibold ${isQ ? "text-amber-700" : "text-emerald-700"}`}>
+          <span className={`text-[12px] uppercase tracking-widest font-semibold ${isQ ? "text-amber-700" : "text-emerald-700"}`}>
             {isQ ? "Question" : "Idée"}
           </span>
           {item.resolved && (
-            <span className="text-[10px] uppercase tracking-widest bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">
+            <span className="text-[12px] uppercase tracking-widest bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">
               <CheckCircle2 className="w-3 h-3 inline mr-1" />
               Traitée
             </span>

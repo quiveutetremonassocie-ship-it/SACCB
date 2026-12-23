@@ -1,40 +1,21 @@
-/* 🔤 Polices hébergées sur le site (nouveau design 2026-11) :
-   - titres : Barlow Condensed (esprit maillot / tableau de marque)
-   - textes : Atkinson Hyperlegible (créée pour les personnes malvoyantes : lisible à tout âge)
-   Les anciens noms (« Bebas Neue », « Oswald », « Outfit ») pointent vers les nouvelles polices,
-   pour que tout le site (y compris l'admin et les styles écrits en ligne) change d'un coup. */
-@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/barlow-condensed-600.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/barlow-condensed-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 800; font-display: swap; src: url("/fonts/barlow-condensed-800.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/atkinson-hyperlegible-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Atkinson Hyperlegible"; font-style: italic; font-weight: 400; font-display: swap; src: url("/fonts/atkinson-hyperlegible-400i.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/atkinson-hyperlegible-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Bebas Neue"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/barlow-condensed-800.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Oswald"; font-style: normal; font-weight: 200 600; font-display: swap; src: url("/fonts/barlow-condensed-600.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Oswald"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/barlow-condensed-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Outfit"; font-style: normal; font-weight: 300 500; font-display: swap; src: url("/fonts/atkinson-hyperlegible-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Outfit"; font-style: normal; font-weight: 600 800; font-display: swap; src: url("/fonts/atkinson-hyperlegible-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+/* 🍂 Design « quatre saisons » (2026-12) : couleurs dans saisons.css, paysage et mise en page dans paysage.css */
+@import "./saisons.css";
+@import "./paysage.css";
+@import "./logos.css";
+
+/* 🔤 Police hébergée sur le site : Gabarito (licence libre OFL), ronde et lisible.
+   Les anciens noms (« Bebas Neue », « Oswald », « Outfit ») pointent vers elle : tout le site change d'un coup. */
+@font-face { font-family: "Gabarito"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/fonts/gabarito.woff2") format("woff2"); }
+@font-face { font-family: "Bebas Neue"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/fonts/gabarito.woff2") format("woff2"); }
+@font-face { font-family: "Oswald"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/fonts/gabarito.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/fonts/gabarito.woff2") format("woff2"); }
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 
-:root {
-  /* 🎨 Couleurs tirées du logo SACCB */
-  --bg-light: #F2F6F9;
-  --bg-card: #ffffff;
-  --primary: #0F1B26;       /* encre du volant */
-  --marque: #00B0F0;        /* cyan exact du logo */
-  --marque-texte: #007DB0;  /* cyan lisible sur fond blanc */
-  --sur-marque: #04202E;
-  --accent: #157A55;        /* vert terrain */
-  --accent-2: #FFD23F;
-  --text-main: #0F1B26;
-  --text-muted: #4B5B69;
-  --trait: #D3DEE6;
-  --danger: #C62828;
-}
+:root { --blanc: #fff; }
 
 * { box-sizing: border-box; }
 
@@ -45,9 +26,9 @@ html {
 }
 
 body {
-  background: var(--bg-light);
-  color: var(--text-main);
-  font-family: "Outfit", system-ui, sans-serif;
+  background: var(--clair);
+  color: var(--ink);
+  font-family: Gabarito, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-overflow-scrolling: touch; /* scroll fluide iOS */
   overflow-x: clip;
@@ -128,60 +109,44 @@ body {
 
 /* ============ SPORTY COMPONENTS ============ */
 @layer components {
-  /* Cadres : fond blanc et trait fin, sans ombre ni dégradé décoratif */
-  .glass {
-    @apply bg-white border border-[#D3DEE6] rounded-xl;
-  }
-  .glass-strong {
-    @apply bg-white border border-[#D3DEE6] rounded-xl;
-  }
-  .glass-sport {
-    @apply relative bg-white border border-[#D3DEE6] rounded-xl overflow-hidden;
-  }
-  /* Boutons : couleurs pleines, texte en minuscules lisible, grande zone à toucher (48 px) */
+  /* Cadres : cartes blanches, bien rondes, posées sur le fond clair de la saison */
+  .glass { @apply bg-white rounded-2xl; }
+  .glass-strong { @apply bg-white rounded-3xl; }
+  .glass-sport { @apply relative bg-white rounded-2xl overflow-hidden; }
+  /* Boutons : ronds, couleurs pleines, grande zone à toucher (48 px) */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[10px] font-bold text-[0.95rem] transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
-    font-family: "Atkinson Hyperlegible", system-ui, sans-serif;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full font-bold text-[1.05rem] leading-tight text-center transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
     min-height: 48px;
+    min-width: 44px;
   }
-  .btn-primary {
-    @apply btn bg-[#00B0F0] text-[#04202E] hover:bg-[#0AA0DB];
-  }
-  .btn-accent {
-    @apply btn bg-[#157A55] text-white hover:bg-[#106746];
-  }
-  .btn-sport {
-    @apply btn bg-[#FFD23F] text-[#0F1B26] hover:bg-[#F5C518];
-  }
-  .btn-danger {
-    @apply btn bg-[#C62828] text-white hover:bg-[#A91F1F];
-  }
-  .btn-ghost {
-    @apply btn text-[#0F1B26] bg-white border-2 border-[#D3DEE6] hover:border-[#0F1B26];
-  }
+  .btn-primary { @apply btn bg-acc text-sur hover:bg-acc2; }
+  .btn-accent { @apply btn bg-encre text-white hover:bg-fort; }
+  .btn-sport { @apply btn bg-encre text-white hover:bg-fort; }
+  .btn-danger { @apply btn bg-[#C62828] text-white hover:bg-[#A91F1F]; }
+  .btn-ghost { @apply btn text-encre bg-transparent hover:bg-encre hover:text-white; box-shadow: inset 0 0 0 2px var(--ink); }
   .quick-link {
-    @apply flex items-center justify-center gap-2 px-4 py-3 rounded-[10px] bg-white border-2 border-[#D3DEE6] text-[#0F1B26] hover:border-[#0F1B26] transition-colors text-sm font-bold;
+    @apply flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-white text-encre hover:bg-encre hover:text-white transition-colors text-base font-bold;
     min-height: 48px;
   }
   .input {
-    @apply w-full px-4 py-3 rounded-[10px] bg-white border-2 border-[#D3DEE6] text-[#0F1B26] placeholder-slate-500 focus:outline-none focus:border-[#00B0F0] focus:ring-2 focus:ring-[#00B0F0]/25 transition-colors;
-    min-height: 48px;
+    @apply w-full px-4 py-2.5 rounded-[18px] bg-white border-2 border-slate-400 text-encre placeholder-slate-500 focus:outline-none focus:border-fort focus:ring-4 focus:ring-fort/20 transition-colors;
+    min-height: 50px;
   }
   select.input option {
     background-color: #ffffff;
     color: #1e293b;
   }
   .label {
-    @apply text-sm text-slate-600 font-bold mb-1 block;
+    @apply text-base text-encre font-semibold mb-1 block;
   }
   .h-display {
-    @apply font-display tracking-wide text-[#0F1B26];
+    @apply font-display font-bold text-encre; letter-spacing: -.025em; line-height: 1;
   }
   .h-display-sport {
-    @apply font-display tracking-wide text-[#0F1B26];
+    @apply font-display font-bold text-encre; letter-spacing: -.025em; line-height: 1;
   }
   .section-pad {
-    @apply max-w-6xl mx-auto px-5 py-16 md:py-20;
+    @apply mx-auto px-5 py-12 md:py-20; max-width: 1160px;
   }
 
   /* Étiquette de section type "sport" */
@@ -194,26 +159,17 @@ body {
   }
   .sport-label-text {
     @apply text-[10px] uppercase tracking-[0.25em] font-bold;
-    font-family: "Oswald", sans-serif;
   }
 
   /* Badge stat */
   .stat-box {
-    @apply relative bg-white border border-slate-200 rounded-2xl p-5 shadow-sm overflow-hidden;
+    @apply relative bg-white rounded-2xl p-5 overflow-hidden;
   }
 
 }
 
 /* ============ SECTION BACKGROUNDS ============ */
-.bg-section-wrap {
-  position: relative;
-}
-.bg-section-wrap:nth-child(even) {
-  background: #FFFFFF;
-}
-.bg-section-wrap + .bg-section-wrap {
-  border-top: 1px solid #D3DEE6;
-}
+.bg-section-wrap { position: relative; }
 
 /* ============ ANIMATIONS ============ */
 @keyframes float {
@@ -235,12 +191,12 @@ body {
 /* Décors animés (volants qui flottent…) : arrêtés dans le nouveau design */
 .animate-float, .animate-float-rev, .animate-spin-slow, .animate-pulse-glow { animation: none; }
 /* Focus clavier bien visible partout (accessibilité) */
-:focus-visible { outline: 3px solid #FFD23F; outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 6px #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 
 /* ============ LEGAL PAGES ============ */
 .legal-content h2 {
-  @apply font-display text-xl md:text-2xl tracking-wider text-slate-800 mt-8 mb-3 first:mt-0;
+  @apply font-display font-bold text-2xl md:text-3xl leading-tight text-slate-800 mt-9 mb-3 first:mt-0;
 }
 .legal-content section + section { @apply mt-2; }
 .legal-content p { @apply text-slate-600 leading-relaxed mb-3; }
@@ -251,9 +207,14 @@ body {
 
 /* ============ SCROLLBAR ============ */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: #f1f5f9; }
-::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #0F1B26, #10b981); border-radius: 10px; }
-::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #007DB0, #059669); }
+::-webkit-scrollbar-track { background: rgb(var(--g50)); }
+::-webkit-scrollbar-thumb { background: rgb(var(--g400)); border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: var(--ink); }
+
+/* ============ LE NOUVEAU STYLE, PARTOUT ============ */
+h1, h2, h3, .font-display { font-weight: 700; letter-spacing: -.02em; }
+.uppercase:not(input) { text-transform: none; letter-spacing: 0; } /* plus de petits mots tout en majuscules : moins lisibles */
+button, summary { -webkit-tap-highlight-color: transparent; }
 
 /* ============ PRINT ============ */
 @page {

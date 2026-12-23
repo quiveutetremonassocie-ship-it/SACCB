@@ -178,17 +178,17 @@ export default function MemberLoginModal({
 
   return (
     <div className="fixed inset-0 z-[5000] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl p-8 w-full max-w-sm">
+      <div className="bg-white rounded-[34px] p-6 sm:p-9 w-full max-w-md max-h-[94vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0F1B26] to-emerald-600 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-full bg-clair flex items-center justify-center shrink-0">
               {view === "changeCode" ? (
-                <KeyRound className="w-5 h-5 text-white" />
+                <KeyRound className="w-6 h-6 text-fort" aria-hidden="true" />
               ) : (
-                <UserCircle2 className="w-5 h-5 text-white" />
+                <UserCircle2 className="w-6 h-6 text-fort" aria-hidden="true" />
               )}
             </div>
-            <h3 className="font-display text-xl tracking-wider text-slate-800">
+            <h3 className="text-3xl leading-tight">
               {view === "forgot"
                 ? "Code oublié"
                 : view === "changeCode"
@@ -197,7 +197,7 @@ export default function MemberLoginModal({
             </h3>
           </div>
           {view !== "changeCode" && (
-            <button aria-label="Fermer" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+            <button aria-label="Fermer" onClick={onClose} className="w-11 h-11 shrink-0 rounded-full bg-clair hover:bg-encre hover:text-white flex items-center justify-center">
               <X className="w-5 h-5" />
             </button>
           )}
@@ -205,7 +205,7 @@ export default function MemberLoginModal({
 
         {view === "login" && (
           <>
-            <p className="text-xs text-slate-400 mb-5">
+            <p className="text-base mb-5">
               Connectez-vous avec votre email et le code choisi lors de votre inscription.
             </p>
             <form onSubmit={submit} className="space-y-3">
@@ -247,12 +247,12 @@ export default function MemberLoginModal({
                     required
                   />
                   <div className="flex items-center justify-between mt-1.5">
-                    <p className="text-[11px] text-slate-500">Code valable 10 min.</p>
+                    <p className="text-[12.5px] text-slate-500">Code valable 10 min.</p>
                     <button
                       type="button"
                       onClick={handleResend2FA}
                       disabled={resendCooldown > 0}
-                      className="text-[11px] text-emerald-600 hover:text-emerald-700 disabled:text-slate-300 disabled:cursor-not-allowed underline"
+                      className="text-[12.5px] text-emerald-600 hover:text-emerald-700 disabled:text-slate-300 disabled:cursor-not-allowed underline"
                     >
                       {resendCooldown > 0 ? `Renvoyer dans ${resendCooldown}s` : "📩 Renvoyer un code"}
                     </button>

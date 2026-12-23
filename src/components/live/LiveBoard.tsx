@@ -23,7 +23,7 @@ export function NomEquipe({ id, equipes, compact, grand }: { id: string; equipes
         {e.joueur1} / {e.joueur2}
       </span>
       {!compact && (
-        <span className={`block truncate ${grand ? "text-sm" : "text-[11px]"} text-slate-500`}>
+        <span className={`block truncate ${grand ? "text-sm" : "text-[12.5px]"} text-slate-500`}>
           {e.club}
           {e.niveau && <span className={`ml-1.5 px-1.5 rounded ${NIVEAU_COULEUR[e.niveau] || "bg-slate-100 text-slate-600"}`}>{e.niveau}</span>}
         </span>
@@ -39,13 +39,13 @@ export function texteScore(m: LiveMatch): string {
 }
 
 export function EtatMatch({ m, clubs }: { m: LiveMatch; clubs?: Record<string, string> }) {
-  if (m.forfait) return <span className="text-[10px] text-red-600 font-semibold">🏳 forfait</span>;
-  if (m.conteste && m.etat !== "valide" && m.par !== "admin") return <span className="text-[10px] text-red-600 font-bold" title="Score contesté : la table de marque vient au terrain">❓ contesté · la table de marque arrive</span>;
-  if (m.corrige && m.etat !== "valide" && m.par !== "admin") return <span className="text-[10px] text-orange-600 font-semibold">✏️ corrigé{clubs && m.par && clubs[m.par] ? ` par ${clubs[m.par]}` : ""} · à confirmer</span>;
-  if (!matchJoue(m)) return <span className="text-[10px] text-slate-400 flex items-center gap-1"><Clock className="w-3 h-3" /> à jouer</span>;
-  if (m.etat === "valide" || m.par === "admin") return <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1"><Check className="w-3 h-3" /> validé</span>;
+  if (m.forfait) return <span className="text-[12px] text-red-600 font-semibold">🏳 forfait</span>;
+  if (m.conteste && m.etat !== "valide" && m.par !== "admin") return <span className="text-[12px] text-red-600 font-bold" title="Score contesté : la table de marque vient au terrain">❓ contesté · la table de marque arrive</span>;
+  if (m.corrige && m.etat !== "valide" && m.par !== "admin") return <span className="text-[12px] text-orange-600 font-semibold">✏️ corrigé{clubs && m.par && clubs[m.par] ? ` par ${clubs[m.par]}` : ""} · à confirmer</span>;
+  if (!matchJoue(m)) return <span className="text-[12px] text-slate-400 flex items-center gap-1"><Clock className="w-3 h-3" /> à jouer</span>;
+  if (m.etat === "valide" || m.par === "admin") return <span className="text-[12px] text-emerald-600 font-semibold flex items-center gap-1"><Check className="w-3 h-3" /> validé</span>;
   return (
-    <span className="text-[10px] text-amber-600 font-semibold" title="Le score doit être confirmé par l'adversaire ou l'organisation">
+    <span className="text-[12px] text-amber-600 font-semibold" title="Le score doit être confirmé par l'adversaire ou l'organisation">
       ⏳ à confirmer{clubs && m.par && clubs[m.par] ? ` · saisi par ${clubs[m.par]}` : ""}
     </span>
   );
@@ -92,7 +92,7 @@ export function ScoreForm({
           key={i}
           inputMode="numeric"
           aria-label={`Points ${equipes[id] ? `${equipes[id].joueur1} / ${equipes[id].joueur2}` : ""}${nbSets > 1 ? `, set ${i + 1}` : ""}`}
-          className="shrink-0 w-12 h-10 rounded-lg border border-slate-300 text-center text-lg font-bold focus:border-[#0F1B26] focus:outline-none"
+          className="shrink-0 w-12 h-10 rounded-lg border border-slate-300 text-center text-lg font-bold focus:border-encre focus:outline-none"
           value={v}
           placeholder={nbSets > 1 && i === 2 ? "–" : "0"}
           onChange={(e) => { const c = [...vals]; c[i] = e.target.value.replace(/\D/g, "").slice(0, 2); set(c); setErr(null); }}
@@ -103,7 +103,7 @@ export function ScoreForm({
 
   return (
     <div className="space-y-2 bg-white rounded-xl border border-slate-200 p-3">
-      <p className="text-[11px] text-slate-500">{formatTexte(format)}{nbSets > 1 ? " — 3ᵉ set seulement à 1 set partout" : ""}</p>
+      <p className="text-[12.5px] text-slate-500">{formatTexte(format)}{nbSets > 1 ? " — 3ᵉ set seulement à 1 set partout" : ""}</p>
       {ligne(m.a, a, setA)}
       {ligne(m.b, b, setB)}
       {err && <p className="text-xs text-red-600">{err}</p>}
@@ -125,13 +125,13 @@ export function PouleCard({
   const cl = classementPoule(poule);
   return (
     <div className="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
-      <div className="px-4 py-2.5 bg-gradient-to-r from-[#0F1B26] to-[#2a5285] text-white flex items-center justify-between">
-        <p className={`font-bold tracking-wide ${grand ? "text-xl" : ""}`}>{poule.nom}{poule.ordreManuel?.length ? <span className="ml-2 text-[10px] font-semibold bg-amber-400 text-[#0F1B26] px-1.5 py-0.5 rounded" title="Classement ajusté par la table de marque">✋ ajusté</span> : null}</p>
-        <p className="text-[11px] text-white/70">{poule.matchs.filter(matchJoue).length}/{poule.matchs.length} matchs</p>
+      <div className="px-4 py-2.5 bg-gradient-to-r from-encre to-encre text-white flex items-center justify-between">
+        <p className={`font-bold tracking-wide ${grand ? "text-xl" : ""}`}>{poule.nom}{poule.ordreManuel?.length ? <span className="ml-2 text-[12px] font-semibold bg-amber-400 text-encre px-1.5 py-0.5 rounded" title="Classement ajusté par la table de marque">✋ ajusté</span> : null}</p>
+        <p className="text-[12.5px] text-white/70">{poule.matchs.filter(matchJoue).length}/{poule.matchs.length} matchs</p>
       </div>
       <table className="w-full text-sm table-fixed">
         <thead>
-          <tr className="text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
+          <tr className="text-[12px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
             <th className="text-left pl-3 py-1.5 w-10">#</th>
             <th className="text-left py-1.5">Équipe</th>
             <th className="py-1.5 w-8" title="Matchs joués">J</th>
@@ -145,11 +145,11 @@ export function PouleCard({
             return (
               <tr key={l.id} className={`border-b border-slate-50 ${mine ? "bg-emerald-50" : ""} ${l.retiree ? "opacity-40 line-through" : ""}`} title={l.retiree ? "A arrêté le tournoi : résultats retirés" : undefined}>
                 <td className="pl-3 py-1.5">
-                  <span className={`inline-flex w-5 h-5 rounded-full items-center justify-center text-[11px] font-bold ${i === 0 && l.joues > 0 ? "bg-amber-400 text-white" : "bg-slate-100 text-slate-500"}`}>{i + 1}</span>
+                  <span className={`inline-flex w-5 h-5 rounded-full items-center justify-center text-[12.5px] font-bold ${i === 0 && l.joues > 0 ? "bg-amber-400 text-white" : "bg-slate-100 text-slate-500"}`}>{i + 1}</span>
                 </td>
                 <td className="py-1.5 pr-2 overflow-hidden"><NomEquipe id={l.id} equipes={equipes} grand={grand} /></td>
                 <td className={`text-center text-slate-500 ${grand ? "text-base" : ""}`}>{l.joues}</td>
-                <td className={`text-center font-bold text-[#0F1B26] ${grand ? "text-lg" : ""}`}>{l.v}</td>
+                <td className={`text-center font-bold text-encre ${grand ? "text-lg" : ""}`}>{l.v}</td>
                 <td className={`text-center pr-3 text-slate-500 ${grand ? "text-base" : ""}`}>{l.ptsPour - l.ptsContre > 0 ? "+" : ""}{l.ptsPour - l.ptsContre}</td>
               </tr>
             );
@@ -163,7 +163,7 @@ export function PouleCard({
             <div key={m.id} className="px-3 py-2">
               <div className="flex items-center gap-2">
                 <div className={`flex-1 min-w-0 text-right ${w === m.a ? "" : w ? "opacity-60" : ""}`}><NomEquipe id={m.a} equipes={equipes} compact grand={grand} /></div>
-                <div className={`shrink-0 text-center font-mono font-bold ${grand ? "text-lg min-w-[6rem]" : "text-xs min-w-[4.5rem]"} ${matchJoue(m) ? "text-[#0F1B26]" : "text-slate-300"}`}>
+                <div className={`shrink-0 text-center font-mono font-bold ${grand ? "text-lg min-w-[6rem]" : "text-xs min-w-[4.5rem]"} ${matchJoue(m) ? "text-encre" : "text-slate-300"}`}>
                   {matchJoue(m) ? texteScore(m) : "vs"}
                 </div>
                 <div className={`flex-1 min-w-0 ${w === m.b ? "" : w ? "opacity-60" : ""}`}><NomEquipe id={m.b} equipes={equipes} compact grand={grand} /></div>
@@ -225,7 +225,7 @@ export function LiveBoard({
               key={p.id}
               onClick={() => setChoix(i)}
               className={`shrink-0 px-4 py-2 rounded-full text-sm font-semibold border transition ${
-                i === idx ? "bg-[#0F1B26] text-white border-[#0F1B26]" : "bg-white/90 text-slate-600 border-slate-200 hover:border-[#0F1B26]"
+                i === idx ? "bg-encre text-white border-encre" : "bg-white/90 text-slate-600 border-slate-200 hover:border-encre"
               }`}
             >
               {p.nom}{phaseTerminee(p) ? " ✓" : i === derniere && !termine ? " · en cours" : ""}

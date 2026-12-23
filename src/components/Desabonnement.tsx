@@ -33,7 +33,7 @@ export default function Desabonnement() {
         <img src="/logo.png" alt="SACCB" className="w-20 h-20 mx-auto rounded-xl mb-4" />
         {etat === "fait" ? (
           <>
-            <h1 className="font-display text-3xl text-[#0F1B26] mb-3">C&apos;est fait</h1>
+            <h1 className="font-display text-3xl text-encre mb-3">C&apos;est fait</h1>
             <p className="text-slate-700">Tu ne recevras plus les nouvelles du club (tournois, t-shirts, annonces).</p>
             <p className="text-sm text-slate-500 mt-3">
               Les mails qui te concernent directement (paiement, inscription, rappels de tes tournois) continuent d&apos;arriver.
@@ -44,7 +44,7 @@ export default function Desabonnement() {
           <p className="text-slate-700">Ce lien est incomplet. Utilise le lien reçu dans le mail du club.</p>
         ) : (
           <>
-            <h1 className="font-display text-3xl text-[#0F1B26] mb-3">Ne plus recevoir les nouvelles du club ?</h1>
+            <h1 className="font-display text-3xl text-encre mb-3">Ne plus recevoir les nouvelles du club ?</h1>
             <p className="text-slate-700 mb-5">Tu ne recevras plus les mails d&apos;information du SACCB : tournois, t-shirts, annonces.</p>
             <button onClick={confirmer} disabled={!jeton || etat === "envoi"} className="btn-primary w-full disabled:opacity-50">
               {etat === "envoi" ? "Un instant…" : "Me désabonner"}
@@ -52,7 +52,7 @@ export default function Desabonnement() {
             {etat === "erreur" && <p className="text-sm text-red-700 mt-3">{message}</p>}
           </>
         )}
-        <Link href="/" className="inline-block mt-6 text-sm font-semibold text-[#007DB0] underline underline-offset-4">Retour au site</Link>
+        <Link href="/" className="inline-block mt-6 text-sm font-semibold text-fort underline underline-offset-4">Retour au site</Link>
       </div>
     </main>
   );

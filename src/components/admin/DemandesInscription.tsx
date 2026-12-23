@@ -50,17 +50,17 @@ export function DemandesInscription({ db, onRefresh, adminEmail, adminCode, read
           const email = g[0].email;
           const paiement = g.find((x) => x.paiement)?.paiement;
           return (
-            <li key={email} className="bg-white rounded-xl border border-[#D3DEE6] p-3">
+            <li key={email} className="bg-white rounded-xl border border-trait p-3">
               {g.map((x) => (
                 <div key={x.id} className="mb-1.5">
-                  <p className="font-bold text-[#0F1B26]">
+                  <p className="font-bold text-encre">
                     {x.nom}
                     {x.dejaVenu && <span className="block w-fit text-xs font-semibold text-emerald-800 bg-emerald-100 rounded px-1.5 py-0.5">Déjà venu, saison {x.dejaVenu}</span>}
                   </p>
                   <p className="text-sm text-slate-600">
                     {x.type === "Etudiant" ? `Étudiant, ${prix.Etudiant} €` : remiseSaison(db, x as unknown as Membre)?.statut === "demandee" ? "Adulte, demande le tarif réduit" : `Adulte, ${prix.Adulte} €`}
                     {x.type === "Etudiant" && (x.justificatif
-                      ? <button onClick={() => voirJustificatif(x)} className="ml-2 underline underline-offset-4 text-[#007DB0]">Voir le justificatif</button>
+                      ? <button onClick={() => voirJustificatif(x)} className="ml-2 underline underline-offset-4 text-fort">Voir le justificatif</button>
                       : <span className="ml-2 text-red-700">justificatif manquant</span>)}
                   </p>
                 </div>
@@ -69,7 +69,7 @@ export function DemandesInscription({ db, onRefresh, adminEmail, adminCode, read
               <p className="text-sm text-slate-500">Demandé le {jourFr(g[0].demandeLe)}, paiement {g[0].paymentMethod === "virement" ? "par virement" : "en ligne"}</p>
               {paiement && <p className="mt-2 text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">Déjà payé le {jourFr(paiement.le)}{paiement.montant ? ` (${paiement.montant} €)` : ""}. Si tu refuses, rembourse dans HelloAsso.</p>}
               {!readOnly && (refus === email ? (
-                <div className="mt-3 border-t border-[#E3EBF1] pt-3">
+                <div className="mt-3 border-t border-clair pt-3">
                   <label className="block text-sm font-semibold text-slate-700" htmlFor={`refus-${g[0].id}`}>Un mot pour expliquer (facultatif)</label>
                   <textarea id={`refus-${g[0].id}`} className="input w-full mt-1 min-h-[70px]" maxLength={1000} placeholder="Ex : le club est complet cette saison." value={message} onChange={(e) => setMessage(e.target.value)} disabled={!prevenir} />
                   <label className="mt-2 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="w-5 h-5" checked={prevenir} onChange={(e) => setPrevenir(e.target.checked)} /> Prévenir par mail</label>
@@ -80,8 +80,8 @@ export function DemandesInscription({ db, onRefresh, adminEmail, adminCode, read
                 </div>
               ) : (
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button disabled={enCours} onClick={() => repondre(g, true)} className="min-h-[44px] rounded-[10px] bg-[#157A55] hover:bg-[#0F6144] text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50"><Check className="w-4 h-4" aria-hidden="true" /> Accepter</button>
-                  <button disabled={enCours} onClick={() => { setRefus(email); setMessage(""); setPrevenir(true); }} className="min-h-[44px] rounded-[10px] bg-white border-2 border-[#C62828] text-[#C62828] hover:bg-red-50 font-bold flex items-center justify-center gap-2 disabled:opacity-50"><X className="w-4 h-4" aria-hidden="true" /> Refuser</button>
+                  <button disabled={enCours} onClick={() => repondre(g, true)} className="min-h-[44px] rounded-xl bg-[#157A55] hover:bg-[#0F6144] text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50"><Check className="w-4 h-4" aria-hidden="true" /> Accepter</button>
+                  <button disabled={enCours} onClick={() => { setRefus(email); setMessage(""); setPrevenir(true); }} className="min-h-[44px] rounded-xl bg-white border-2 border-[#C62828] text-[#C62828] hover:bg-red-50 font-bold flex items-center justify-center gap-2 disabled:opacity-50"><X className="w-4 h-4" aria-hidden="true" /> Refuser</button>
                 </div>
               ))}
             </li>
@@ -113,7 +113,7 @@ export function AccesInscriptions({ db, onPersist, onRefresh, adminEmail, adminC
   return (
     <div className="mt-6 pt-5 border-t border-slate-200 space-y-5">
       <div>
-        <h4 className="font-bold text-[#0F1B26]">Qui peut s&apos;inscrire ?</h4>
+        <h4 className="font-bold text-encre">Qui peut s&apos;inscrire ?</h4>
         <label className="mt-2 grid grid-cols-[auto_1fr] gap-3 cursor-pointer">
           <input type="checkbox" className="mt-1 w-5 h-5 shrink-0" checked={verif} disabled={readOnly} onChange={(e) => onPersist({ ...db, validationInscriptions: e.target.checked })} />
           <span className="text-sm text-slate-700"><b>Vérifier les nouveaux avant qu&apos;ils paient</b><br />
@@ -123,7 +123,7 @@ export function AccesInscriptions({ db, onPersist, onRefresh, adminEmail, adminC
 
       {verif && (
         <div>
-          <h4 className="font-bold text-[#0F1B26]">Personnes attendues</h4>
+          <h4 className="font-bold text-encre">Personnes attendues</h4>
           <p className="text-sm text-slate-600">Note ici ceux que tu connais déjà : ils s&apos;inscrivent et paient sans attendre ta réponse. Il faut écrire le prénom et le nom comme eux (accents et majuscules sans importance).</p>
           {!readOnly && peutInviter && (
             <form onSubmit={ajouter} className="mt-2 grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto] gap-2">
@@ -133,7 +133,7 @@ export function AccesInscriptions({ db, onPersist, onRefresh, adminEmail, adminC
             </form>
           )}
           {invites.length > 0 && (
-            <ul className="mt-2 divide-y divide-[#E3EBF1] bg-white rounded-xl border border-[#D3DEE6]">
+            <ul className="mt-2 divide-y divide-clair bg-white rounded-xl border border-trait">
               {invites.map((x) => (
                 <li key={x.id} className="px-3 py-1.5 flex items-center justify-between gap-2 text-sm text-slate-800">
                   {x.nom}
@@ -146,8 +146,8 @@ export function AccesInscriptions({ db, onPersist, onRefresh, adminEmail, adminC
       )}
 
       {attente.length > 0 && (
-        <div className="rounded-xl border border-[#D3DEE6] bg-white p-3">
-          <h4 className="font-bold text-[#0F1B26]"><Bell className="inline w-4 h-4 mr-1 -mt-0.5 text-[#007DB0]" aria-hidden="true" /> {attente.length} personne{attente.length > 1 ? "s attendent" : " attend"} la réouverture</h4>
+        <div className="rounded-xl border border-trait bg-white p-3">
+          <h4 className="font-bold text-encre"><Bell className="inline w-4 h-4 mr-1 -mt-0.5 text-fort" aria-hidden="true" /> {attente.length} personne{attente.length > 1 ? "s attendent" : " attend"} la réouverture</h4>
           <ul className="mt-1 text-sm text-slate-700">
             {attente.map((x) => (
               <li key={x.id} className="flex items-center justify-between gap-2">

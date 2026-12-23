@@ -339,7 +339,7 @@ export default function InterclubPage() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="SACCB" className="w-16 h-16 mx-auto mb-3 object-contain" />
           <p className="text-xs uppercase tracking-[0.3em] text-emerald-600 font-semibold mb-1">Tournoi inter-clubs</p>
-          <p className="font-bold text-[#0F1B26] text-xl mb-1 flex items-center justify-center gap-2">
+          <p className="font-bold text-encre text-xl mb-1 flex items-center justify-center gap-2">
             <Lock className="w-5 h-5" /> Espace réservé
           </p>
           <p className="text-slate-500 text-sm mb-5">Entrez le code d&apos;accès communiqué à votre club par le SACCB.</p>
@@ -410,7 +410,7 @@ export default function InterclubPage() {
           <img src="/logo.png" alt="SACCB" className="w-12 h-12 rounded-xl bg-white/10 p-1" />
           <span className="text-left">
             <span className="block font-bold tracking-[0.25em] text-sm" style={{ fontFamily: "Oswald, sans-serif" }}>SACCB</span>
-            <span className="block text-[10px] uppercase tracking-[0.3em] text-white/50">Badminton · Sainte-Adresse</span>
+            <span className="block text-[12px] uppercase tracking-[0.3em] text-white/50">Badminton · Sainte-Adresse</span>
           </span>
         </a>
         <p className="text-xs uppercase tracking-[0.35em] text-emerald-300 mb-3">Tournoi inter-clubs</p>
@@ -440,7 +440,7 @@ export default function InterclubPage() {
       {page.live?.termine && (
         <div className="max-w-3xl mx-auto px-4 mb-8">
           <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-amber-300 via-yellow-200 to-amber-400 p-[3px] shadow-2xl">
-            <div className="rounded-[22px] bg-gradient-to-br from-[#0F1B26] to-[#0f2440] px-6 py-7 text-center text-white">
+            <div className="rounded-[22px] bg-gradient-to-br from-encre to-nuit px-6 py-7 text-center text-white">
               <p className="text-5xl mb-2 animate-float">🏆</p>
               <p className="text-3xl md:text-4xl mb-3 bg-gradient-to-r from-amber-200 via-yellow-100 to-amber-300 bg-clip-text text-transparent" style={{ fontFamily: "'Bebas Neue', Oswald, sans-serif", letterSpacing: "0.06em" }}>
                 Tournoi terminé
@@ -475,13 +475,13 @@ export default function InterclubPage() {
         <div className="max-w-5xl mx-auto px-4 mb-6 flex justify-center gap-2">
           <button
             onClick={() => setOnglet("direct")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold transition ${onglet === "direct" ? "bg-white text-[#0F1B26] shadow-lg" : "bg-white/10 text-white hover:bg-white/20"}`}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold transition ${onglet === "direct" ? "bg-white text-encre shadow-lg" : "bg-white/10 text-white hover:bg-white/20"}`}
           >
             <Radio className={`w-4 h-4 ${page.live.termine ? "" : "text-red-500 animate-pulse"}`} /> {page.live.termine ? "Résultats" : "En direct"}
           </button>
           <button
             onClick={() => setOnglet("infos")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold transition ${onglet === "infos" ? "bg-white text-[#0F1B26] shadow-lg" : "bg-white/10 text-white hover:bg-white/20"}`}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold transition ${onglet === "infos" ? "bg-white text-encre shadow-lg" : "bg-white/10 text-white hover:bg-white/20"}`}
           >
             <Info className="w-4 h-4" /> Infos pratiques
           </button>
@@ -510,7 +510,7 @@ export default function InterclubPage() {
           />
           <LiveBoard phases={page.live.phases} equipes={page.live.equipes} termine={page.live.termine} clubs={page.live.clubs} />
           <ReglementTournoi programme={t.programme} phases={page.live.phases} />
-          <p className="text-center text-[11px] text-white/40">Actualisation automatique toutes les 5 secondes</p>
+          <p className="text-center text-[12.5px] text-white/40">Actualisation automatique toutes les 5 secondes</p>
         </main>
       ) : (
       <main className="max-w-5xl mx-auto px-4 pb-16 grid lg:grid-cols-5 gap-6">
@@ -519,13 +519,13 @@ export default function InterclubPage() {
           <div className="flex items-start justify-between gap-3 mb-1 flex-wrap">
             <div>
               <p className="text-xs uppercase tracking-widest text-slate-400 font-semibold">Espace d&apos;inscription</p>
-              <h2 className="text-2xl font-bold text-[#0F1B26]">{club.nom}</h2>
+              <h2 className="text-2xl font-bold text-encre">{club.nom}</h2>
             </div>
             <div className="text-right">
-              <p className="text-3xl font-bold text-[#0F1B26] leading-none">
+              <p className="text-3xl font-bold text-encre leading-none">
                 {lignes.length}<span className="text-slate-300 text-xl">/{quota}</span>
               </p>
-              <p className="text-[11px] text-slate-500">binômes</p>
+              <p className="text-[12.5px] text-slate-500">binômes</p>
             </div>
           </div>
 
@@ -551,7 +551,7 @@ export default function InterclubPage() {
             {lignes.map((l, i) => (
               <div key={l.id || `n${i}`} className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs font-bold text-[#0F1B26] uppercase tracking-wider">Binôme {i + 1}</p>
+                  <p className="text-xs font-bold text-encre uppercase tracking-wider">Binôme {i + 1}</p>
                   {page.ouvert && (
                     <button
                       onClick={() => { setLignes((ls) => ls.filter((_, j) => j !== i)); setMsg(null); }}
@@ -578,8 +578,8 @@ export default function InterclubPage() {
                         onClick={() => maj(i, "niveau", n)}
                         className={`text-xs px-3 py-1.5 rounded-full border font-semibold transition ${
                           l.niveau === n
-                            ? "bg-[#0F1B26] text-white border-[#0F1B26]"
-                            : "bg-white text-slate-600 border-slate-300 hover:border-[#0F1B26]"
+                            ? "bg-encre text-white border-encre"
+                            : "bg-white text-slate-600 border-slate-300 hover:border-encre"
                         }`}
                       >
                         {n}
@@ -627,7 +627,7 @@ export default function InterclubPage() {
               )}
               <div className="p-5">
                 <p className="text-xs uppercase tracking-widest text-slate-400 font-semibold mb-1">Le lieu</p>
-                {t.salleNom && <p className="text-lg font-bold text-[#0F1B26]">{t.salleNom}</p>}
+                {t.salleNom && <p className="text-lg font-bold text-encre">{t.salleNom}</p>}
                 {t.salleAdresse && <p className="text-sm text-slate-600 flex items-start gap-1.5 mt-1"><MapPin className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />{t.salleAdresse}</p>}
               </div>
               {mapQuery && (
@@ -643,7 +643,7 @@ export default function InterclubPage() {
                     href={`https://www.google.com/maps/dir/?api=1&destination=${mapQuery}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-2 py-3 text-sm font-semibold text-white bg-gradient-to-r from-[#0F1B26] to-emerald-600 hover:opacity-90 transition"
+                    className="flex items-center justify-center gap-2 py-3 text-sm font-semibold text-white bg-encre hover:opacity-90 transition"
                   >
                     <Navigation className="w-4 h-4" /> Itinéraire
                   </a>
@@ -741,7 +741,7 @@ export function MesMatchs({
     const adversaire = m.a === moi ? m.b : m.a;
     return (
       <div key={m.id} className={`min-w-0 rounded-2xl border p-3 ${valide ? "border-emerald-200 bg-emerald-50/50" : conteste ? "border-red-300 bg-red-50" : saisiParAdversaire ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white"}`}>
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[12.5px] text-slate-500 mb-2">
           <span className="min-w-0 break-words">contre <span className="font-semibold text-slate-700">{live.equipes[adversaire] ? `${live.equipes[adversaire].joueur1} / ${live.equipes[adversaire].joueur2}` : "—"}</span>{live.equipes[adversaire] && live.equipes[adversaire].club !== live.equipes[moi]?.club ? ` (${live.equipes[adversaire].club})` : ""}</span>
           <EtatMatch m={m} clubs={live.clubs} />
         </div>
@@ -751,7 +751,7 @@ export function MesMatchs({
           <>
             <div className="flex items-center gap-2">
               <div className="flex-1 min-w-0"><NomEquipe id={m.a} equipes={live.equipes} compact /></div>
-              <span className="font-mono font-bold text-[#0F1B26] text-sm">{texteScore(m)}</span>
+              <span className="font-mono font-bold text-encre text-sm">{texteScore(m)}</span>
             </div>
             <div className="flex items-center gap-2 mt-0.5"><div className="flex-1 min-w-0"><NomEquipe id={m.b} equipes={live.equipes} compact /></div></div>
             {conteste && (
@@ -767,7 +767,7 @@ export function MesMatchs({
             )}
             {corrigeParAdversaire && (
               <div className="mt-3 space-y-2">
-                <p className="text-[11px] text-orange-800 bg-orange-100 rounded-lg px-3 py-2">
+                <p className="text-[12.5px] text-orange-800 bg-orange-100 rounded-lg px-3 py-2">
                   ✏️ L&apos;adversaire a corrigé votre score.<br />
                   Vous aviez saisi <span className="font-mono font-bold">{scoreTxt(m.ancien?.sa, m.ancien?.sb)}</span>, il propose <span className="font-mono font-bold">{scoreTxt(m.sa, m.sb)}</span>.
                 </p>
@@ -778,7 +778,7 @@ export function MesMatchs({
               </div>
             )}
             {saisiParNous && (
-              <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-slate-500">
+              <div className="mt-2 flex items-center justify-between gap-3 text-[12.5px] text-slate-500">
                 <span>{live.equipes[adversaire]?.mine ? "Vos deux binômes : la table de marque validera ce score" : m.corrige ? "Correction envoyée : l'autre équipe doit confirmer ou contester" : "En attente de confirmation de l'adversaire"}</span>
                 <span className="flex gap-3 shrink-0 whitespace-nowrap">
                   <button onClick={() => setEdition(m.id)} className="text-blue-600 font-semibold hover:underline">Modifier</button>
@@ -795,7 +795,7 @@ export function MesMatchs({
   return (
     <section className="bg-white rounded-3xl shadow-2xl p-4 sm:p-5 md:p-6">
       <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
-        <h2 className="text-xl font-bold text-[#0F1B26]">Vos binômes — {ph.nom}</h2>
+        <h2 className="text-xl font-bold text-encre">Vos binômes — {ph.nom}</h2>
         <p className="text-xs text-slate-500">{formatTexte(ph.format)}</p>
       </div>
       <p className="text-xs text-slate-500 mb-4">
@@ -812,33 +812,33 @@ export function MesMatchs({
           const place = general.indexOf(id) + 1;
           const deplie = ouvert === id;
           return (
-            <div key={id} className={`rounded-2xl border overflow-hidden ${deplie ? "border-[#0F1B26]/40 shadow" : "border-slate-200"}`}>
+            <div key={id} className={`rounded-2xl border overflow-hidden ${deplie ? "border-encre/40 shadow" : "border-slate-200"}`}>
               <button onClick={() => basculer(id)} className="w-full flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 px-3 sm:px-4 py-3 text-left hover:bg-slate-50">
-                <span className="w-12 h-12 shrink-0 rounded-xl bg-gradient-to-br from-[#0F1B26] to-emerald-600 text-white flex flex-col items-center justify-center leading-none" title="Place provisoire dans le tournoi">
+                <span className="w-12 h-12 shrink-0 rounded-xl bg-encre text-white flex flex-col items-center justify-center leading-none" title="Place provisoire dans le tournoi">
                   {classementVisible && place > 0 ? (
                     <span className="font-bold whitespace-nowrap">
                       <span className="text-lg">{place}</span>
-                      <span className="text-[11px] text-white/70">/{general.length}</span>
+                      <span className="text-[12.5px] text-white/70">/{general.length}</span>
                     </span>
                   ) : (
                     <span className="font-bold whitespace-nowrap text-white/70">
                       <span className="text-lg">–</span>
-                      <span className="text-[11px]">/{general.length}</span>
+                      <span className="text-[12.5px]">/{general.length}</span>
                     </span>
                   )}
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block font-bold text-slate-800 leading-tight break-words">{e ? `${e.joueur1} / ${e.joueur2}` : "—"}</span>
-                  <span className="block text-[11px] text-slate-500">
+                  <span className="block text-[12.5px] text-slate-500">
                     {poule.nom} · {valides}/{matchs.length} matchs validés
                   </span>
                 </span>
                 {/* (téléphone : sur sa propre ligne, pour laisser la place au nom) */}
                 <span className="order-last basis-full sm:order-none sm:basis-auto flex flex-wrap sm:flex-col sm:items-end gap-1 shrink-0">
-                  {aConfirmer > 0 && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">⚠ {aConfirmer} à confirmer</span>}
-                  {contestes > 0 && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">❓ {contestes} contesté{contestes > 1 ? "s" : ""}</span>}
-                  {aSaisir > 0 && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{aSaisir} à jouer</span>}
-                  {aConfirmer === 0 && aSaisir === 0 && contestes === 0 && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ terminé</span>}
+                  {aConfirmer > 0 && <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">⚠ {aConfirmer} à confirmer</span>}
+                  {contestes > 0 && <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">❓ {contestes} contesté{contestes > 1 ? "s" : ""}</span>}
+                  {aSaisir > 0 && <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{aSaisir} à jouer</span>}
+                  {aConfirmer === 0 && aSaisir === 0 && contestes === 0 && <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ terminé</span>}
                 </span>
                 {deplie ? <ChevronUp className="w-5 h-5 text-slate-400 shrink-0" /> : <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" />}
               </button>
@@ -857,7 +857,7 @@ export function MesMatchs({
 
 function Fond({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#0f2440] via-[#0F1B26] to-[#0f2440] relative overflow-hidden">
+    <div className="min-h-screen bg-gradient-to-br from-nuit via-encre to-nuit relative overflow-hidden">
       <div className="pointer-events-none absolute -top-40 -left-40 w-[28rem] h-[28rem] rounded-full bg-blue-500/20 blur-[120px]" />
       <div className="pointer-events-none absolute top-1/3 -right-40 w-[28rem] h-[28rem] rounded-full bg-emerald-500/20 blur-[120px]" />
       <div className="relative">{children}</div>

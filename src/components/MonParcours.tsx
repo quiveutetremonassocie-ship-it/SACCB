@@ -71,14 +71,14 @@ export default function MonParcours({ nom, saisons }: { nom: string; saisons: Sa
             <div className="grid sm:grid-cols-2 gap-2">
               {best && (
                 <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2">
-                  <p className="text-[10px] uppercase tracking-widest text-amber-700 font-semibold">Meilleure place</p>
+                  <p className="text-[12px] uppercase tracking-widest text-amber-700 font-semibold">Meilleure place</p>
                   <p className="text-sm font-bold text-slate-800">{medaille(best.rank)} {place(best.rank)} / {best.total}</p>
                   <p className="text-xs text-slate-500 truncate">{best.tournoi}</p>
                 </div>
               )}
               {partenaireFavori && (
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2">
-                  <p className="text-[10px] uppercase tracking-widest text-emerald-700 font-semibold">Partenaire favori</p>
+                  <p className="text-[12px] uppercase tracking-widest text-emerald-700 font-semibold">Partenaire favori</p>
                   <p className="text-sm font-bold text-slate-800">{nomCourt(partenaireFavori.nom)}</p>
                   <p className="text-xs text-slate-500">{partenaireFavori.n} tournois ensemble</p>
                 </div>
@@ -88,7 +88,7 @@ export default function MonParcours({ nom, saisons }: { nom: string; saisons: Sa
 
           {parSaison.map((s) => (
             <div key={s.label} className="rounded-xl border border-slate-200 overflow-hidden">
-              <p className="px-3 py-1.5 bg-slate-100 text-[11px] uppercase tracking-widest font-semibold text-slate-600">Saison {s.label}</p>
+              <p className="px-3 py-1.5 bg-slate-100 text-[12.5px] uppercase tracking-widest font-semibold text-slate-600">Saison {s.label}</p>
               <ul className="divide-y divide-slate-100 bg-white">
                 {s.lignes.map((l) => (
                   <li key={l.id} className="px-3 py-2 flex items-center gap-3">

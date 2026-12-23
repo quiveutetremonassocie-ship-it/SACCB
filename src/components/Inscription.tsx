@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { Vague } from "./decor/Paysage";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Lock, CreditCard, Banknote, Clock, MessageCircle, Eye, EyeOff, Plus, X } from "lucide-react";
 import confetti from "canvas-confetti";
@@ -70,7 +70,6 @@ export default function Inscription({
   replie?: boolean; // accueil : formulaire replié sous le bloc « Rejoindre le club », déroulé au clic
 }) {
   const [deroule, setDeroule] = useState(!replie);
-  const Titre = (titrePrincipal ? "h1" : "h2") as "h2";
   const [done, setDone] = useState<{ personnes: Personne[]; mode: PaymentMode | "remise" | "verification" | "demande" } | null>(null);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<PaymentMode>("online");
@@ -363,35 +362,29 @@ export default function Inscription({
   }
 
   return (
-    <section id="inscription" className="bg-section-wrap bg-signup relative scroll-mt-20">
-      <div className="section-pad relative">
-        {/* 🏸 Rejoindre le club : photo du volant ; « Commencer mon inscription » déroule le formulaire juste en dessous */}
-        <div className="relative overflow-hidden rounded-xl text-white min-h-[300px] flex max-w-3xl mx-auto mb-6">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/photos/volant-terrain.webp" alt="" width={1000} height={750} loading="lazy" className="absolute inset-0 w-full h-full object-cover object-[30%_50%]" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#06181A]/90 via-[#06181A]/65 to-[#06181A]/10" />
-          <div className="relative p-6 sm:p-10 flex flex-col justify-center gap-4 max-w-xl">
-            <Titre className="font-display text-5xl sm:text-6xl leading-[0.9]">Rejoindre le club</Titre>
-            {db.insc_open ? (
-              <>
-                <p className="text-lg text-[#E6EEF4]">Saison {db.y1}-{db.y2} : inscription en ligne en quelques minutes. Paiement avec HelloAsso ou par virement.</p>
-                {!deroule && !done && (
-                  <button
-                    type="button"
-                    onClick={() => { setDeroule(true); setTimeout(() => document.getElementById("formulaire-inscription")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120); }}
-                    aria-expanded={false}
-                    aria-controls="formulaire-inscription"
-                    className="btn bg-white text-[#0F1B26] hover:bg-[#E6EEF4] !text-base !px-6 self-start"
-                  >
-                    Commencer mon inscription
-                  </button>
-                )}
-              </>
-            ) : (
-              <p className="text-lg text-[#E6EEF4]">Les inscriptions de la saison {db.y1}-{db.y2} sont fermées pour le moment.</p>
+    <section id="inscription" className="qs-bande clair">
+      <Vague couleur="clair" />
+      <div className="qs-w">
+        {/* 🏸 Rejoindre le club : « Commencer mon inscription » déroule le formulaire juste en dessous */}
+        {!titrePrincipal && <h2 className="qs-h2">Rejoindre le club</h2>}
+        {db.insc_open ? (!titrePrincipal || (!deroule && !done)) && (
+          <div className="text-center mb-8">
+            {!titrePrincipal && <p className="qs-intro">Saison {db.y1}-{db.y2} : inscription en ligne en quelques minutes. Paiement avec HelloAsso ou par virement.</p>}
+            {!deroule && !done && (
+              <button
+                type="button"
+                onClick={() => { setDeroule(true); setTimeout(() => document.getElementById("formulaire-inscription")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120); }}
+                aria-expanded={false}
+                aria-controls="formulaire-inscription"
+                className="btn-primary !text-lg !px-7 mt-6"
+              >
+                Commencer mon inscription
+              </button>
             )}
           </div>
-        </div>
+        ) : !titrePrincipal && (
+          <p className="qs-intro mb-8">Les inscriptions de la saison {db.y1}-{db.y2} sont fermées pour le moment.</p>
+        )}
 
         {/* Le formulaire se déroule (hauteur animée) */}
         <div
@@ -399,12 +392,10 @@ export default function Inscription({
           className={`grid transition-[grid-template-rows] duration-500 ease-out scroll-mt-24 ${deroule || done || !db.insc_open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
         >
         <div className="overflow-hidden">
-        <motion.div
-          className="glass-strong p-8 md:p-10 max-w-2xl mx-auto"
-        >
+        <div className="bg-white rounded-[34px] p-5 sm:p-10 max-w-3xl mx-auto">
           {/* Barre de progression (inutile quand on ne peut pas s'inscrire) */}
           {db.insc_open && <div className="mb-6">
-            <div className="flex items-center justify-between text-sm mb-2">
+            <div className="flex items-center justify-between text-base mb-2">
               <span className="text-slate-500">Places restantes</span>
               <span className={`font-semibold ${progress >= 90 ? "text-red-500 animate-pulse" : progress >= 75 ? "text-amber-500" : "text-emerald-600"}`}>
                 {remaining} / {quota}
@@ -417,18 +408,18 @@ export default function Inscription({
                     ? "bg-gradient-to-r from-red-500 to-red-400 animate-pulse"
                     : progress >= 75
                     ? "bg-gradient-to-r from-amber-500 to-orange-400"
-                    : "bg-gradient-to-r from-blue-500 to-emerald-500"
+                    : "bg-fort"
                 }`}
                 style={{ width: `${progress}%` }}
               />
             </div>
             {progress >= 90 && remaining > 0 && (
-              <p className="text-xs text-red-500 font-semibold mt-1.5 animate-pulse">
+              <p className="text-sm text-red-500 font-semibold mt-1.5 animate-pulse">
                 ⚠️ Plus que {remaining} place{remaining > 1 ? "s" : ""} disponible{remaining > 1 ? "s" : ""} !
               </p>
             )}
             {progress >= 75 && progress < 90 && (
-              <p className="text-xs text-amber-600 font-semibold mt-1.5">
+              <p className="text-sm text-amber-600 font-semibold mt-1.5">
                 🏃 L’association se remplit vite, ne tardez pas !
               </p>
             )}
@@ -436,9 +427,9 @@ export default function Inscription({
 
           {!db.insc_open ? (
             <div className="text-center py-4">
-              <Lock className="w-12 h-12 text-red-400 mx-auto mb-4" />
-              <h3 className="text-xl font-bold text-red-500 mb-2">Inscriptions closes</h3>
-              <p className="text-slate-500 text-sm">
+              <Lock className="w-8 h-8 text-fort mx-auto mb-3" aria-hidden="true" />
+              <h3 className="text-3xl mb-2">Inscriptions closes</h3>
+              <p className="text-lg">
                 La période d&apos;inscription est terminée ou l’association est complète. À bientôt !
               </p>
               <PrevenirReouverture />
@@ -448,7 +439,7 @@ export default function Inscription({
               <div className="text-center py-6" role="status">
                 <Clock className="w-14 h-14 text-amber-500 mx-auto mb-3" />
                 <h3 className="text-xl font-bold text-slate-800 mb-2">Demande envoyée au bureau</h3>
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-left text-sm text-slate-600 space-y-2">
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-left text-base text-slate-600 space-y-2">
                   <p>Le bureau regarde votre demande et vous répond par mail.</p>
                   <p>Si elle est acceptée, vous recevrez {mode === "virement" ? "le RIB du club pour votre virement" : "le lien pour payer en ligne"}. <strong>Rien n&apos;est à régler pour l&apos;instant.</strong></p>
                 </div>
@@ -458,8 +449,8 @@ export default function Inscription({
                 <Clock className="w-14 h-14 text-amber-500 mx-auto mb-3" />
                 <h3 className="text-xl font-bold text-slate-800 mb-2">Demande envoyée au bureau</h3>
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 text-left">
-                  <p className="text-amber-700 text-sm font-semibold mb-1">Tarif réduit en attente d&apos;accord</p>
-                  <p className="text-slate-600 text-sm">
+                  <p className="text-amber-700 text-base font-semibold mb-1">Tarif réduit en attente d&apos;accord</p>
+                  <p className="text-slate-600 text-base">
                     {done.personnes.length > 1 ? "Vos inscriptions sont enregistrées." : "Votre inscription est enregistrée."} Le bureau
                     étudie votre demande de tarif réduit : vous recevrez un mail avec sa réponse et, si elle est acceptée, le lien pour payer.
                     Rien n&apos;est à régler pour l&apos;instant.
@@ -470,7 +461,7 @@ export default function Inscription({
               <div className="text-center py-6" role="status">
                 <Clock className="w-14 h-14 text-amber-500 mx-auto mb-3" />
                 <h3 className="text-xl font-bold text-slate-800 mb-2">Paiement en cours de vérification</h3>
-                <p className="text-slate-600 text-sm">
+                <p className="text-slate-600 text-base">
                   Dès que HelloAsso nous confirme votre paiement, vous recevez un email de confirmation. Vous n&apos;avez rien d&apos;autre à faire.
                 </p>
               </div>
@@ -478,7 +469,7 @@ export default function Inscription({
               <div className="text-center py-6">
                 <CheckCircle2 className="w-14 h-14 text-emerald-500 mx-auto mb-3" />
                 <h3 className="text-xl font-bold text-slate-800 mb-2">Paiement confirmé !</h3>
-                <p className="text-slate-600 text-sm mb-4">
+                <p className="text-slate-600 text-base mb-4">
                   Merci, {done.personnes.length > 1 ? "vos adhésions sont validées" : "votre adhésion est validée"} !
                 </p>
                 <div className="space-y-3">
@@ -486,11 +477,11 @@ export default function Inscription({
                     <Badge key={i} nom={`${p.prenom} ${p.nom}`} type={p.type === "AdulteRemise" ? "Adulte" : p.type} y1={db.y1} y2={db.y2} />
                   ))}
                 </div>
-                <p className="text-xs text-slate-500 mt-4 mb-4">
+                <p className="text-sm text-slate-500 mt-4 mb-4">
                   Pensez à faire une capture d&apos;écran de votre badge.
                 </p>
                 {whatsappEnabled && (
-                  <div className="inline-flex items-center gap-2 bg-[#25D366]/10 border border-[#25D366]/40 text-slate-700 text-sm px-4 py-3 rounded-xl">
+                  <div className="inline-flex items-center gap-2 bg-[#25D366]/10 border border-[#25D366]/40 text-slate-700 text-base px-4 py-3 rounded-xl">
                     <MessageCircle className="w-5 h-5 text-[#25D366]" />
                     Le lien du groupe WhatsApp est dans votre espace adhérent.
                   </div>
@@ -503,20 +494,20 @@ export default function Inscription({
                   Inscription{done.personnes.length > 1 ? "s" : ""} enregistrée{done.personnes.length > 1 ? "s" : ""} !
                 </h3>
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 text-left">
-                  <p className="text-amber-700 text-sm font-semibold mb-1">Paiement en attente</p>
-                  <p className="text-slate-600 text-sm mb-2">
+                  <p className="text-amber-700 text-base font-semibold mb-1">Paiement en attente</p>
+                  <p className="text-slate-600 text-base mb-2">
                     Merci. Le bureau regarde d&apos;abord {done.personnes.length > 1 ? "vos inscriptions" : "votre inscription"}. Une
                     fois {done.personnes.length > 1 ? "acceptées" : "acceptée"}, vous recevrez un email avec le RIB de l&apos;association pour faire votre virement.
                   </p>
-                  <a href="/contact" className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700 hover:text-amber-900 underline underline-offset-2 transition">
+                  <a href="/contact" className="inline-flex items-center gap-1.5 text-base font-semibold text-amber-700 hover:text-amber-900 underline underline-offset-2 transition">
                     📩 Nous contacter
                   </a>
                 </div>
-                <p className="text-xs text-slate-500 mb-4">
+                <p className="text-sm text-slate-500 mb-4">
                   Votre carte membre apparaîtra dans votre espace adhérent une fois le paiement reçu.
                 </p>
                 {whatsappEnabled && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-500">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-base text-slate-500">
                     🔒 Le lien du groupe WhatsApp vous sera transmis une fois votre paiement validé par le bureau.
                   </div>
                 )}
@@ -525,7 +516,7 @@ export default function Inscription({
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
               {verification && (
-                <p className="text-sm text-slate-700 bg-[#E8F7FD] border border-[#BFEBFB] rounded-xl px-4 py-3">
+                <p className="text-base text-slate-700 bg-clair border border-clair rounded-xl px-4 py-3">
                   <strong>Nouveau au club ?</strong> Le bureau répond d&apos;abord à votre demande, puis vous payez. <strong>Déjà adhérent ?</strong> Gardez la même adresse mail et le même mot de passe : vous payez tout de suite.
                 </p>
               )}
@@ -536,15 +527,15 @@ export default function Inscription({
 
               {/* ── Adhérents ── */}
               <div>
-                <p className="text-xs uppercase tracking-widest text-slate-500 mb-3">
+                <p className="text-sm !text-xl font-bold mb-3">
                   Adhérent{personnes.length > 1 ? "s" : ""}
                 </p>
                 <div className="space-y-3">
                   {personnes.map((p, idx) => (
-                    <div key={idx} className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <div key={idx} className="bg-clair rounded-3xl p-4 sm:p-5">
                       {personnes.length > 1 && (
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                          <span className="text-sm font-semibold text-slate-400 uppercase tracking-wider">
                             Personne {idx + 1}
                           </span>
                           <button
@@ -583,7 +574,7 @@ export default function Inscription({
                         <option value="AdulteRemise">Adulte — tarif réduit (sur accord du bureau)</option>
                       </select>
                       {p.type === "AdulteRemise" && (
-                        <p className="mt-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        <p className="mt-1.5 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                           💶 Le bureau étudie votre demande et vous répond par mail. Pas de paiement tant qu&apos;il n&apos;a pas répondu.
                         </p>
                       )}
@@ -595,7 +586,7 @@ export default function Inscription({
                             key={val}
                             type="button"
                             onClick={() => setPersonnes((prev) => prev.map((x, i) => (i === idx ? { ...x, sexe: val } : x)))}
-                            className={`text-sm rounded-xl border py-2 transition ${p.sexe === val ? "bg-blue-600 border-blue-600 text-white font-semibold" : "bg-white border-slate-300 text-slate-600 hover:bg-slate-50"}`}
+                            className={`text-base rounded-xl border py-2 transition ${p.sexe === val ? "bg-blue-600 border-blue-600 text-white font-semibold" : "bg-white border-slate-300 text-slate-600 hover:bg-slate-50"}`}
                           >
                             {label}
                           </button>
@@ -605,10 +596,10 @@ export default function Inscription({
                       {/* 🎓 Justificatif de scolarité obligatoire pour le tarif étudiant */}
                       {p.type === "Etudiant" && (
                         <div className="mt-2 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
-                          <label className="text-xs font-semibold text-emerald-800 block mb-1">
+                          <label className="text-sm font-semibold text-emerald-800 block mb-1">
                             🎓 Justificatif de scolarité <span className="text-red-500">*</span>
                           </label>
-                          <p className="text-[11px] text-slate-500 mb-2">Certificat de scolarité ou carte étudiante de l&apos;année en cours (PDF, JPG ou PNG, 10 Mo max).</p>
+                          <p className="text-[12.5px] text-slate-500 mb-2">Certificat de scolarité ou carte étudiante de l&apos;année en cours (PDF, JPG ou PNG, 10 Mo max).</p>
                           <input
                             type="file"
                             accept="application/pdf,image/jpeg,image/png"
@@ -616,20 +607,20 @@ export default function Inscription({
                               const file = e.target.files?.[0];
                               setPersonnes((prev) => prev.map((x, i) => (i === idx ? { ...x, justificatif: file } : x)));
                             }}
-                            className="text-xs w-full"
+                            className="text-sm w-full"
                           />
-                          {p.justificatif && <p className="text-[11px] text-emerald-700 mt-1">✓ {p.justificatif.name}</p>}
+                          {p.justificatif && <p className="text-[12.5px] text-emerald-700 mt-1">✓ {p.justificatif.name}</p>}
                         </div>
                       )}
 
                       {/* Email + mdp + tel individuels (uniquement si comptes séparés et plusieurs personnes) */}
                       {!sameAccount && personnes.length > 1 && (
                         <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
-                          <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold">
+                          <p className="text-[12px] uppercase tracking-widest text-slate-400 font-semibold">
                             Coordonnées & identifiants
                           </p>
                           <input
-                            className="input !text-sm"
+                            className="input !text-base"
                             type="email"
                             placeholder="Email pour cette personne"
                             value={p.email || ""}
@@ -637,7 +628,7 @@ export default function Inscription({
                             required
                           />
                           <input
-                            className="input !text-sm"
+                            className="input !text-base"
                             type="tel"
                             placeholder="Téléphone"
                             value={p.tel || ""}
@@ -646,7 +637,7 @@ export default function Inscription({
                           />
                           <div className="relative">
                             <input
-                              className="input !text-sm pr-10"
+                              className="input !text-base pr-10"
                               type={showCodePerso[idx] ? "text" : "password"}
                               placeholder="Mot de passe (8 caractères ou plus)"
                               minLength={4}
@@ -674,7 +665,7 @@ export default function Inscription({
                   <button
                     type="button"
                     onClick={addPersonne}
-                    className="mt-2 w-full flex items-center justify-center gap-2 text-sm text-slate-500 hover:text-blue-600 border border-dashed border-slate-300 hover:border-blue-400 rounded-xl py-2.5 transition"
+                    className="mt-2 w-full flex items-center justify-center gap-2 text-base text-slate-500 hover:text-blue-600 border border-dashed border-slate-300 hover:border-blue-400 rounded-xl py-2.5 transition"
                   >
                     <Plus className="w-4 h-4" />
                     Ajouter une personne
@@ -683,7 +674,7 @@ export default function Inscription({
 
                 {personnes.length > 1 && (
                   <div className="mt-3 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex items-center justify-between">
-                    <span className="text-sm text-slate-600">Total pour {personnes.length} personnes</span>
+                    <span className="text-base text-slate-600">Total pour {personnes.length} personnes</span>
                     <span className="font-bold text-blue-700 text-lg">{totalPrice}€</span>
                   </div>
                 )}
@@ -699,14 +690,14 @@ export default function Inscription({
                       onChange={(e) => setSameAccount(e.target.checked)}
                       className="sr-only"
                     />
-                    <div className={`w-5 h-5 rounded border-2 transition-all flex items-center justify-center ${sameAccount ? "bg-blue-500 border-blue-500" : "border-slate-300 bg-white"}`}>
-                      {sameAccount && <CheckCircle2 className="w-3 h-3 text-white" />}
+                    <div className={`w-7 h-7 rounded-lg border-2 transition-all flex items-center justify-center ${sameAccount ? "bg-blue-500 border-blue-500" : "border-slate-300 bg-white"}`}>
+                      {sameAccount && <CheckCircle2 className="w-5 h-5 text-white" />}
                     </div>
                   </div>
-                  <span className="text-sm text-slate-600 leading-snug">
+                  <span className="text-base text-slate-600 leading-snug">
                     <span className="font-medium text-slate-800">Mêmes identifiants pour tous</span>
                     <br />
-                    <span className="text-xs text-slate-500">
+                    <span className="text-sm text-slate-500">
                       Toutes les personnes utilisent le même email et le même mot de passe pour se connecter à leur espace adhérent. Décochez pour que chaque personne ait son propre compte.
                     </span>
                   </span>
@@ -733,7 +724,7 @@ export default function Inscription({
                     required
                   />
                   <div>
-                    <label className="block text-xs uppercase tracking-widest text-slate-500 mb-1">
+                    <label className="block text-sm !text-xl font-bold mb-1">
                       Mot de passe personnel
                     </label>
                     <div className="relative">
@@ -756,7 +747,7 @@ export default function Inscription({
                         {showCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="text-sm text-slate-400 mt-1">
                       Ce mot de passe vous permettra de vous connecter à votre espace adhérent.
                       {personnes.length > 1 && " Partagé entre toutes les personnes inscrites."}
                     </p>
@@ -766,23 +757,23 @@ export default function Inscription({
 
               {/* ── Mode de paiement ── */}
               <div className="pt-2">
-                <p className="text-xs uppercase tracking-widest text-slate-500 mb-2">Mode de paiement</p>
+                <p className="text-sm !text-xl font-bold mb-2">Mode de paiement</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button type="button" onClick={() => setMode("online")}
                     className={`relative text-left rounded-xl border p-4 transition-all ${mode === "online" ? "border-emerald-400 bg-emerald-50" : "border-slate-200 bg-slate-50 hover:border-slate-300 hover:bg-white"}`}>
                     <div className="flex items-center gap-2 mb-1">
                       <CreditCard className={`w-4 h-4 ${mode === "online" ? "text-emerald-500" : "text-slate-400"}`} />
-                      <span className="font-semibold text-sm text-slate-800">Payer en ligne</span>
+                      <span className="font-semibold text-base text-slate-800">Payer en ligne</span>
                     </div>
-                    <p className="text-xs text-slate-500">Carte bancaire via HelloAsso (sécurisé)</p>
+                    <p className="text-sm text-slate-500">Carte bancaire via HelloAsso (sécurisé)</p>
                   </button>
                   <button type="button" onClick={() => setMode("virement")}
                     className={`relative text-left rounded-xl border p-4 transition-all ${mode === "virement" ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-slate-50 hover:border-slate-300 hover:bg-white"}`}>
                     <div className="flex items-center gap-2 mb-1">
                       <Banknote className={`w-4 h-4 ${mode === "virement" ? "text-amber-500" : "text-slate-400"}`} />
-                      <span className="font-semibold text-sm text-slate-800">Virement bancaire</span>
+                      <span className="font-semibold text-base text-slate-800">Virement bancaire</span>
                     </div>
-                    <p className="text-xs text-slate-500">RIB envoyé par email une fois l&apos;inscription acceptée</p>
+                    <p className="text-sm text-slate-500">RIB envoyé par email une fois l&apos;inscription acceptée</p>
                   </button>
                 </div>
 
@@ -790,7 +781,7 @@ export default function Inscription({
                     Le RIB est envoyé manuellement par le bureau après validation
                     de l'inscription via le bouton « Rappel virement » côté admin. */}
                 {mode === "virement" && (
-                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
+                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 leading-relaxed">
                     <p className="font-semibold mb-1 flex items-center gap-1.5">
                       <Banknote className="w-3.5 h-3.5" /> Paiement par virement
                     </p>
@@ -807,14 +798,14 @@ export default function Inscription({
               <label className="flex items-start gap-3 cursor-pointer select-none">
                 <div className="relative mt-0.5 shrink-0">
                   <input type="checkbox" checked={rgpdOk} onChange={e => setRgpdOk(e.target.checked)} className="sr-only" required />
-                  <div className={`w-5 h-5 rounded border-2 transition-all flex items-center justify-center ${rgpdOk ? "bg-blue-500 border-blue-500" : "border-red-300 bg-white"}`}>
-                    {rgpdOk && <CheckCircle2 className="w-3 h-3 text-white" />}
+                  <div className={`w-7 h-7 rounded-lg border-2 transition-all flex items-center justify-center ${rgpdOk ? "bg-blue-500 border-blue-500" : "border-red-300 bg-white"}`}>
+                    {rgpdOk && <CheckCircle2 className="w-5 h-5 text-white" />}
                   </div>
                 </div>
-                <span className="text-sm text-slate-600 leading-snug">
+                <span className="text-base text-slate-600 leading-snug">
                   <span className="font-medium text-slate-800">J&apos;accepte les conditions <span className="text-red-500">*</span></span>
                   <br />
-                  <span className="text-xs text-slate-500">
+                  <span className="text-sm text-slate-500">
                     En m&apos;inscrivant, j&apos;accepte les{" "}
                     <a href="/cgu" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">CGU</a>,
                     {" "}les <a href="/cgv" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 hover:text-blue-700">CGV</a>
@@ -830,14 +821,14 @@ export default function Inscription({
               <label className="flex items-start gap-3 cursor-pointer select-none">
                 <div className="relative mt-0.5 shrink-0">
                   <input type="checkbox" checked={newsOptIn} onChange={e => setNewsOptIn(e.target.checked)} className="sr-only" />
-                  <div className={`w-5 h-5 rounded border-2 transition-all flex items-center justify-center ${newsOptIn ? "bg-emerald-500 border-emerald-500" : "border-slate-300 bg-white"}`}>
-                    {newsOptIn && <CheckCircle2 className="w-3 h-3 text-white" />}
+                  <div className={`w-7 h-7 rounded-lg border-2 transition-all flex items-center justify-center ${newsOptIn ? "bg-blue-500 border-blue-500" : "border-slate-300 bg-white"}`}>
+                    {newsOptIn && <CheckCircle2 className="w-5 h-5 text-white" />}
                   </div>
                 </div>
-                <span className="text-sm text-slate-600 leading-snug">
+                <span className="text-base text-slate-600 leading-snug">
                   <span className="font-medium text-slate-800">Recevoir les news de l’association</span>
                   <br />
-                  <span className="text-xs text-slate-400">Nouveaux tournois, rappels d&apos;inscription, infos association</span>
+                  <span className="text-sm text-slate-600">Nouveaux tournois, rappels d&apos;inscription, infos association</span>
                 </span>
               </label>
 
@@ -845,21 +836,21 @@ export default function Inscription({
               <label className="flex items-start gap-3 cursor-pointer select-none">
                 <div className="relative mt-0.5 shrink-0">
                   <input type="checkbox" checked={photoConsent} onChange={e => setPhotoConsent(e.target.checked)} className="sr-only" />
-                  <div className={`w-5 h-5 rounded border-2 transition-all flex items-center justify-center ${photoConsent ? "bg-violet-500 border-violet-500" : "border-slate-300 bg-white"}`}>
-                    {photoConsent && <CheckCircle2 className="w-3 h-3 text-white" />}
+                  <div className={`w-7 h-7 rounded-lg border-2 transition-all flex items-center justify-center ${photoConsent ? "bg-blue-500 border-blue-500" : "border-slate-300 bg-white"}`}>
+                    {photoConsent && <CheckCircle2 className="w-5 h-5 text-white" />}
                   </div>
                 </div>
-                <span className="text-sm text-slate-600 leading-snug">
+                <span className="text-base text-slate-600 leading-snug">
                   <span className="font-medium text-slate-800">Droit à l&apos;image</span>
                   <br />
-                  <span className="text-xs text-slate-400">
+                  <span className="text-sm text-slate-600">
                     J&apos;autorise le SACCB à utiliser les photos et vidéos prises lors des événements de l'association (tournois, entraînements) à des fins de communication. Les photos publiées seront accessibles <strong>uniquement aux adhérents connectés</strong> à leur espace adhérent.
                   </span>
                 </span>
               </label>
 
               {refus && (
-                <div role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                <div role="alert" className="text-base text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
                   <p>{refus.texte}</p>
                   {refus.connexion && <a href="/?member=1" className="mt-2 inline-block font-semibold underline underline-offset-4">Ouvrir mon espace adhérent</a>}
                 </div>
@@ -878,13 +869,13 @@ export default function Inscription({
 
               {mode === "online" && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
-                  <p className="text-xs text-slate-500">
+                  <p className="text-sm text-slate-500">
                     {verification ? "Le paiement se fait sur HelloAsso, tout de suite si le club vous connaît, sinon après la réponse du bureau." : "Vous serez redirigé vers HelloAsso pour finaliser le paiement."}
                     {personnes.length > 1 && (
                       <> Sélectionnez la quantité <strong>{personnes.length}</strong> sur HelloAsso.</>
                     )}
                   </p>
-                  <p className="text-xs text-amber-600 mt-1">
+                  <p className="text-sm text-amber-600 mt-1">
                     Un don à HelloAsso est pré-sélectionné lors du paiement.
                     Celui-ci est facultatif et peut être modifié ou mis à 0€.
                   </p>
@@ -892,7 +883,7 @@ export default function Inscription({
               )}
             </form>
           )}
-        </motion.div>
+        </div>
         </div>
         </div>
       </div>
@@ -907,17 +898,17 @@ export default function Inscription({
               </div>
               <div>
                 <h3 className="font-display text-xl text-slate-800 tracking-wide leading-tight">Bienvenue 🏸</h3>
-                <p className="text-xs text-slate-500 mt-1">Petit message avant de continuer</p>
+                <p className="text-sm text-slate-500 mt-1">Petit message avant de continuer</p>
               </div>
             </div>
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-5">
-              <p className="text-sm text-slate-700 leading-relaxed">
+              <p className="text-base text-slate-700 leading-relaxed">
                 Si vous êtes <strong>nouveau dans l&apos;association</strong> et que vous ne nous avez <strong>pas encore rencontrés</strong>, merci de nous contacter au préalable via notre page contact afin que l&apos;on puisse échanger avec vous et s&apos;assurer qu&apos;il reste de la place sur vos créneaux.
               </p>
-              <p className="text-xs text-slate-600 leading-relaxed mt-2">
+              <p className="text-sm text-slate-600 leading-relaxed mt-2">
                 Si vous êtes déjà connu(e) du bureau, vous pouvez continuer directement votre inscription.
               </p>
-              <p className="text-xs text-amber-700 mt-3">
+              <p className="text-sm text-amber-700 mt-3">
                 👉 <a href="/contact" className="underline font-semibold">Nous contacter</a> si besoin.
               </p>
             </div>
@@ -925,7 +916,7 @@ export default function Inscription({
               <button
                 type="button"
                 onClick={() => setBureauWarningOpen(false)}
-                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-medium transition"
+                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-base font-medium transition"
               >
                 Annuler
               </button>
@@ -936,11 +927,11 @@ export default function Inscription({
                   setBureauWarningOpen(false);
                   // Re-soumettre le formulaire (l'utilisateur a déjà cliqué Valider)
                   setTimeout(() => {
-                    const form = document.querySelector("form") as HTMLFormElement | null;
+                    const form = document.querySelector("#formulaire-inscription form") as HTMLFormElement | null;
                     if (form) form.requestSubmit();
                   }, 50);
                 }}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition shadow-sm"
+                className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-semibold transition shadow-sm"
               >
                 ✓ J&apos;ai compris, continuer
               </button>
@@ -954,18 +945,15 @@ export default function Inscription({
 
 function Badge({ nom, type, y1, y2 }: { nom: string; type: string; y1: number; y2: number }) {
   return (
-    <div className="relative max-w-sm mx-auto bg-gradient-to-br from-[#0F1B26] to-[#0f2440] border-2 border-blue-400/60 rounded-2xl p-6 shadow-2xl shadow-blue-500/20 overflow-hidden">
-      <div className="absolute -top-10 -right-10 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl" />
-      <div className="font-display text-xl text-blue-400 tracking-widest border-b border-white/10 pb-2 mb-4">
-        MEMBRE OFFICIEL SACCB
-      </div>
-      <div className="text-2xl font-bold uppercase text-white">{nom}</div>
-      <div className="text-xs uppercase tracking-widest text-white/50 mt-1">
+    <div className="relative max-w-sm mx-auto qs-carte rounded-[28px] p-6 overflow-hidden">
+      <div className="text-lg font-semibold mb-3">Membre officiel du SACCB</div>
+      <div className="text-3xl leading-tight font-bold [overflow-wrap:anywhere]">{nom}</div>
+      <div className="text-lg mt-1">
         Saison {y1}–{y2}
       </div>
       <div className="flex items-end justify-between mt-6">
-        <span className="text-xs uppercase tracking-widest text-white/60">{type}</span>
-        <span className="font-display text-lg text-white/70">ST-ADRESSE</span>
+        <span className="text-lg font-semibold">{type}</span>
+        <span className="text-lg font-semibold">Sainte-Adresse</span>
       </div>
     </div>
   );

@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronUp, HelpCircle, Search, MessageCircleQuestion, Send, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { ChevronDown, ChevronUp, Search, MessageCircleQuestion, Send, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import type { FaqItem } from "@/lib/types";
 import type { MemberSession } from "@/lib/useMemberSession";
 import { memberAskFaqQuestion } from "@/lib/db";
+import { Vague } from "./decor/Paysage";
 
 export default function FAQ({
   items,
@@ -57,42 +58,29 @@ export default function FAQ({
   if (sorted.length === 0 && mode === "preview") return null;
 
   return (
-    <section id="faq" className={mode === "full" ? "max-w-3xl mx-auto px-6 py-16" : "bg-section-wrap bg-rules"}>
-      <div className={mode === "preview" ? "section-pad relative" : ""}>
-        <div className={mode === "full" ? "text-center mb-10" : "text-center mb-10"}>
-          {mode === "preview" && (
-            <div className="sport-label mb-5">
-              <span className="sport-label-dot" />
-              <span className="sport-label-text text-blue-600">Aide</span>
-            </div>
-          )}
-          <div className="inline-flex items-center gap-3 mb-4">
-            <HelpCircle className="w-8 h-8 text-blue-600" />
-            {/* Page FAQ : titre principal de la page (h1) ; aperçu sur la page Contact : sous-titre (h2) */}
-            {mode === "full" ? (
-              <h1 className="font-display text-5xl md:text-6xl h-display">Questions fréquentes</h1>
-            ) : (
-              <h2 className="font-display text-5xl md:text-6xl h-display">Questions fréquentes</h2>
-            )}
+    <section id="faq" className={`qs-bande ${mode === "full" ? "clair" : "blanc"}`} aria-label="Questions fréquentes">
+      <Vague couleur="blanc" />
+      <div className="qs-w !max-w-4xl">
+        {/* Page Aide : le titre principal est dans le paysage du haut ; sur l'accueil : sous-titre (h2) */}
+        {mode === "preview" && (
+          <div className="mb-9">
+            <h2 className="qs-h2">Questions fréquentes</h2>
+            <p className="qs-intro">Tout ce qu&apos;il faut savoir pour vivre ta saison sereinement.</p>
           </div>
-          <p className="text-slate-500 max-w-2xl mx-auto">
-            {mode === "preview"
-              ? "Tout ce qu'il faut savoir pour vivre votre saison sereinement."
-              : "Retrouvez les réponses aux questions les plus courantes des adhérents."}
-          </p>
-        </div>
+        )}
 
         {/* Recherche + catégories — uniquement en mode full */}
         {mode === "full" && (
           <>
             <div className="relative mb-4">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-5 h-5 text-fort absolute left-5 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 type="text"
                 placeholder="Rechercher une question…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 focus:outline-none focus:border-blue-500 bg-white text-sm shadow-sm"
+                aria-label="Rechercher une question"
+                className="input !rounded-full !pl-14 !min-h-[60px] text-lg"
               />
             </div>
             {categories.length > 0 && (
@@ -122,25 +110,23 @@ export default function FAQ({
               return (
                 <div
                   key={item.id}
-                  className={`bg-white border ${isOpen ? "border-blue-300 shadow-md" : "border-slate-200"} rounded-2xl overflow-hidden transition`}
+                  className={`${mode === "full" ? "bg-white" : "bg-clair"} rounded-3xl overflow-hidden`}
                 >
                   <button
                     onClick={() => setOpenId(isOpen ? null : item.id)}
-                    className="w-full text-left px-5 py-4 flex items-start gap-3 hover:bg-slate-50 transition"
+                    aria-expanded={isOpen}
+                    className="w-full text-left px-6 py-4 min-h-[60px] flex items-center gap-3"
                   >
-                    <div className="shrink-0 w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm">
-                      ?
-                    </div>
-                    <p className="flex-1 text-sm md:text-base font-semibold text-slate-800 leading-snug">
+                    <p className="flex-1 text-lg md:text-xl font-semibold leading-snug">
                       {item.question}
                     </p>
-                    {isOpen ? <ChevronUp className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" /> : <ChevronDown className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />}
+                    {isOpen ? <ChevronUp className="w-6 h-6 text-fort shrink-0" /> : <ChevronDown className="w-6 h-6 text-fort shrink-0" />}
                   </button>
                   {isOpen && (
-                    <div className="px-5 pb-5 pl-[68px]">
-                      <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap">{item.answer}</p>
+                    <div className="px-6 pb-6">
+                      <p className="text-lg leading-relaxed whitespace-pre-wrap">{item.answer}</p>
                       {item.category && (
-                        <span className="inline-block mt-3 text-[10px] uppercase tracking-widest text-blue-600 bg-blue-50 border border-blue-200 rounded-full px-2 py-0.5 font-semibold">
+                        <span className="inline-block mt-3 text-base font-semibold bg-clair rounded-full px-4 py-1">
                           {item.category}
                         </span>
                       )}
@@ -157,10 +143,9 @@ export default function FAQ({
           <div className="text-center mt-8">
             <Link
               href="/faq"
-              className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-3 rounded-xl shadow-sm transition"
+              className="btn-accent"
             >
               Voir toutes les questions
-              <ChevronDown className="w-4 h-4 -rotate-90" />
             </Link>
           </div>
         )}
@@ -191,11 +176,11 @@ function AskQuestionBlock({ memberSession }: { memberSession?: MemberSession | n
 
   if (!memberSession) {
     return (
-      <div className="mt-12 bg-slate-50 border border-slate-200 rounded-2xl p-6 text-center">
+      <div className="mt-10 bg-white rounded-3xl p-8 text-center">
         <MessageCircleQuestion className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-        <p className="text-sm text-slate-600 font-semibold mb-1">Vous avez une autre question ?</p>
-        <p className="text-xs text-slate-500 mb-3">Connectez-vous à votre espace adhérent pour la poser au bureau.</p>
-        <Link href="/?member=1" className="inline-block bg-[#0F1B26] hover:bg-[#007DB0] text-white text-xs font-semibold px-4 py-2 rounded-lg transition">
+        <p className="text-2xl font-bold mb-1">Vous avez une autre question ?</p>
+        <p className="text-lg mb-5">Connectez-vous à votre espace adhérent pour la poser au bureau.</p>
+        <Link href="/?member=1" className="btn-accent">
           Se connecter
         </Link>
       </div>
@@ -247,7 +232,7 @@ function AskQuestionBlock({ memberSession }: { memberSession?: MemberSession | n
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-12 bg-blue-50 border border-blue-200 rounded-2xl p-6">
+    <form onSubmit={handleSubmit} className="mt-10 bg-white rounded-3xl p-6 sm:p-8">
       <div className="flex items-center gap-2 mb-3">
         <MessageCircleQuestion className="w-5 h-5 text-blue-600" />
         <h3 className="text-base font-bold text-slate-800">Une autre question ?</h3>
@@ -258,12 +243,12 @@ function AskQuestionBlock({ memberSession }: { memberSession?: MemberSession | n
         onChange={(e) => setQuestion(e.target.value)}
         rows={3}
         placeholder="Ex: Est-ce qu'on peut amener un invité à un entraînement ?"
-        className="w-full text-sm border border-blue-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 bg-white resize-none"
+        className="input text-base resize-none"
         maxLength={500}
         required
       />
       <div className="flex items-center justify-between mt-1.5 mb-3">
-        <p className="text-[11px] text-slate-500">{question.length}/500 — Connecté en tant que <strong>{memberSession.nom}</strong></p>
+        <p className="text-[12.5px] text-slate-500">{question.length}/500 — Connecté en tant que <strong>{memberSession.nom}</strong></p>
       </div>
 
       {/* 🔒 Code de confirmation : visible uniquement si pas de code en cache (page d'arrivée directe) */}
@@ -297,7 +282,7 @@ function AskQuestionBlock({ memberSession }: { memberSession?: MemberSession | n
       <button
         type="submit"
         disabled={sending || question.trim().length < 5}
-        className="mt-3 w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition shadow-sm"
+        className="btn-primary mt-3 w-full sm:w-auto"
       >
         <Send className="w-4 h-4" />
         {sending ? "Envoi…" : "Envoyer ma question"}
@@ -310,11 +295,9 @@ function CategoryPill({ active, onClick, children }: { active: boolean; onClick:
   return (
     <button
       onClick={onClick}
-      className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition ${
-        active
-          ? "bg-blue-600 border-blue-600 text-white shadow-sm"
-          : "bg-white border-slate-300 text-slate-700 hover:border-slate-400"
-      }`}
+      aria-pressed={active}
+      className={`min-h-[46px] px-5 py-2 rounded-full text-lg font-semibold leading-tight transition-colors ${active ? "bg-encre text-white" : "bg-white hover:bg-encre hover:text-white"}`}
+      style={active ? undefined : { boxShadow: "inset 0 0 0 2px var(--ink)" }}
     >
       {children}
     </button>

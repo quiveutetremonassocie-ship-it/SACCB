@@ -1,54 +1,38 @@
 "use client";
 
-import { MapPin, Mail, Clock, MessageCircle, ExternalLink, Phone } from "lucide-react";
+import { MapPin, Mail, Clock, MessageCircle, ExternalLink } from "lucide-react";
 import ContactForm from "./ContactForm";
 
 export default function ContactSection({ whatsappLink }: { whatsappLink?: string | null }) {
   return (
-    <section className="max-w-5xl mx-auto px-6 py-16">
-      <div className="text-center mb-12">
-        <p className="text-xs uppercase tracking-widest text-emerald-600 font-semibold mb-3">Contact</p>
-        <h1 className="font-display text-5xl md:text-6xl h-display text-[#0F1B26] mb-4">Contactez-nous</h1>
-        <p className="text-slate-500 max-w-xl mx-auto">
-          Une question sur l&apos;association, les entra&icirc;nements ou l&apos;adh&eacute;sion ? &Eacute;crivez-nous, on vous r&eacute;pond rapidement.
-        </p>
-      </div>
+    <section className="qs-bande clair">
+      <div className="qs-w grid lg:grid-cols-[1.15fr_1fr] gap-5 items-start">
+        {/* Formulaire */}
+        <div className="grid gap-4">
+          <ContactForm theme="light" />
+          <div className="bg-white rounded-3xl p-6 sm:p-9">
+            <h2 className="text-2xl mb-2">Tu veux nous rejoindre ?</h2>
+            <p className="text-lg mb-5">
+              L&apos;inscription se fait directement en ligne, sur la page d&apos;adhésion.
+            </p>
+            <a href="/inscription" className="btn-accent">Aller à l&apos;adhésion</a>
+          </div>
+        </div>
 
-      <div className="grid md:grid-cols-2 gap-8 items-start">
         {/* Infos pratiques */}
-        <div className="space-y-4">
-          <InfoCard
-            icon={<MapPin className="w-5 h-5 text-emerald-600" />}
-            title="Où nous trouver"
-            lines={["Salle Paul Vatine", "Sainte-Adresse (76310)", "Normandie"]}
-          />
-          <InfoCard
-            icon={<Mail className="w-5 h-5 text-blue-600" />}
-            title="Email"
-            lines={["contact@saccb.fr"]}
-          />
-          <InfoCard
-            icon={<Clock className="w-5 h-5 text-amber-600" />}
-            title="Créneaux"
-            lines={["Plusieurs créneaux par semaine", "Voir la page Horaires"]}
-          />
+        <div className="grid gap-4">
+          <InfoCard icon={<MapPin className="w-6 h-6" />} title="Où nous trouver" lines={["Salle Paul Vatine", "Sainte-Adresse (76310)", "Normandie"]} />
+          <InfoCard icon={<Mail className="w-6 h-6" />} title="Email" lines={["contact@saccb.fr"]} />
+          <InfoCard icon={<Clock className="w-6 h-6" />} title="Créneaux" lines={["Plusieurs créneaux par semaine"]} lien={{ href: "/#horaires", texte: "Voir les horaires" }} />
           {whatsappLink && (
-            <a
-              href={whatsappLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-2xl p-4 hover:bg-green-100 transition"
-            >
-              <MessageCircle className="w-5 h-5 text-green-600 shrink-0" />
-              <div>
-                <p className="font-semibold text-slate-800 text-sm">Groupe WhatsApp</p>
-                <p className="text-xs text-slate-500">Rejoignez la communauté SACCB</p>
-              </div>
+            <a href={whatsappLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 bg-white rounded-3xl p-5 hover:bg-encre hover:text-white transition-colors">
+              <MessageCircle className="w-6 h-6 shrink-0" aria-hidden="true" />
+              <span><b className="block text-xl">Groupe WhatsApp</b>Rejoins la communauté SACCB</span>
             </a>
           )}
 
           {/* Carte Google Maps */}
-          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+          <div className="bg-white rounded-3xl overflow-hidden">
             <div className="aspect-[4/3] w-full bg-slate-100 relative">
               <iframe
                 src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2594.5!2d0.0833!3d49.5083!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2sSainte-Adresse!5e0!3m2!1sfr!2sfr!4v1"
@@ -63,28 +47,10 @@ export default function ContactSection({ whatsappLink }: { whatsappLink?: string
               href="https://www.google.com/maps/search/Salle+Paul+Vatine+Sainte-Adresse"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 text-sm text-blue-600 hover:text-blue-800 font-semibold py-3 hover:bg-blue-50 transition"
+              className="flex items-center justify-center gap-2 text-lg font-semibold min-h-[56px] hover:bg-encre hover:text-white transition-colors"
             >
-              <ExternalLink className="w-4 h-4" />
+              <ExternalLink className="w-5 h-5" aria-hidden="true" />
               Ouvrir dans Google Maps
-            </a>
-          </div>
-        </div>
-
-        {/* Formulaire */}
-        <div className="space-y-4">
-          <ContactForm theme="light" />
-          {/* Info complementaire */}
-          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-5">
-            <h3 className="font-semibold text-slate-800 text-sm mb-2">Vous souhaitez nous rejoindre ?</h3>
-            <p className="text-xs text-slate-600 leading-relaxed mb-3">
-              L&apos;inscription se fait directement en ligne. Rendez-vous sur la page d&apos;adhésion pour remplir le formulaire et choisir votre mode de paiement.
-            </p>
-            <a
-              href="/inscription"
-              className="inline-flex items-center gap-2 bg-[#0F1B26] hover:bg-[#007DB0] text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition shadow-sm"
-            >
-              S&apos;inscrire en ligne
             </a>
           </div>
         </div>
@@ -93,15 +59,16 @@ export default function ContactSection({ whatsappLink }: { whatsappLink?: string
   );
 }
 
-function InfoCard({ icon, title, lines }: { icon: React.ReactNode; title: string; lines: string[] }) {
+function InfoCard({ icon, title, lines, lien }: { icon: React.ReactNode; title: string; lines: string[]; lien?: { href: string; texte: string } }) {
   return (
-    <div className="flex items-start gap-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-      <div className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center shrink-0">{icon}</div>
+    <div className="flex items-center gap-4 bg-white rounded-3xl p-5">
+      <div className="w-14 h-14 rounded-full bg-clair text-fort flex items-center justify-center shrink-0" aria-hidden="true">{icon}</div>
       <div>
-        <p className="font-semibold text-slate-800 text-sm mb-0.5">{title}</p>
+        <p className="font-bold text-xl leading-tight">{title}</p>
         {lines.map((l, i) => (
-          <p key={i} className="text-sm text-slate-500">{l}</p>
+          <p key={i} className="text-lg leading-snug">{l}</p>
         ))}
+        {lien && <a href={lien.href} className="text-lg font-semibold underline underline-offset-4">{lien.texte}</a>}
       </div>
     </div>
   );

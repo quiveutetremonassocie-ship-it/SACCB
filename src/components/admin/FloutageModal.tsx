@@ -190,10 +190,10 @@ export default function FloutageModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[5100] bg-[#0F1B26]/90 flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="Flouter la photo">
+    <div className="fixed inset-0 z-[5100] bg-encre/90 flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="Flouter la photo">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[96vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200">
-          <p className="font-bold text-[#0F1B26]">Flouter des personnes sur la photo</p>
+          <p className="font-bold text-encre">Flouter des personnes sur la photo</p>
           <button onClick={onClose} disabled={!!busy} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="Fermer">
             <X className="w-5 h-5" />
           </button>

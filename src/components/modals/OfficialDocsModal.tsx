@@ -73,11 +73,11 @@ export default function OfficialDocsModal({
                   >
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <span className={`text-[10px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-full border ${typeColor}`}>
+                        <span className={`text-[12px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-full border ${typeColor}`}>
                           {typeEmoji} {typeLabel}
                         </span>
                         {doc.saison && (
-                          <span className="text-[10px] text-slate-400">Saison {doc.saison}</span>
+                          <span className="text-[12px] text-slate-400">Saison {doc.saison}</span>
                         )}
                       </div>
                       <p className="text-sm font-semibold text-slate-800 leading-snug">{doc.title}</p>

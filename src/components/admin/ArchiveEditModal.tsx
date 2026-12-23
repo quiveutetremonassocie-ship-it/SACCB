@@ -401,7 +401,7 @@ export default function ArchiveEditModal({
                   {/* Total */}
                   <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between">
                     <div>
-                      <p className="text-[10px] uppercase tracking-widest text-emerald-700 font-bold">Total des dépenses</p>
+                      <p className="text-[12px] uppercase tracking-widest text-emerald-700 font-bold">Total des dépenses</p>
                       <p className="text-2xl font-display text-emerald-900 tabular-nums">{facturesTotal.toFixed(2)} €</p>
                     </div>
                     <Receipt className="w-10 h-10 text-emerald-500" />
@@ -419,7 +419,7 @@ export default function ArchiveEditModal({
                               {premierDuMois(new Date(f.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}
                             </p>
                             {f.files && f.files.length > 0 && (
-                              <p className="text-[11px] text-slate-500 mt-1">
+                              <p className="text-[12.5px] text-slate-500 mt-1">
                                 📎 {f.files.length} fichier{f.files.length > 1 ? "s" : ""} joint{f.files.length > 1 ? "s" : ""}
                               </p>
                             )}

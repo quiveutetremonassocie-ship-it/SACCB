@@ -142,7 +142,7 @@ export default function PhotoPeopleModal({
                     <input type="checkbox" checked={on} onChange={() => toggle(m.id)} disabled={readOnly} />
                     <span className={`flex-1 ${!ok ? "text-red-600 font-semibold" : "text-slate-700"}`}>{m.nom}</span>
                     <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                      className={`text-[12px] px-1.5 py-0.5 rounded font-semibold ${
                         ok ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
                       }`}
                     >

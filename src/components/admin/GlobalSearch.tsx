@@ -124,12 +124,12 @@ export default function GlobalSearch({ db }: { db: DB }) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs px-3 py-1.5 rounded-lg border border-slate-300 transition"
+        className="rond relative shrink-0 inline-flex items-center gap-2 text-base font-semibold sm:!w-auto sm:!px-5" aria-label="Rechercher dans l'admin"
         title="Recherche globale (Ctrl+K)"
       >
-        <Search className="w-3.5 h-3.5" />
+        <Search className="w-5 h-5" aria-hidden="true" />
         <span className="hidden sm:inline">Rechercher…</span>
-        <kbd className="hidden md:inline text-[10px] bg-white border border-slate-300 px-1 rounded">Ctrl K</kbd>
+        <kbd className="hidden md:inline text-[12.5px] font-sans opacity-80">Ctrl K</kbd>
       </button>
 
       {open && (
@@ -175,7 +175,7 @@ export default function GlobalSearch({ db }: { db: DB }) {
                           <p className="text-sm font-medium text-slate-800 truncate">{h.label}</p>
                           <p className="text-xs text-slate-500 truncate">{h.sub}</p>
                         </div>
-                        <span className="text-[10px] uppercase tracking-wider text-slate-400 shrink-0 mt-1">
+                        <span className="text-[12px] uppercase tracking-wider text-slate-400 shrink-0 mt-1">
                           {labels[h.type]}
                         </span>
                       </button>
@@ -184,7 +184,7 @@ export default function GlobalSearch({ db }: { db: DB }) {
                 </ul>
               )}
             </div>
-            <div className="text-[11px] text-slate-400 px-4 py-2 bg-slate-50 border-t border-slate-200 flex justify-between">
+            <div className="text-[12.5px] text-slate-400 px-4 py-2 bg-slate-50 border-t border-slate-200 flex justify-between">
               <span>{hits.length > 0 ? `${hits.length} résultat${hits.length > 1 ? "s" : ""}` : ""}</span>
               <span>↵ ouvrir · Esc fermer</span>
             </div>

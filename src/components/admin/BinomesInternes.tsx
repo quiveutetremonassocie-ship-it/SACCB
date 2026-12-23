@@ -59,7 +59,7 @@ export default function BinomesInternes({
           <NombreInput min={2} max={99} className="input !py-1 !px-2 !text-sm w-20" valeur={quota} disabled={readOnly} onChange={setQuota} />
         </label>
       </div>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[12.5px] text-slate-500">
         Les adhérents peuvent aussi s&apos;inscrire eux-mêmes depuis leur espace adhérent (onglet « Mes tournois ») tant que les inscriptions sont ouvertes.
       </p>
 
@@ -79,7 +79,7 @@ export default function BinomesInternes({
             <div className="flex flex-wrap gap-1.5">
               {t.niveaux.map((n) => (
                 <button key={n} type="button" onClick={() => setNiveau(n)}
-                  className={`text-xs px-3 py-1 rounded-full border font-semibold ${niveau === n ? "bg-[#0F1B26] text-white border-[#0F1B26]" : "bg-white text-slate-600 border-slate-300"}`}>
+                  className={`text-xs px-3 py-1 rounded-full border font-semibold ${niveau === n ? "bg-encre text-white border-encre" : "bg-white text-slate-600 border-slate-300"}`}>
                   {n}
                 </button>
               ))}
@@ -97,9 +97,9 @@ export default function BinomesInternes({
         <ol className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
           {binomes.map((b, i) => (
             <li key={b.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-              <span className="w-6 text-[11px] text-slate-400 font-semibold">{i + 1}.</span>
+              <span className="w-6 text-[12.5px] text-slate-400 font-semibold">{i + 1}.</span>
               <span className="flex-1 min-w-0 truncate">{court(b.joueur1)} / {court(b.joueur2)}</span>
-              {b.niveau && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{b.niveau}</span>}
+              {b.niveau && <span className="text-[12px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{b.niveau}</span>}
               {!readOnly && !t.live && (
                 <button onClick={() => retirer(b)} disabled={busy} className="p-1 text-slate-400 hover:text-red-500" title="Retirer"><Trash2 className="w-4 h-4" /></button>
               )}

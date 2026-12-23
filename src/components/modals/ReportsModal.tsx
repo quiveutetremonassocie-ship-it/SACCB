@@ -92,7 +92,7 @@ export default function ReportsModal({
                   >
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <span className={`text-[10px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-full border ${typeColor}`}>
+                        <span className={`text-[12px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-full border ${typeColor}`}>
                           {typeLabel}
                         </span>
                         {r.date && (

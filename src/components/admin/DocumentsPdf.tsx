@@ -215,7 +215,7 @@ export function DocumentsFinDeSaison({ db, peutVoir, actions }: { db: DB; peutVo
   if (docs.length === 0) return null;
   return (
     <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4">
-      <p className="font-bold text-[#0F1B26]">Avant de démarrer : garde les documents de la saison {db.y1}-{db.y2}</p>
+      <p className="font-bold text-encre">Avant de démarrer : garde les documents de la saison {db.y1}-{db.y2}</p>
       <p className="text-sm text-slate-700 mt-1">
         Tout est aussi gardé dans l&apos;onglet « Archives », et au démarrage une sauvegarde complète se télécharge toute seule
         (une copie est aussi gardée sur le serveur et arrive la nuit suivante sur le PC de sauvegarde). Mais c&apos;est plus sûr d&apos;avoir les PDF sur ton téléphone ou ton ordinateur.
@@ -252,8 +252,8 @@ export default function DocumentsPdf({ groupes, aller }: { groupes: GroupeDocume
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="font-display text-3xl md:text-4xl text-[#0F1B26] leading-none flex items-center gap-2">
-          <FileDown className="w-7 h-7 text-[#007DB0]" aria-hidden="true" /> Documents &amp; PDF
+        <h2 className="font-display text-3xl md:text-4xl text-encre leading-none flex items-center gap-2">
+          <FileDown className="w-7 h-7 text-fort" aria-hidden="true" /> Documents &amp; PDF
         </h2>
         <p className="text-slate-600 mt-2">
           Tous les documents qu&apos;on peut sortir de l&apos;admin ({total}), au même endroit. Le bouton bleu le télécharge tout de suite ;
@@ -261,14 +261,14 @@ export default function DocumentsPdf({ groupes, aller }: { groupes: GroupeDocume
         </p>
       </div>
       {groupes.map((g) => (
-        <section key={g.titre} className="bg-white rounded-xl border border-[#D3DEE6] overflow-hidden" aria-label={g.titre}>
-          <h3 className="px-5 py-3 border-b border-[#D3DEE6] bg-[#F2F6F9] font-display text-2xl text-[#0F1B26] leading-none">{g.titre}</h3>
-          <ul className="divide-y divide-[#E3EBF1]">
+        <section key={g.titre} className="bg-white rounded-xl border border-trait overflow-hidden" aria-label={g.titre}>
+          <h3 className="px-5 py-3 border-b border-trait bg-slate-50 font-display text-2xl text-encre leading-none">{g.titre}</h3>
+          <ul className="divide-y divide-clair">
             {g.docs.map((d) => {
               const boutons = d.pasEncore ? [] : d.boutons ?? [];
               return (
                 <li key={d.id} className={`px-5 py-4 ${d.pasEncore ? "bg-slate-50/60" : ""}`}>
-                  <p className={`font-bold ${d.pasEncore ? "text-slate-500" : "text-[#0F1B26]"}`}>{d.titre}</p>
+                  <p className={`font-bold ${d.pasEncore ? "text-slate-500" : "text-encre"}`}>{d.titre}</p>
                   <p className="text-sm text-slate-600 mt-0.5">{d.contenu}</p>
                   <p className="text-xs text-slate-500 mt-1">📍 {d.ou}</p>
                   {d.avertissement && <p className="text-xs font-semibold mt-1 text-amber-700">{d.avertissement}</p>}
@@ -277,7 +277,7 @@ export default function DocumentsPdf({ groupes, aller }: { groupes: GroupeDocume
                   )}
                   {[...new Set(boutons.filter((b) => b.groupe).map((b) => b.groupe as string))].map((nom) => (
                     <div key={nom} className="mt-3">
-                      <p className="text-sm font-semibold text-[#0F1B26] mb-1.5">{nom}</p>
+                      <p className="text-sm font-semibold text-encre mb-1.5">{nom}</p>
                       <div className="flex flex-wrap gap-2">
                         {boutons.filter((b) => b.groupe === nom).map((b, i) => <BoutonTelecharger key={i} b={b} />)}
                       </div>

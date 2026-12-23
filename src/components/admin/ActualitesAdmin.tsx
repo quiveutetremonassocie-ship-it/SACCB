@@ -514,7 +514,7 @@ export default function ActualitesAdmin({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-slate-800 truncate">{a.title}</p>
-                  <p className="text-[10px] text-slate-400 flex items-center gap-2">
+                  <p className="text-[12px] text-slate-600 flex items-center gap-2">
                     {a.categorie && <span className="font-semibold text-slate-500">{a.categorie}</span>}
                     {imgs.length === 0 ? "sans photo" : `${imgs.length} image${imgs.length > 1 ? "s" : ""}`}
                     {a.masquee && <span className="text-slate-600 font-bold">🙈 Masquée</span>}
@@ -586,7 +586,7 @@ export default function ActualitesAdmin({
                       onSave={(v) => updateField(a.id, "description", v)}
                       disabled={readOnly}
                     />
-                    <p className="text-[11px] text-slate-400">Enregistré automatiquement dès que tu fais une pause dans l&apos;écriture.</p>
+                    <p className="text-[12.5px] text-slate-400">Enregistré automatiquement dès que tu fais une pause dans l&apos;écriture.</p>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     {!readOnly && (
@@ -630,7 +630,7 @@ export default function ActualitesAdmin({
                   {/* Galerie d'images */}
                   <div className="border-t border-slate-200 pt-3">
                     <div className="flex items-center justify-between mb-2">
-                      <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold">
+                      <p className="text-[12px] uppercase tracking-widest text-slate-400 font-semibold">
                         Galerie ({imgs.length})
                       </p>
                       {!readOnly && (
@@ -646,7 +646,7 @@ export default function ActualitesAdmin({
                         </label>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-500 mb-2">
+                    <p className="text-[12.5px] text-slate-500 mb-2">
                       👥 Clique sous une photo pour indiquer qui est dessus — en <span className="text-red-600 font-semibold">rouge</span> les personnes qui n&apos;ont pas accepté d&apos;apparaître sur le site.
                     </p>
                     <div className="flex gap-2 flex-wrap">
@@ -670,7 +670,7 @@ export default function ActualitesAdmin({
                             }`}
                           />
                           {idx === 0 && (
-                            <div className="absolute top-0.5 left-0.5 px-1.5 py-0.5 rounded bg-yellow-400 text-black text-[9px] font-bold uppercase">
+                            <div className="absolute top-0.5 left-0.5 px-1.5 py-0.5 rounded bg-yellow-400 text-black text-[12.5px] font-bold uppercase">
                               Principale
                             </div>
                           )}
@@ -678,7 +678,7 @@ export default function ActualitesAdmin({
                             {idx !== 0 && (
                               <button
                                 onClick={() => setMainImage(a.id, idx)}
-                                className="text-[9px] uppercase tracking-wider text-yellow-300 hover:text-yellow-200 font-bold"
+                                className="text-[12.5px] uppercase tracking-wider text-yellow-300 hover:text-yellow-200 font-bold"
                               >
                                 ★ Principale
                               </button>
@@ -694,7 +694,7 @@ export default function ActualitesAdmin({
                         </div>
                           <button
                             onClick={() => setPeopleFor({ actuId: a.id, idx })}
-                            className={`w-full text-[10px] font-semibold rounded-md px-1 py-0.5 border transition ${
+                            className={`w-full text-[12px] font-semibold rounded-md px-1 py-0.5 border transition ${
                               refus.length > 0
                                 ? "bg-red-100 text-red-700 border-red-400 hover:bg-red-200"
                                 : nb > 0
@@ -708,7 +708,7 @@ export default function ActualitesAdmin({
                           {peutFlouter && (
                             <button
                               onClick={() => ouvrirFloutage(a.id, idx)}
-                              className={`w-full text-[10px] font-semibold rounded-md px-1 py-0.5 border transition ${
+                              className={`w-full text-[12px] font-semibold rounded-md px-1 py-0.5 border transition ${
                                 refus.length > 0
                                   ? "bg-red-600 text-white border-red-700 hover:bg-red-700"
                                   : floutee

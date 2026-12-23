@@ -531,7 +531,7 @@ export default function TournoisAdmin({
                     <p className="text-slate-800 font-semibold flex items-center gap-2">
                       {t.name}
                       {t.closed && (
-                        <span className="text-[10px] uppercase tracking-widest bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-bold">
+                        <span className="text-[12px] uppercase tracking-widest bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-bold">
                           🔒 Fermé
                         </span>
                       )}
@@ -647,7 +647,7 @@ export default function TournoisAdmin({
                                 <ChampAdherent noms={nomsMembres} placeholder="Joueur 1" value={newInscritJoueur1} onChange={setNewInscritJoueur1} autoFocus />
                                 <ChampAdherent noms={nomsMembres} placeholder="Joueur 2" value={newInscritJoueur2} onChange={setNewInscritJoueur2} />
                               </div>
-                              <p className="text-[11px] text-slate-500">Tape le prénom ou le nom, puis choisis dans la liste.</p>
+                              <p className="text-[12.5px] text-slate-500">Tape le prénom ou le nom, puis choisis dans la liste.</p>
                               <input
                                 className="input !text-xs w-full"
                                 placeholder="Résultat (optionnel, ex: 3/16)"

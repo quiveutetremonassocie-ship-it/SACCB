@@ -9,6 +9,7 @@ import { verifyMembre } from "@/lib/db";
 import AdminPanel from "@/components/admin/AdminPanel";
 import { suiviVersionsAdmin } from "@/lib/versionsAdmin";
 import Link from "next/link";
+import { Paysage } from "@/components/decor/Paysage";
 
 // 🔒 SÉCURITÉ : le code admin n'est PLUS persistant.
 // Il vit uniquement en mémoire (React ref) tant que la page admin est ouverte.
@@ -341,7 +342,7 @@ export default function AdminPage() {
   // ⏳ Pendant le boot (évite le flash de la page de login)
   if (bootChecking) {
     return (
-      <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <RefreshCw className="w-6 h-6 animate-spin text-slate-400" />
       </div>
     );
@@ -350,7 +351,7 @@ export default function AdminPage() {
   // 🚧 Cas "membre simple" connecté mais pas admin → on bloque clairement
   if (memberSession && !memberSession.isAdmin && !quickAuthMode) {
     return (
-      <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="w-full max-w-sm text-center">
           <div className="w-14 h-14 rounded-2xl bg-slate-200 flex items-center justify-center mx-auto mb-4">
             <ShieldCheck className="w-7 h-7 text-slate-500" />
@@ -374,11 +375,12 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center p-6">
-      <div className="w-full max-w-sm">
+    <div className="qs-hero !min-h-screen flex items-center justify-center p-5 sm:p-6">
+      <Paysage />
+      <div className="w-full max-w-md relative z-10">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700 transition mb-8"
+          className="btn-accent mb-5"
         >
           <ArrowLeft className="w-4 h-4" /> Retour au site
         </Link>
@@ -395,19 +397,19 @@ export default function AdminPage() {
             </div>
             <div className="text-left">
               <p className="font-bold text-sm">Mode visiteur</p>
-              <p className="text-[11px] text-white/80">Voir l&apos;admin en consultation uniquement</p>
+              <p className="text-[12.5px] text-white/80">Voir l&apos;admin en consultation uniquement</p>
             </div>
           </button>
         )}
 
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xl p-8">
+        <div className="bg-white text-encre rounded-[34px] p-6 sm:p-9">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#0F1B26] to-emerald-600 flex items-center justify-center shadow-lg">
-              <ShieldCheck className="w-6 h-6 text-white" />
+            <div className="w-14 h-14 rounded-full bg-clair flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-6 h-6 text-fort" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="font-display text-2xl tracking-wider text-slate-800">Admin SACCB</h1>
-              <p className="text-xs text-slate-400">
+              <h1 className="!text-3xl !text-inherit !m-0">Admin SACCB</h1>
+              <p className="text-base break-words">
                 {quickAuthMode ? `Connecté en tant que ${email}` : "Accès réservé aux administrateurs"}
               </p>
             </div>
@@ -416,7 +418,7 @@ export default function AdminPage() {
           <form onSubmit={handleLogin} className="space-y-4">
             {!quickAuthMode && (
               <div>
-                <label className="text-xs uppercase tracking-widest text-slate-400 mb-1.5 block">Email</label>
+                <label className="label">Email</label>
                 <input
                   type="email"
                   className="input w-full"
@@ -429,7 +431,7 @@ export default function AdminPage() {
               </div>
             )}
             <div>
-              <label className="text-xs uppercase tracking-widest text-slate-400 mb-1.5 block">
+              <label className="label">
                 {quickAuthMode ? "Confirmer votre mot de passe" : "Code personnel"}
               </label>
               <div className="relative">
@@ -455,7 +457,7 @@ export default function AdminPage() {
 
             {needs2FA && (
               <div>
-                <label className="text-xs uppercase tracking-widest text-emerald-600 mb-1.5 block">
+                <label className="label">
                   🔑 Code reçu par email
                 </label>
                 <input
@@ -471,12 +473,12 @@ export default function AdminPage() {
                   required
                 />
                 <div className="flex items-center justify-between mt-1.5">
-                  <p className="text-[11px] text-slate-500">Code valable 10 min.</p>
+                  <p className="text-[12.5px] text-slate-500">Code valable 10 min.</p>
                   <button
                     type="button"
                     onClick={handleResendCode}
                     disabled={resendCooldown > 0}
-                    className="text-[11px] text-emerald-600 hover:text-emerald-700 disabled:text-slate-300 disabled:cursor-not-allowed underline"
+                    className="text-[12.5px] text-emerald-600 hover:text-emerald-700 disabled:text-slate-300 disabled:cursor-not-allowed underline"
                   >
                     {resendCooldown > 0 ? `Renvoyer dans ${resendCooldown}s` : "📩 Renvoyer un code"}
                   </button>
@@ -502,7 +504,7 @@ export default function AdminPage() {
               <button
                 type="button"
                 onClick={handleFullLogout}
-                className="w-full text-xs text-slate-400 hover:text-slate-600 transition flex items-center justify-center gap-1 mt-2"
+                className="w-full text-base underline underline-offset-4 flex items-center justify-center gap-2 min-h-[44px]"
               >
                 <LogOut className="w-3 h-3" /> Se déconnecter de ce compte
               </button>
@@ -510,9 +512,6 @@ export default function AdminPage() {
           </form>
         </div>
 
-        <p className="text-center text-xs text-slate-400 mt-6">
-          SACCB · Panneau d&apos;administration
-        </p>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { ScheduleSlot } from "@/lib/types";
+import { Vague } from "./decor/Paysage";
 
 /** 📍 La salle et les tarifs (horaires, tarifs et adresse réglés dans l'admin → Paramètres saison) */
 export default function Horaires({
@@ -26,44 +27,28 @@ export default function Horaires({
   const plan = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([salleName, salleAdresse].filter(Boolean).join(", "))}`;
 
   return (
-    <section id="horaires" className="bg-white border-y border-[#D3DEE6] scroll-mt-20" aria-labelledby="titre-salle">
-      <div className="max-w-6xl mx-auto px-5 py-16 grid lg:grid-cols-[1.15fr_1fr] gap-10 items-center">
+    <section id="horaires" className="qs-bande blanc" aria-labelledby="titre-salle">
+      <Vague couleur="blanc" />
+      <div className="qs-w qs-salle grid lg:grid-cols-[1.1fr_1fr] gap-8 lg:gap-16 items-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/photos/salle-paul-vatine.webp"
-          alt={`${salleName} vue de la rue`}
-          width={974}
-          height={599}
-          loading="lazy"
-          className="w-full aspect-[16/10] object-cover rounded-md"
-        />
-        <div className="space-y-6">
-          <div className="space-y-2">
-            <h2 id="titre-salle" className="font-display text-4xl md:text-5xl text-[#0F1B26] leading-[0.95]">{salleName}</h2>
-            <address className="not-italic text-lg text-slate-700">{salleAdresse}</address>
-            <a href={plan} target="_blank" rel="noopener noreferrer" className="font-bold text-[#007DB0] underline underline-offset-4 min-h-[48px] inline-flex items-center">
-              Voir l&apos;itinéraire
-            </a>
-          </div>
+        <img src="/photos/salle-paul-vatine.webp" alt={`${salleName} vue de la rue`} width={974} height={599} loading="lazy" />
+        <div>
+          <h2 id="titre-salle" className="qs-h2 !text-left">{salleName}</h2>
+          <address className="not-italic text-lg mt-4">{salleAdresse}</address>
+          <ul className="mt-5 grid gap-2" aria-label="Horaires">
+            {slots.map((s, i) => (
+              <li key={i} className="flex justify-between gap-4 rounded-2xl bg-clair px-5 py-3 text-lg">
+                <span className="font-bold">{s.jour}</span>
+                <span className="tabular-nums">{s.heure}</span>
+              </li>
+            ))}
+          </ul>
+          <a href={plan} target="_blank" rel="noopener noreferrer" className="btn-accent mt-5">Voir l&apos;itinéraire</a>
 
-          <div>
-            <h3 className="font-bold text-lg mb-2">Horaires</h3>
-            <ul className="border-t-2 border-[#0F1B26]">
-              {slots.map((s, i) => (
-                <li key={i} className="flex justify-between gap-4 py-2.5 border-b border-[#D3DEE6]">
-                  <span className="font-bold">{s.jour}</span>
-                  <span className="text-slate-700 tabular-nums">{s.heure}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="font-bold text-lg mb-2">Adhésion pour la saison</h3>
-            <div className="grid grid-cols-2 gap-4">
-              <p><span className="block font-display text-6xl text-[#007DB0] leading-none tabular-nums">{prixAdulte} €</span><span className="text-slate-700">adulte</span></p>
-              <p><span className="block font-display text-6xl text-[#007DB0] leading-none tabular-nums">{prixEtudiant} €</span><span className="text-slate-700">étudiant, sur justificatif</span></p>
-            </div>
+          <h2 id="prix" className="qs-h2 !text-left mt-10 scroll-mt-24">Prix</h2>
+          <div className="flex flex-wrap gap-x-12 gap-y-4 mt-5 text-lg">
+            <p><span className="block font-bold text-7xl text-fort tabular-nums whitespace-nowrap mb-2">{prixAdulte} €</span>la saison, adulte</p>
+            <p><span className="block font-bold text-7xl text-fort tabular-nums whitespace-nowrap mb-2">{prixEtudiant} €</span>étudiant, sur justificatif</p>
           </div>
         </div>
       </div>

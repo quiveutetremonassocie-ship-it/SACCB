@@ -129,13 +129,13 @@ export default function TournoisInternes({
         }
         if (!t.ouvert || complet) return null;
         return (
-          <div key={t.id} className="rounded-2xl p-4 bg-gradient-to-r from-[#0F1B26] to-emerald-600 text-white shadow-lg">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-200 font-semibold">🏸 Nouveau tournoi du club</p>
+          <div key={t.id} className="rounded-2xl p-4 bg-encre text-white shadow-lg">
+            <p className="text-[12px] uppercase tracking-[0.2em] text-emerald-200 font-semibold">🏸 Nouveau tournoi du club</p>
             <p className="font-bold text-lg leading-tight">{t.name}</p>
             <p className="text-xs text-white/80 mb-3">
               {t.date ? dateFr(t.date) : ""}{t.type ? ` · ${TYPE_LABEL[t.type] || t.type}` : ""}{t.dateLimit ? ` · inscriptions jusqu'au ${dateFr(t.dateLimit)}` : ""}
             </p>
-            <button onClick={onVoirTout} className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-[#0F1B26] font-bold text-sm hover:bg-emerald-50">
+            <button onClick={onVoirTout} className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-encre font-bold text-sm hover:bg-emerald-50">
               Je m&apos;inscris avec un partenaire →
             </button>
           </div>
@@ -214,13 +214,13 @@ function CarteTournoi({
 
   return (
     <div className="rounded-2xl border border-slate-200 overflow-hidden">
-      <div className="px-4 py-3 bg-gradient-to-r from-[#0F1B26] to-[#2a5285] text-white">
+      <div className="px-4 py-3 bg-gradient-to-r from-encre to-encre text-white">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-300 font-semibold">Tournoi du club</p>
+            <p className="text-[12px] uppercase tracking-[0.2em] text-emerald-300 font-semibold">Tournoi du club</p>
             <p className="font-bold text-lg leading-tight">{t.name}</p>
           </div>
-          <span className={`shrink-0 text-[11px] font-bold px-2 py-1 rounded-full ${statut.cls}`}>{statut.txt}</span>
+          <span className={`shrink-0 text-[12.5px] font-bold px-2 py-1 rounded-full ${statut.cls}`}>{statut.txt}</span>
         </div>
         <p className="text-xs text-white/75 mt-1 flex flex-wrap gap-x-3">
           {t.date && <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" /> {dateFr(t.date)}</span>}
@@ -239,9 +239,9 @@ function CarteTournoi({
                   const moi = t.monBinome && b.joueur1 === t.monBinome.joueur1 && b.joueur2 === t.monBinome.joueur2;
                   return (
                     <li key={i} className={`flex items-center gap-2 text-sm px-2 py-1 rounded-lg ${moi ? "bg-emerald-400/25" : ""}`}>
-                      <span className="w-5 text-[11px] text-white/50">{i + 1}.</span>
+                      <span className="w-5 text-[12.5px] text-white/50">{i + 1}.</span>
                       <span className="flex-1 min-w-0 truncate">{joueursCourts(`${b.joueur1} / ${b.joueur2}`)}{moi ? " (toi)" : ""}</span>
-                      {b.niveau && <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/15">{b.niveau}</span>}
+                      {b.niveau && <span className="text-[12px] px-1.5 py-0.5 rounded bg-white/15">{b.niveau}</span>}
                     </li>
                   );
                 })}
@@ -275,7 +275,7 @@ function CarteTournoi({
                 <div className="flex flex-wrap gap-1.5">
                   {t.niveaux.map((n) => (
                     <button key={n} type="button" onClick={() => setNiveau(n)}
-                      className={`text-xs px-3 py-1.5 rounded-full border font-semibold ${niveau === n ? "bg-[#0F1B26] text-white border-[#0F1B26]" : "bg-white text-slate-600 border-slate-300"}`}>
+                      className={`text-xs px-3 py-1.5 rounded-full border font-semibold ${niveau === n ? "bg-encre text-white border-encre" : "bg-white text-slate-600 border-slate-300"}`}>
                       {n}
                     </button>
                   ))}
@@ -288,7 +288,7 @@ function CarteTournoi({
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trophy className="w-4 h-4" />} S&apos;inscrire
               </button>
-              {t.dateLimit && <p className="text-[11px] text-slate-500 text-center">Inscriptions jusqu&apos;au {dateFr(t.dateLimit)}</p>}
+              {t.dateLimit && <p className="text-[12.5px] text-slate-500 text-center">Inscriptions jusqu&apos;au {dateFr(t.dateLimit)}</p>}
             </div>
           )
         ) : !live ? (
@@ -311,10 +311,10 @@ function CarteTournoi({
                 contester={contester}
               />
             )}
-            <div className="rounded-2xl bg-gradient-to-br from-[#0f2440] to-[#0F1B26] p-3">
+            <div className="rounded-2xl bg-gradient-to-br from-nuit to-encre p-3">
               <p className="text-white text-sm font-bold mb-2 flex items-center gap-2">
                 <Radio className={`w-4 h-4 ${live.termine ? "" : "text-red-400 animate-pulse"}`} /> {live.termine ? "Résultats" : "En direct"}
-                <span className="text-[10px] font-normal text-white/50">· mis à jour toutes les 5 s</span>
+                <span className="text-[12px] font-normal text-white/50">· mis à jour toutes les 5 s</span>
               </p>
               <LiveBoard phases={live.phases} equipes={live.equipes} termine={live.termine} clubs={live.clubs} />
             </div>
@@ -323,7 +323,7 @@ function CarteTournoi({
 
         {deroulementVisible(t.deroulement || "") && !live && (
           <details className="text-sm">
-            <summary className="cursor-pointer font-semibold text-[#0F1B26]">Déroulement</summary>
+            <summary className="cursor-pointer font-semibold text-encre">Déroulement</summary>
             <p className="mt-2 whitespace-pre-line text-slate-600">{deroulementVisible(t.deroulement)}</p>
           </details>
         )}

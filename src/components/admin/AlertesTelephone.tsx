@@ -152,16 +152,16 @@ export default function AlertesTelephone({ adminEmail, adminCode }: { adminEmail
         <p className="flex items-center gap-3 text-sm text-slate-600 px-1">
           <Bell className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
           <span className="flex-1">Alertes activées sur cet appareil.</span>
-          {coupees && <button onClick={() => setChoix(!choix)} aria-expanded={choix} className="font-semibold text-[#007DB0] underline underline-offset-4">Choisir</button>}
+          {coupees && <button onClick={() => setChoix(!choix)} aria-expanded={choix} className="font-semibold text-fort underline underline-offset-4">Choisir</button>}
           <button onClick={desactiver} disabled={enCours} className="text-slate-500 underline underline-offset-4 hover:text-slate-700 disabled:opacity-50">Désactiver</button>
         </p>
         {coupees && choix && (
-          <fieldset className="mt-2 bg-white rounded-xl border border-[#D3DEE6] divide-y divide-[#E3EBF1]">
+          <fieldset className="mt-2 bg-white rounded-xl border border-trait divide-y divide-clair">
             <legend className="sr-only">Alertes à recevoir sur cet appareil</legend>
             {FAMILLES.map(([id, nom, detail]) => (
               <label key={id} className="grid grid-cols-[auto_1fr] gap-3 px-4 py-3 cursor-pointer">
                 <input type="checkbox" className="mt-0.5 w-5 h-5 shrink-0" checked={!coupees.includes(id)} onChange={() => basculer(id)} />
-                <span className="text-sm"><b className="text-[#0F1B26]">{nom}</b><span className="block text-slate-600">{detail}</span></span>
+                <span className="text-sm"><b className="text-encre">{nom}</b><span className="block text-slate-600">{detail}</span></span>
               </label>
             ))}
           </fieldset>
@@ -172,12 +172,12 @@ export default function AlertesTelephone({ adminEmail, adminCode }: { adminEmail
   }
 
   return (
-    <section className="bg-white rounded-xl border border-[#D3DEE6] px-5 py-4 flex items-start gap-3" aria-labelledby="titre-alertes">
+    <section className="bg-white rounded-xl border border-trait px-5 py-4 flex items-start gap-3" aria-labelledby="titre-alertes">
       {etat === "refusees" || etat === "indisponible"
         ? <BellOff className="w-6 h-6 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
-        : <Bell className="w-6 h-6 text-[#007DB0] shrink-0 mt-0.5" aria-hidden="true" />}
+        : <Bell className="w-6 h-6 text-fort shrink-0 mt-0.5" aria-hidden="true" />}
       <div className="flex-1 min-w-0">
-        <h2 id="titre-alertes" className="font-bold text-[#0F1B26]">Alertes sur ton téléphone</h2>
+        <h2 id="titre-alertes" className="font-bold text-encre">Alertes sur ton téléphone</h2>
         {etat === "inactives" && (
           <>
             <p className="text-sm text-slate-600 mt-0.5">Une notification et un chiffre rouge sur le logo SACCB dès qu&apos;il y a quelque chose à traiter : demande d&apos;inscription, message, question, changement de t-shirt.</p>

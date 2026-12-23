@@ -369,10 +369,10 @@ export default function SeasonSettings({
       )}
 
       {/* 🗂️ Onglets : chaque thème à sa place */}
-      <div className="flex flex-wrap gap-2 mb-5 border-b border-[#D3DEE6] pb-3" role="tablist" aria-label="Thèmes des paramètres">
+      <div className="flex flex-wrap gap-2 mb-5 border-b border-trait pb-3" role="tablist" aria-label="Thèmes des paramètres">
         {([["saison", "Saison et inscriptions"], ["club", "Club et site"], ["mails", "Mails et paiements"], ["admins", "Admins et sécurité"]] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={onglet === k} onClick={() => setOnglet(k)}
-            className={`px-4 min-h-[44px] rounded-[10px] font-bold text-sm border-2 transition-colors ${onglet === k ? "bg-[#0F1B26] border-[#0F1B26] text-white" : "bg-white border-[#D3DEE6] text-[#0F1B26] hover:border-[#0F1B26]"}`}>
+            className={`px-4 min-h-[44px] rounded-xl font-bold text-sm border-2 transition-colors ${onglet === k ? "bg-encre border-encre text-white" : "bg-white border-trait text-encre hover:border-encre"}`}>
             {l}
           </button>
         ))}
@@ -630,7 +630,7 @@ export default function SeasonSettings({
                 <div className="flex items-center justify-between px-3 py-2">
                   <span className="text-sm text-slate-700 truncate flex-1 min-w-0">{entry.email}</span>
                   <div className="flex items-center gap-1.5 ml-2 shrink-0">
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${entry.readOnly ? "bg-amber-100 text-amber-600" : perms.length === 0 ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-blue-700"}`}>
+                    <span className={`text-[12px] px-1.5 py-0.5 rounded font-semibold ${entry.readOnly ? "bg-amber-100 text-amber-600" : perms.length === 0 ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-blue-700"}`}>
                       {permLabel}
                     </span>
                     <button
@@ -684,7 +684,7 @@ export default function SeasonSettings({
                           >
                             <span className="text-base">{role.emoji}</span>
                             <span className="font-semibold">{role.label}</span>
-                            <span className="text-[10px] text-slate-400 font-normal">{role.permissions.length} sections</span>
+                            <span className="text-[12px] text-slate-400 font-normal">{role.permissions.length} sections</span>
                           </button>
                         );
                       })}
@@ -827,7 +827,7 @@ export default function SeasonSettings({
                     <p className="text-xs text-slate-400">Code : {cred.code}</p>
                   </div>
                   <div className="flex items-center gap-1.5 ml-2 shrink-0">
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${cred.readOnly ? "bg-amber-100 text-amber-600" : perms.length === 0 ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-blue-700"}`}>
+                    <span className={`text-[12px] px-1.5 py-0.5 rounded font-semibold ${cred.readOnly ? "bg-amber-100 text-amber-600" : perms.length === 0 ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-blue-700"}`}>
                       {permLabel}
                     </span>
                     <button
@@ -879,7 +879,7 @@ export default function SeasonSettings({
                           >
                             <span className="text-base">{role.emoji}</span>
                             <span className="font-semibold">{role.label}</span>
-                            <span className="text-[10px] text-slate-400 font-normal">{role.permissions.length} sections</span>
+                            <span className="text-[12px] text-slate-400 font-normal">{role.permissions.length} sections</span>
                           </button>
                         );
                       })}
@@ -1064,7 +1064,7 @@ export default function SeasonSettings({
       </>)}
       {/* Enregistre les champs des onglets (saison, signature, Smash…) */}
       {!readOnly && (
-        <div className="mt-6 pt-4 border-t border-[#D3DEE6]">
+        <div className="mt-6 pt-4 border-t border-trait">
           <button onClick={update} className="btn-primary w-full">
             <RefreshCw className="w-4 h-4" /> Mettre à jour les paramètres
           </button>
@@ -1173,7 +1173,7 @@ function SectionVisibilityToggles({
                 <span>{s.emoji}</span>
                 <span className="min-w-0">
                   <span className="block truncate">{s.label}</span>
-                  {s.description && <span className="block text-[10px] opacity-70 truncate">{s.description}</span>}
+                  {s.description && <span className="block text-[12px] opacity-70 truncate">{s.description}</span>}
                 </span>
               </span>
               <span className={`relative inline-block w-9 h-5 rounded-full transition-colors shrink-0 ${visible ? "bg-emerald-500" : "bg-slate-400"}`}>
@@ -1194,13 +1194,13 @@ function SectionVisibilityToggles({
         <button
           onClick={majClassement}
           disabled={readOnly || majEnCours}
-          className="mt-2 inline-flex items-center gap-2 rounded-lg bg-[#1e3a5f] text-white text-sm font-semibold px-3 py-2 hover:bg-[#2d5a8e] disabled:opacity-50 transition"
+          className="mt-2 inline-flex items-center gap-2 rounded-lg bg-fort text-white text-sm font-semibold px-3 py-2 hover:bg-fort disabled:opacity-50 transition"
         >
           <RefreshCw className={"w-4 h-4 " + (majEnCours ? "animate-spin" : "")} />
           {majEnCours ? "Mise à jour en cours…" : "Mettre à jour maintenant"}
         </button>
         {majMessage && <p className="text-xs text-slate-600 mt-2" role="status">{majMessage}</p>}
-        <p className="text-[11px] text-slate-400 mt-2">Pour cacher cette partie du site : désactive « Classement mondial » dans la grille ci-dessus. Rien n'est supprimé, tu peux la réactiver quand tu veux.</p>
+        <p className="text-[12.5px] text-slate-400 mt-2">Pour cacher cette partie du site : désactive « Classement mondial » dans la grille ci-dessus. Rien n'est supprimé, tu peux la réactiver quand tu veux.</p>
       </div>
     </div>
   );

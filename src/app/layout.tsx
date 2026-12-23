@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { SCRIPT_SAISON, SCRIPT_CHARGEMENT } from "@/lib/saison";
+import { Chargement } from "@/components/decor/Logo";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -67,7 +69,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport = {
-  themeColor: "#0F1B26",
+  themeColor: "#0d1f45",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5, // permet le zoom (accessibilité) mais empêche le zoom intempestif
@@ -162,8 +164,10 @@ const faqJsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr">
+    <html lang="fr" suppressHydrationWarning>
       <head>
+        {/* 🍂 Saison du jour (couleurs et décor), posée avant l'affichage */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_SAISON }} />
         {/* Sécurité HTTP via meta tags (GitHub Pages ne supporte pas les headers serveur) */}
         <meta httpEquiv="X-Content-Type-Options" content="nosniff" />
         {/* 🛡️ Anti-clickjacking : X-Frame-Options / frame-ancestors sont ignorés en <meta>
@@ -175,9 +179,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        {/* 🔤 Polices hébergées sur le site (déclarées dans globals.css) : préchargées pour un affichage immédiat */}
-        <link rel="preload" href="/fonts/atkinson-hyperlegible-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
-        <link rel="preload" href="/fonts/barlow-condensed-800.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        {/* 🔤 Police hébergée sur le site (déclarée dans globals.css) : préchargée pour un affichage immédiat */}
+        <link rel="preload" href="/fonts/gabarito.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <meta httpEquiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()" />
         {/* Content-Security-Policy : limite les sources autorisées pour scripts/images/fetch.
             🔒 'unsafe-eval' seulement en développement (le site en ligne n'exécute jamais de code fabriqué à la volée) ;
@@ -196,34 +199,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-(function(){
-  try {
-    if (sessionStorage.getItem('saccb_splash_done')) return;
-  } catch(e) { return; }
-  var d = document.createElement('div');
-  d.id = 'splash';
-  d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#0B2E4F;overflow:hidden;';
-  d.innerHTML = '<div style="text-align:center">'
-    + '<img src="/logo.png" alt="" width="160" height="160" style="display:block;margin:0 auto;border-radius:24px;background:#FFFFFF">'
-    + '<div style="width:160px;height:4px;border-radius:4px;background:rgba(255,255,255,0.18);margin:20px auto 0;overflow:hidden">'
-    + '<div id="splash-bar" style="width:0%;height:100%;background:#00B0F0"></div>'
-    + '</div></div>';
-  document.body.appendChild(d);
-  var b = document.getElementById('splash-bar');
-  if (b) { b.style.transition = 'width 1.5s ease-in-out'; requestAnimationFrame(function(){ b.style.width = '100%'; }); }
-  setTimeout(function(){
-    d.style.transition = 'opacity 0.5s ease';
-    d.style.opacity = '0';
-    setTimeout(function(){ d.remove(); }, 500);
-    try { sessionStorage.setItem('saccb_splash_done', '1'); } catch(e) {}
-  }, 2000);
-})();
-            `,
-          }}
-        />
+        <Chargement />
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_CHARGEMENT }} />
         {children}
       </body>
     </html>

@@ -105,7 +105,7 @@ export default function InscriptionsAdmin({
                   <ChampAdherent noms={nomsMembres} placeholder="Joueur 1" value={p1} onChange={setP1} />
                   <ChampAdherent noms={nomsMembres} placeholder="Joueur 2" value={p2} onChange={setP2} />
                 </div>
-                <p className="text-[11px] text-slate-500">Tape le prénom ou le nom, puis choisis dans la liste.</p>
+                <p className="text-[12.5px] text-slate-500">Tape le prénom ou le nom, puis choisis dans la liste.</p>
                 <div className="flex gap-2">
                   <button onClick={() => addBinome(t.id)} className="btn-primary !px-3 !py-1.5 !text-xs flex-1">
                     <Plus className="w-3 h-3" /> Enregistrer

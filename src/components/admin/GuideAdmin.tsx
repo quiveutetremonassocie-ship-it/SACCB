@@ -197,7 +197,7 @@ function Section({
           {icon}
           <div>
             <p className="text-sm font-semibold text-slate-800">{title}</p>
-            <p className="text-[11px] text-slate-500">{subtitle}</p>
+            <p className="text-[12.5px] text-slate-500">{subtitle}</p>
           </div>
         </div>
         {open ? <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />}

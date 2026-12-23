@@ -83,7 +83,7 @@ Le fichier est effacé et l'adhérent devra en renvoyer un depuis son espace.`))
     if (m.type !== "Etudiant") return null;
     if (m.justificatif && m.justificatif.saison === saisonKey) {
       return (
-        <button onClick={() => viewJustificatif(m)} className="text-[10px] text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 rounded" title="Justificatif fourni — cliquer pour l'ouvrir">
+        <button onClick={() => viewJustificatif(m)} className="text-[12px] text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 rounded" title="Justificatif fourni — cliquer pour l'ouvrir">
           ✅ Justif. fourni le {new Date(m.justificatif.uploadedAt).toLocaleDateString("fr-FR")} · voir
         </button>
       );
@@ -91,12 +91,12 @@ Le fichier est effacé et l'adhérent devra en renvoyer un depuis son espace.`))
     if (m.justificatif) {
       // Justificatif d'une ancienne saison : on peut quand même le voir ou le supprimer
       return (
-        <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+        <span className="text-[12px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
           ⚠️ Justif. d'une ancienne saison · <button onClick={() => viewJustificatif(m)} className="underline">voir</button>
         </span>
       );
     }
-    return <span className="text-[10px] text-red-600 bg-red-50 px-1.5 py-0.5 rounded" title="Pas de justificatif de scolarité pour cette saison">⚠️ Justif. manquant</span>;
+    return <span className="text-[12px] text-red-600 bg-red-50 px-1.5 py-0.5 rounded" title="Pas de justificatif de scolarité pour cette saison">⚠️ Justif. manquant</span>;
   }
 
   // 💶 Demandes de tarif adulte remisé (saison en cours) : le bureau accepte ou refuse, un mail part à l'adhérent
@@ -118,14 +118,14 @@ Le fichier est effacé et l'adhérent devra en renvoyer un depuis son espace.`))
     const p = m.paiementAlerte;
     if (!p) return null;
     const texte = p.motif === "montant" ? `⚠️ a payé ${p.recu ?? "?"} € au lieu de ${p.attendu} €` : `⚠️ payé via un autre formulaire HelloAsso`;
-    return <span className="block text-[10px] font-bold text-red-600" title={`Paiement HelloAsso à vérifier (le ${new Date(p.le).toLocaleDateString("fr-FR")})${p.formulaire ? " — formulaire : " + p.formulaire : ""}`}>{texte}</span>;
+    return <span className="block text-[12px] font-bold text-red-600" title={`Paiement HelloAsso à vérifier (le ${new Date(p.le).toLocaleDateString("fr-FR")})${p.formulaire ? " — formulaire : " + p.formulaire : ""}`}>{texte}</span>;
   }
   function RemiseBadge({ m }: { m: Membre }) {
     const r = remiseSaison(db, m);
     if (!r) return null;
-    if (r.statut === "acceptee") return <span className="block text-[10px] font-semibold text-emerald-700" title={`Accepté le ${r.decideLe ? new Date(r.decideLe).toLocaleDateString("fr-FR") : "?"}${r.par ? " par " + r.par : ""}`}>💶 Adulte remisé</span>;
-    if (r.statut === "demandee") return <span className="block text-[10px] font-semibold text-amber-700">⏳ remise demandée</span>;
-    return <span className="block text-[10px] text-slate-400">remise refusée</span>;
+    if (r.statut === "acceptee") return <span className="block text-[12px] font-semibold text-emerald-700" title={`Accepté le ${r.decideLe ? new Date(r.decideLe).toLocaleDateString("fr-FR") : "?"}${r.par ? " par " + r.par : ""}`}>💶 Adulte remisé</span>;
+    if (r.statut === "demandee") return <span className="block text-[12px] font-semibold text-amber-700">⏳ remise demandée</span>;
+    return <span className="block text-[12px] text-slate-400">remise refusée</span>;
   }
 
   // 👀 Dernières visites sur l'espace adhérent (le serveur ne les envoie qu'au propriétaire du site)
@@ -141,7 +141,7 @@ Le fichier est effacé et l'adhérent devra en renvoyer un depuis son espace.`))
     if (!avecVisites) return null;
     const n = joursDepuis(m.vuLe);
     const texte = !m.vuLe ? "pas venu depuis le 2 nov. 2026 (début du suivi)" : n === 0 ? "vu aujourd'hui" : n === 1 ? "vu hier" : "vu le " + premierDuMois(new Date(m.vuLe + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" }));
-    return <span className={`block text-[10px] ${!m.vuLe ? "text-orange-500" : "text-slate-400"}`} title="Dernière visite sur l'espace adhérent (visible par toi seul)">👀 {texte}</span>;
+    return <span className={`block text-[12px] ${!m.vuLe ? "text-orange-500" : "text-slate-400"}`} title="Dernière visite sur l'espace adhérent (visible par toi seul)">👀 {texte}</span>;
   }
 
   // ✏️ Informations changées par les adhérents depuis leur espace : restent affichées toute la saison
@@ -157,7 +157,7 @@ Le fichier est effacé et l'adhérent devra en renvoyer un depuis son espace.`))
     const detail = h.map((c) => `${jourFr(c.at)} : « ${c.avant || "(vide)"} » → « ${c.apres} »`).join("\n");
     return (
       <span title={`Changé par l'adhérent depuis son espace :
-${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cursor-help bg-amber-100 text-amber-800 font-semibold">
+${detail}`} className="inline-block text-[12px] px-1.5 py-0.5 rounded mt-0.5 cursor-help bg-amber-100 text-amber-800 font-semibold">
         ✏️ modifié le {jourFr(h[0].at)}
       </span>
     );
@@ -173,9 +173,9 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
   // 👫 Fille / garçon (sert aux mails des tournois Femmes / Hommes)
   const sansSexeCount = db.membres.filter((m) => m.sexe !== "F" && m.sexe !== "H").length;
   function SexeBadge({ m }: { m: Membre }) {
-    if (m.sexe === "F") return <span className="text-[10px] px-1 py-0.5 mr-1" title="Fille">👧</span>;
-    if (m.sexe === "H") return <span className="text-[10px] px-1 py-0.5 mr-1" title="Garçon">👦</span>;
-    return <span className="text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded mr-1" title="Fille ou garçon non renseigné : à compléter via « Modifier »">❔ sexe</span>;
+    if (m.sexe === "F") return <span className="text-[12px] px-1 py-0.5 mr-1" title="Fille">👧</span>;
+    if (m.sexe === "H") return <span className="text-[12px] px-1 py-0.5 mr-1" title="Garçon">👦</span>;
+    return <span className="text-[12px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded mr-1" title="Fille ou garçon non renseigné : à compléter via « Modifier »">❔ sexe</span>;
   }
 
   // ⏸ Personnes mises de côté : vue séparée (les autres listes ne les montrent pas)
@@ -535,7 +535,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
             <h3 className="font-display text-xl md:text-2xl tracking-wider text-slate-800">Adhérents</h3>
             <p className="text-xs text-slate-400 flex items-center gap-2">
               <Bell className="w-3 h-3" /> {newsCount} aux news
-              <span className="text-slate-300">·</span>
+              <span className="text-slate-500">·</span>
               <CameraOff className="w-3 h-3 text-orange-400" /> {noPhotoCount} sans droit photo
             </p>
           </div>
@@ -585,7 +585,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
           />
         </div>
         {sansSexeCount > 0 && (
-          <span className="text-[11px] text-slate-600 bg-slate-100 rounded-lg px-2 py-1 self-center" title="Ces adhérents ne recevront pas les mails des tournois Femmes / Hommes tant que ce n'est pas renseigné (bouton Modifier)">
+          <span className="text-[12.5px] text-slate-600 bg-slate-100 rounded-lg px-2 py-1 self-center" title="Ces adhérents ne recevront pas les mails des tournois Femmes / Hommes tant que ce n'est pas renseigné (bouton Modifier)">
             ❔ {sansSexeCount} sans fille/garçon
           </span>
         )}
@@ -722,7 +722,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
 
       {/* Mobile : cartes */}
       {/* ☑️ Actions groupées */}
-      <div className={`mb-3 rounded-xl border px-4 py-3 flex flex-wrap items-center gap-2 ${selection.size ? "border-[#00B0F0] bg-[#E6F7FE]" : "border-[#D3DEE6] bg-white"}`}>
+      <div className={`mb-3 rounded-xl border px-4 py-3 flex flex-wrap items-center gap-2 ${selection.size ? "border-fort bg-clair" : "border-trait bg-white"}`}>
         <label className="inline-flex items-center gap-2 font-bold min-h-[44px] mr-2 cursor-pointer whitespace-nowrap">
           <input type="checkbox" checked={toutCoche} onChange={basculerTout} className="w-5 h-5 shrink-0" />
           {selection.size ? `${selection.size} sélectionné${selection.size > 1 ? "s" : ""}` : "Tout sélectionner"}
@@ -749,7 +749,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <input type="checkbox" checked={selection.has(m.id)} onChange={() => basculer(m.id)} className="w-5 h-5 shrink-0" aria-label={`Sélectionner ${m.nom}`} />
-                  <p className="font-semibold text-slate-800 truncate"><button onClick={() => setFicheId(m.id)} className="font-bold text-[#0F1B26] underline decoration-[#D3DEE6] underline-offset-4 hover:decoration-[#00B0F0] text-left">{m.nom}</button><VisiteBadge m={m} /><ModifBadge m={m} champ="nom" /></p>
+                  <p className="font-semibold text-slate-800 truncate"><button onClick={() => setFicheId(m.id)} className="font-bold text-encre underline decoration-trait underline-offset-4 hover:decoration-fort text-left">{m.nom}</button><VisiteBadge m={m} /><ModifBadge m={m} champ="nom" /></p>
                   {m.newsOptIn === true ? (
                     <Bell className="w-3 h-3 text-emerald-500 shrink-0" aria-label="Abonné aux news" />
                   ) : (
@@ -770,20 +770,20 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
               <div className="flex flex-col items-end gap-1 shrink-0">
                 <span className="text-xs text-slate-400">{m.type}</span><RemiseBadge m={m} /><PaiementAlerteBadge m={m} /><ModifBadge m={m} champ="type" />
                 {typeof m.montantPaye === "number" && (
-                  <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded" title="Montant réellement payé (réduction)">💶 {m.montantPaye} €</span>
+                  <span className="text-[12px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded" title="Montant réellement payé (réduction)">💶 {m.montantPaye} €</span>
                 )}
-                <SexeBadge m={m} /><JustifBadge m={m} />{m.justificatif && !readOnly && <button onClick={() => supprimerJustificatif(m)} title="Supprimer le justificatif de scolarité" className="text-[10px] text-red-600 bg-red-50 hover:bg-red-100 px-1.5 py-0.5 rounded ml-1">🗑 suppr.</button>}
+                <SexeBadge m={m} /><JustifBadge m={m} />{m.justificatif && !readOnly && <button onClick={() => supprimerJustificatif(m)} title="Supprimer le justificatif de scolarité" className="text-[12px] text-red-600 bg-red-50 hover:bg-red-100 px-1.5 py-0.5 rounded ml-1">🗑 suppr.</button>}
                 {m.paymentMethod === "online" ? (
-                  <span className="text-[10px] text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">En ligne</span>
+                  <span className="text-[12px] text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">En ligne</span>
                 ) : m.paymentMethod === "virement" ? (
-                  <span className="text-[10px] text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Virement</span>
+                  <span className="text-[12px] text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Virement</span>
                 ) : null}
                 {(() => {
                   const b = virementBadge(m);
                   if (!b) return null;
                   return (
                     <span
-                      className="text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded flex items-center gap-1"
+                      className="text-[12px] text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded flex items-center gap-1"
                       title={`RIB envoyé ${b.count} fois — dernier le ${b.lastFr}`}
                     >
                       <Landmark className="w-2.5 h-2.5" /> RIB {b.count}× {b.lastFr && `· ${b.lastFr}`}
@@ -887,47 +887,47 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
         <table className="w-full text-sm">
           <thead className="bg-slate-50">
             <tr className="text-left text-sm font-bold text-slate-600">
-              <th className="p-3 w-10"><input type="checkbox" checked={toutCoche} onChange={basculerTout} className="w-5 h-5" aria-label="Tout sélectionner" /></th>
-              <th className="p-3">Nom</th>
-              <th className="p-3">Email</th>
-              <th className="p-3">Tel</th>
-              <th className="p-3">Type</th>
-              <th className="p-3">Mode</th>
-              <th className="p-3">News</th>
-              <th className="p-3">Photo</th>
-              <th className="p-3">Paiement</th>
-              <th className="p-3">Actions</th>
+              <th className="px-2 py-3 w-10"><input type="checkbox" checked={toutCoche} onChange={basculerTout} className="w-5 h-5" aria-label="Tout sélectionner" /></th>
+              <th className="px-2 py-3">Nom</th>
+              <th className="px-2 py-3">Email</th>
+              <th className="px-2 py-3">Tel</th>
+              <th className="px-2 py-3">Type</th>
+              <th className="px-2 py-3">Mode</th>
+              <th className="px-2 py-3">News</th>
+              <th className="px-2 py-3">Photo</th>
+              <th className="px-2 py-3">Paiement</th>
+              <th className="px-2 py-3">Actions</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((m) => (
-              <tr key={m.id} className={`border-t border-slate-100 ${!m.ok ? "opacity-70" : ""}`}>
-                <td className="p-3"><input type="checkbox" checked={selection.has(m.id)} onChange={() => basculer(m.id)} className="w-5 h-5" aria-label={`Sélectionner ${m.nom}`} /></td>
-                <td className="p-3 text-slate-800"><button onClick={() => setFicheId(m.id)} className="font-bold text-[#0F1B26] underline decoration-[#D3DEE6] underline-offset-4 hover:decoration-[#00B0F0] text-left">{m.nom}</button><VisiteBadge m={m} /><ModifBadge m={m} champ="nom" /></td>
-                <td className="p-3 text-slate-500 break-all">{m.email}<br /><MailBloqueBadge m={m} /><ModifBadge m={m} champ="email" /></td>
-                <td className="p-3 text-slate-400">{m.tel || "-"}<br /><ModifBadge m={m} champ="tel" /></td>
-                <td className="p-3 text-slate-500">
+              <tr key={m.id} className={`border-t border-slate-100 ${!m.ok ? "bg-slate-50" : ""}`}>
+                <td className="px-2 py-3"><input type="checkbox" checked={selection.has(m.id)} onChange={() => basculer(m.id)} className="w-5 h-5" aria-label={`Sélectionner ${m.nom}`} /></td>
+                <td className="px-2 py-3 text-slate-800"><button onClick={() => setFicheId(m.id)} className="font-bold text-encre underline decoration-trait underline-offset-4 hover:decoration-fort text-left">{m.nom}</button><VisiteBadge m={m} /><ModifBadge m={m} champ="nom" /></td>
+                <td className="px-2 py-3 min-w-[150px] text-slate-600 break-all">{m.email}<br /><MailBloqueBadge m={m} /><ModifBadge m={m} champ="email" /></td>
+                <td className="px-2 py-3 text-slate-400">{m.tel || "-"}<br /><ModifBadge m={m} champ="tel" /></td>
+                <td className="px-2 py-3 text-slate-500">
                   {m.type}<RemiseBadge m={m} /><PaiementAlerteBadge m={m} /><ModifBadge m={m} champ="type" />
                   {typeof m.montantPaye === "number" && (
-                    <span className="block text-[10px] text-amber-700" title="Montant réellement payé (réduction)">💶 {m.montantPaye} €</span>
+                    <span className="block text-[12px] text-amber-700" title="Montant réellement payé (réduction)">💶 {m.montantPaye} €</span>
                   )}
-                  <span className="block mt-0.5"><SexeBadge m={m} /><JustifBadge m={m} />{m.justificatif && !readOnly && <button onClick={() => supprimerJustificatif(m)} title="Supprimer le justificatif de scolarité" className="text-[10px] text-red-600 bg-red-50 hover:bg-red-100 px-1.5 py-0.5 rounded ml-1">🗑 suppr.</button>}</span>
+                  <span className="block mt-0.5"><SexeBadge m={m} /><JustifBadge m={m} />{m.justificatif && !readOnly && <button onClick={() => supprimerJustificatif(m)} title="Supprimer le justificatif de scolarité" className="text-[12px] text-red-600 bg-red-50 hover:bg-red-100 px-1.5 py-0.5 rounded ml-1">🗑 suppr.</button>}</span>
                 </td>
-                <td className="p-3">
+                <td className="px-2 py-3">
                   <div className="flex flex-col gap-1">
                     {m.paymentMethod === "online" ? (
                       <span className="text-blue-600 text-xs">En ligne</span>
                     ) : m.paymentMethod === "virement" ? (
                       <span className="text-amber-600 text-xs">Virement</span>
                     ) : (
-                      <span className="text-slate-300 text-xs">–</span>
+                      <span className="text-slate-500 text-xs">–</span>
                     )}
                     {(() => {
                       const b = virementBadge(m);
                       if (!b) return null;
                       return (
                         <span
-                          className="text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded inline-flex items-center gap-1 w-fit"
+                          className="text-[12px] text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded inline-flex items-center gap-1 w-fit"
                           title={`RIB envoyé ${b.count} fois — dernier le ${b.lastFr}`}
                         >
                           <Landmark className="w-2.5 h-2.5" /> RIB {b.count}× {b.lastFr && `· ${b.lastFr}`}
@@ -936,21 +936,21 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
                     })()}
                   </div>
                 </td>
-                <td className="p-3">
+                <td className="px-2 py-3">
                   {m.newsOptIn === true ? (
                     <span className="flex items-center gap-1 text-emerald-600 text-xs"><Bell className="w-3 h-3" /> Oui</span>
                   ) : (
-                    <span className="flex items-center gap-1 text-slate-300 text-xs"><BellOff className="w-3 h-3" /> Non</span>
+                    <span className="flex items-center gap-1 text-slate-500 text-xs"><BellOff className="w-3 h-3" /> Non</span>
                   )}
                 </td>
-                <td className="p-3">
+                <td className="px-2 py-3">
                   {m.photoConsent === true ? (
                     <span className="flex items-center gap-1 text-violet-600 text-xs"><Camera className="w-3 h-3" /> Oui</span>
                   ) : (
                     <span className="flex items-center gap-1 text-orange-400 text-xs"><CameraOff className="w-3 h-3" /> Non</span>
                   )}
                 </td>
-                <td className="p-3">
+                <td className="px-2 py-3">
                   {!readOnly ? (
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
@@ -970,7 +970,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
                     </span>
                   )}
                 </td>
-                <td className="p-3">
+                <td className="px-2 py-3">
                   <div className="flex gap-1">
                     {!readOnly && m.ok && (
                       <button
@@ -1099,10 +1099,10 @@ function FormerMembersSection({
             <p className="text-sm font-semibold text-red-700">
               Anciens membres non réadhérés ({formerMembers.length})
             </p>
-            <p className="text-xs text-red-400">Personnes supprimées après date limite — à retirer du groupe WhatsApp</p>
+            <p className="text-xs text-red-600">Personnes supprimées après date limite — à retirer du groupe WhatsApp</p>
           </div>
         </div>
-        <span className={`text-red-400 transition-transform ${open ? "rotate-180" : ""}`}>▼</span>
+        <span className={`text-red-600 transition-transform ${open ? "rotate-180" : ""}`}>▼</span>
       </button>
 
       {open && (
@@ -1123,7 +1123,7 @@ function FormerMembersSection({
                       <p className="text-xs text-slate-400">{fm.email} · {fm.type}</p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                      <p className="text-[10px] text-red-400">
+                      <p className="text-[12px] text-red-600">
                         {new Date(fm.removedAt).toLocaleDateString("fr-FR")}
                       </p>
                       {!readOnly && (
@@ -1136,7 +1136,7 @@ function FormerMembersSection({
                             });
                             await onPersist({ ...db, formerMembers: updated });
                           }}
-                          className="text-red-400 hover:text-red-600 transition p-0.5"
+                          className="text-red-600 hover:text-red-600 transition p-0.5"
                           title="Retirer de la liste"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -1183,17 +1183,17 @@ function FicheAdherent({ m, db, readOnly, onClose, onEdit, onRecu, onPaiement, o
   const tshirts = (db.tshirtOrders || []).filter((o) => o.membreId === m.id);
   const jour = (iso?: string) => (iso ? premierDuMois(new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : "");
   const ligne = (titre: string, valeur: React.ReactNode) => (
-    <div className="grid grid-cols-[9rem_1fr] gap-3 py-2 border-b border-[#E3EBF1]"><dt className="text-slate-600 font-bold">{titre}</dt><dd className="min-w-0 break-words">{valeur}</dd></div>
+    <div className="grid grid-cols-[9rem_1fr] gap-3 py-2 border-b border-clair"><dt className="text-slate-600 font-bold">{titre}</dt><dd className="min-w-0 break-words">{valeur}</dd></div>
   );
   return (
     <div className="fixed inset-0 z-[2100] bg-black/40 flex justify-end" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="titre-fiche">
-      <div className="w-full h-full bg-[#F2F6F9] overflow-y-auto shadow-2xl" style={{ maxWidth: "34rem" }} onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 bg-white border-b border-[#D3DEE6] px-5 py-4 flex items-start justify-between gap-3">
+      <div className="w-full h-full bg-slate-50 overflow-y-auto shadow-2xl" style={{ maxWidth: "34rem" }} onClick={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 bg-white border-b border-trait px-5 py-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="titre-fiche" className="font-display text-3xl text-[#0F1B26] leading-none">{m.nom}</h2>
+            <h2 id="titre-fiche" className="font-display text-3xl text-encre leading-none">{m.nom}</h2>
             <p className={`mt-1 font-bold ${m.ok ? "text-[#157A55]" : "text-[#C62828]"}`}>{m.ok ? "Cotisation payée" : m.enAttente ? "Inscription mise de côté" : "Cotisation pas encore payée"}</p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-[#F2F6F9]" aria-label="Fermer la fiche"><X className="w-6 h-6" /></button>
+          <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-50" aria-label="Fermer la fiche"><X className="w-6 h-6" /></button>
         </div>
 
         <div className="p-5 space-y-5">
@@ -1208,8 +1208,8 @@ function FicheAdherent({ m, db, readOnly, onClose, onEdit, onRecu, onPaiement, o
             </div>
           )}
 
-          <section className="bg-white rounded-xl border border-[#D3DEE6] px-4 py-2">
-            <h3 className="font-display text-2xl text-[#0F1B26] pt-2">Coordonnées</h3>
+          <section className="bg-white rounded-xl border border-trait px-4 py-2">
+            <h3 className="font-display text-2xl text-encre pt-2">Coordonnées</h3>
             <dl>
               {ligne("Mail", m.email)}
               {ligne("Téléphone", m.tel || "non renseigné")}
@@ -1223,8 +1223,8 @@ function FicheAdherent({ m, db, readOnly, onClose, onEdit, onRecu, onPaiement, o
           </section>
 
           {!!m.coordonneesModifiees?.length && (
-            <section className="bg-white rounded-xl border border-[#D3DEE6] px-4 py-3">
-              <h3 className="font-display text-2xl text-[#0F1B26]">Changements faits par l&apos;adhérent</h3>
+            <section className="bg-white rounded-xl border border-trait px-4 py-3">
+              <h3 className="font-display text-2xl text-encre">Changements faits par l&apos;adhérent</h3>
               <ul className="mt-2 space-y-1">
                 {m.coordonneesModifiees.map((c, k) => (
                   <li key={k} className="text-slate-700">{jour(c.at)} : {c.champ === "email" ? "mail" : c.champ === "tel" ? "téléphone" : c.champ === "type" ? "catégorie" : "nom"} « {c.avant || "vide"} » → « {c.apres} »</li>
@@ -1233,8 +1233,8 @@ function FicheAdherent({ m, db, readOnly, onClose, onEdit, onRecu, onPaiement, o
             </section>
           )}
 
-          <section className="bg-white rounded-xl border border-[#D3DEE6] px-4 py-3">
-            <h3 className="font-display text-2xl text-[#0F1B26]">Tournois joués</h3>
+          <section className="bg-white rounded-xl border border-trait px-4 py-3">
+            <h3 className="font-display text-2xl text-encre">Tournois joués</h3>
             {tournois.length === 0 ? <p className="text-slate-600 mt-1">Aucun tournoi pour l&apos;instant.</p> : (
               <ul className="mt-2 space-y-1">
                 {tournois.map(({ i, t, saison }) => (
@@ -1248,8 +1248,8 @@ function FicheAdherent({ m, db, readOnly, onClose, onEdit, onRecu, onPaiement, o
           </section>
 
           {tshirts.length > 0 && (
-            <section className="bg-white rounded-xl border border-[#D3DEE6] px-4 py-3">
-              <h3 className="font-display text-2xl text-[#0F1B26]">T-shirts</h3>
+            <section className="bg-white rounded-xl border border-trait px-4 py-3">
+              <h3 className="font-display text-2xl text-encre">T-shirts</h3>
               <ul className="mt-2 space-y-1">
                 {tshirts.map((o) => <li key={o.id} className="text-slate-700">Taille {o.taille}{o.couleur ? `, ${o.couleur}` : ""}{o.nomFloque ? `, floqué « ${o.nomFloque} »` : ""} : <b className={o.paid ? "text-[#157A55]" : "text-[#C62828]"}>{o.paid ? "payé" : "pas encore payé"}</b></li>)}
               </ul>

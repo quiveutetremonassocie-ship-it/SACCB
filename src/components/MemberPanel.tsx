@@ -512,7 +512,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
       {/* 🔧 UN SEUL conteneur scrollable : la carte intérieure. Le wrapper externe ne scrolle
           plus pour éviter le conflit qui obligeait à swiper 2 fois pour naviguer. */}
       <div
-        className="bg-white border border-slate-200 rounded-3xl shadow-2xl p-5 sm:p-7 w-full max-w-2xl max-h-[94vh] overflow-y-auto"
+        className="bg-white rounded-[34px] p-5 sm:p-8 w-full max-w-2xl max-h-[94vh] overflow-y-auto"
         style={{
           WebkitOverflowScrolling: "touch",
           overscrollBehavior: "contain",
@@ -520,18 +520,18 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
       >
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0F1B26] to-emerald-600 flex items-center justify-center">
-              <UserCircle2 className="w-5 h-5 text-white" />
+            <div className="w-12 h-12 rounded-full bg-clair flex items-center justify-center shrink-0">
+              <UserCircle2 className="w-6 h-6 text-fort" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="font-display text-xl tracking-wider text-slate-800">Espace adhérent</h3>
-              <p className="text-xs text-slate-400">Saison {y1}–{y2}</p>
+              <h3 className="text-2xl leading-tight">Espace adhérent</h3>
+              <p className="text-sm">Saison {y1}–{y2}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={logout}
-              className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 transition"
+              className="flex items-center gap-1.5 text-sm font-semibold underline underline-offset-4 min-h-[44px] px-2"
               title="Se déconnecter"
             >
               <LogOut className="w-4 h-4" />
@@ -540,8 +540,8 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
             {onBack && (
               <button
                 onClick={onBack}
-                className="text-slate-400 hover:text-slate-600 transition"
-                title="Fermer"
+                className="w-11 h-11 shrink-0 rounded-full bg-clair hover:bg-encre hover:text-white flex items-center justify-center"
+                title="Fermer" aria-label="Fermer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -552,7 +552,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
         {profils.length > 1 && onChangerProfil && <ChoixPersonne profils={profils} session={session} code={storedCode} onChange={onChangerProfil} />}
 
         {/* 🗂 Onglets de l'espace membre */}
-        <div className="flex gap-1 p-1 mb-6 bg-slate-100 rounded-2xl sticky top-0 z-10">
+        <div className="flex gap-1 p-1 mb-6 bg-clair rounded-full sticky top-0 z-10">
           {([
             ["accueil", "Accueil", UserCircle2],
             ["tournois", "Mes tournois", Trophy],
@@ -561,7 +561,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
             <button
               key={id}
               onClick={() => setOnglet(id)}
-              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 px-1 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${onglet === id ? "bg-white text-[#0F1B26] shadow" : "text-slate-500 hover:text-slate-700"}`}
+              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 px-1 min-h-[46px] rounded-full text-sm sm:text-base font-semibold transition ${onglet === id ? "bg-encre text-white" : "hover:bg-white"}`}
             >
               <Icone className="w-4 h-4 shrink-0" /> {label}
               {id === "tournois" && tournoiEnDirect && <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />}
@@ -588,7 +588,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
           <Link
             href="/admin"
             onClick={onBack}
-            className="group mb-6 block bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white rounded-2xl p-4 shadow-md hover:shadow-lg transition"
+            className="group mb-6 block bg-encre hover:bg-fort text-white rounded-3xl p-4 transition"
           >
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
@@ -596,7 +596,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-sm leading-tight">Accéder à l&apos;admin</p>
-                <p className="text-[11px] text-white/85 leading-tight mt-0.5">
+                <p className="text-[12.5px] text-white/85 leading-tight mt-0.5">
                   Tu devras juste confirmer ton mot de passe
                 </p>
               </div>
@@ -617,13 +617,13 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
               <div className="bg-white border border-amber-300 rounded-xl p-3 mb-1">
                 <p className="text-amber-800 text-xs font-semibold mb-2">Vérifiez vos informations :</p>
                 <div className="space-y-2">
-                  <label className="block text-[11px] text-slate-500">Prénom et nom
+                  <label className="block text-[12.5px] text-slate-500">Prénom et nom
                     <input className="input !text-sm" value={renNom} onChange={(e) => setRenNom(e.target.value)} placeholder={renCharge ? "" : "Chargement…"} />
                   </label>
-                  <label className="block text-[11px] text-slate-500">Adresse mail (sert aussi à vous connecter)
+                  <label className="block text-[12.5px] text-slate-500">Adresse mail (sert aussi à vous connecter)
                     <input className="input !text-sm" type="email" value={renEmail} onChange={(e) => setRenEmail(e.target.value)} />
                   </label>
-                  <label className="block text-[11px] text-slate-500">Téléphone
+                  <label className="block text-[12.5px] text-slate-500">Téléphone
                     <input className="input !text-sm" type="tel" value={renTel} onChange={(e) => setRenTel(e.target.value)} />
                   </label>
                 </div>
@@ -926,24 +926,24 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
             </p>
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-white rounded-xl p-3 text-center border border-slate-100">
-                <p className="text-2xl font-bold text-[#0F1B26]">{personalStats.currentSeason}</p>
-                <p className="text-[10px] uppercase tracking-widest text-slate-500 mt-0.5">Cette saison</p>
+                <p className="text-2xl font-bold text-encre">{personalStats.currentSeason}</p>
+                <p className="text-[12px] uppercase tracking-widest text-slate-500 mt-0.5">Cette saison</p>
               </div>
               <div className="bg-white rounded-xl p-3 text-center border border-slate-100">
-                <p className="text-2xl font-bold text-[#0F1B26]">{personalStats.totalAllTime}</p>
-                <p className="text-[10px] uppercase tracking-widest text-slate-500 mt-0.5">Total tournois</p>
+                <p className="text-2xl font-bold text-encre">{personalStats.totalAllTime}</p>
+                <p className="text-[12px] uppercase tracking-widest text-slate-500 mt-0.5">Total tournois</p>
               </div>
               <div className="bg-white rounded-xl p-3 text-center border border-slate-100">
                 <p className="text-2xl font-bold text-amber-600">
                   {personalStats.wins > 0 && "🥇"} {personalStats.podiums}
                 </p>
-                <p className="text-[10px] uppercase tracking-widest text-slate-500 mt-0.5">
+                <p className="text-[12px] uppercase tracking-widest text-slate-500 mt-0.5">
                   Podium{personalStats.podiums > 1 ? "s" : ""}
                 </p>
               </div>
               <div className="bg-white rounded-xl p-3 text-center border border-slate-100">
                 <p className="text-2xl font-bold text-emerald-600">{personalStats.partners}</p>
-                <p className="text-[10px] uppercase tracking-widest text-slate-500 mt-0.5">
+                <p className="text-[12px] uppercase tracking-widest text-slate-500 mt-0.5">
                   Équipier{personalStats.partners > 1 ? "s différents" : " différent"}
                 </p>
               </div>
@@ -1098,7 +1098,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
                 <a href="/tournois" className="btn-primary !text-xs inline-flex">Voir les prochains tournois</a>
               </div>
             )}
-            <a href="/tournois" className="mt-2 flex items-center justify-center gap-2 text-sm font-semibold text-[#0F1B26] border border-slate-200 rounded-xl py-2.5 hover:bg-slate-50">
+            <a href="/tournois" className="mt-2 flex items-center justify-center gap-2 text-sm font-semibold text-encre border border-slate-200 rounded-xl py-2.5 hover:bg-slate-50">
               <Trophy className="w-4 h-4 text-amber-500" /> S&apos;inscrire à un tournoi <ArrowRight className="w-4 h-4" />
             </a>
           </>
@@ -1150,10 +1150,10 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
           </button>
           {showContact && (
             <form onSubmit={enregistrerContact} className="mt-3 space-y-2">
-              <label className="block text-[11px] text-slate-500">Adresse mail (sert aussi à te connecter)
+              <label className="block text-[12.5px] text-slate-500">Adresse mail (sert aussi à te connecter)
                 <input className="input" type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} required />
               </label>
-              <label className="block text-[11px] text-slate-500">Téléphone
+              <label className="block text-[12.5px] text-slate-500">Téléphone
                 <input className="input" type="tel" value={contactTel} onChange={(e) => setContactTel(e.target.value)} placeholder={telActuel === null ? "Chargement…" : "06 12 34 56 78"} />
               </label>
               {contactMsg && (
@@ -1162,7 +1162,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
               <button type="submit" className="btn-primary w-full !text-sm" disabled={contactLoading || telActuel === null}>
                 {contactLoading ? "Enregistrement..." : "Enregistrer mes coordonnées"}
               </button>
-              <p className="text-[11px] text-slate-400 text-center">Le bureau est prévenu du changement.</p>
+              <p className="text-[12.5px] text-slate-400 text-center">Le bureau est prévenu du changement.</p>
             </form>
           )}
         </div>
@@ -1233,7 +1233,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
               className="flex items-center justify-center gap-2 w-full text-sm font-medium text-slate-700 border border-slate-200 rounded-xl px-4 py-2.5 hover:bg-slate-50 transition"
               title="Génère une procuration si tu ne peux pas être présent(e) à l'Assemblée Générale"
             >
-              <FileSignature className="w-4 h-4 text-[#0F1B26]" />
+              <FileSignature className="w-4 h-4 text-encre" />
               Procuration Assemblée Générale
             </button>
           </div>
@@ -1307,19 +1307,16 @@ function Badge({ nom, type, y1, y2, onCelebrate }: { nom: string; type: string; 
       type="button"
       onClick={onCelebrate}
       aria-label="Faire pleuvoir des confettis 🎉"
-      className="relative max-w-sm mx-auto block w-full text-left bg-gradient-to-br from-[#0F1B26] to-[#0f2440] border-2 border-blue-400/60 rounded-2xl p-6 shadow-2xl shadow-blue-500/20 overflow-hidden cursor-pointer hover:scale-[1.02] active:scale-[0.98] transition-transform"
-    >
-      <div className="absolute -top-10 -right-10 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl" />
-      <div className="font-display text-xl text-blue-400 tracking-widest border-b border-white/10 pb-2 mb-4">
-        MEMBRE OFFICIEL SACCB
-      </div>
-      <div className="text-2xl font-bold uppercase text-white">{nom}</div>
-      <div className="text-xs uppercase tracking-widest text-white/50 mt-1">
+      className="relative max-w-sm mx-auto block w-full text-left qs-carte rounded-[28px] p-6 overflow-hidden cursor-pointer hover:scale-[1.02] active:scale-[0.98] transition-transform"
+    >
+      <div className="text-lg font-semibold mb-3">Membre officiel du SACCB</div>
+      <div className="text-3xl leading-tight font-bold [overflow-wrap:anywhere]">{nom}</div>
+      <div className="text-lg mt-1">
         Saison {y1}–{y2}
       </div>
       <div className="flex items-end justify-between mt-6">
-        <span className="text-xs uppercase tracking-widest text-white/60">{type}</span>
-        <span className="font-display text-lg text-white/70">ST-ADRESSE</span>
+        <span className="text-lg font-semibold">{type}</span>
+        <span className="text-lg font-semibold">Sainte-Adresse</span>
       </div>
     </button>
   );

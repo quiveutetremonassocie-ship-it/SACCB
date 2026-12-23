@@ -209,13 +209,13 @@ export default function FaqAdmin({
               return (
                 <li key={p.id} className="bg-white border border-amber-200 rounded-lg p-3">
                   <p className="text-sm text-slate-800 font-medium mb-1.5">« {p.question} »</p>
-                  <p className="text-[11px] text-slate-500 mb-2 flex items-center gap-1.5 flex-wrap">
+                  <p className="text-[12.5px] text-slate-500 mb-2 flex items-center gap-1.5 flex-wrap">
                     <span><strong>{p.membreNom}</strong></span>
-                    <span className="text-slate-300">·</span>
+                    <span className="text-slate-500">·</span>
                     <a href={`mailto:${p.membreEmail}`} className="text-blue-600 hover:underline inline-flex items-center gap-1">
                       <Mail className="w-3 h-3" />{p.membreEmail}
                     </a>
-                    <span className="text-slate-300">·</span>
+                    <span className="text-slate-500">·</span>
                     <span>{new Date(p.createdAt).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
                   </p>
 
@@ -273,7 +273,7 @@ export default function FaqAdmin({
                           <Save className="w-3.5 h-3.5" /> Publier dans la FAQ
                         </button>
                       </div>
-                      <p className="text-[11px] text-amber-700">
+                      <p className="text-[12.5px] text-amber-700">
                         💡 L&apos;adhérent recevra automatiquement un email avec ta réponse.
                       </p>
                     </div>
@@ -293,7 +293,7 @@ export default function FaqAdmin({
           </p>
           <div className="space-y-3">
             <div>
-              <label className="text-[11px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Question</label>
+              <label className="text-[12.5px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Question</label>
               <input
                 type="text"
                 value={formQuestion}
@@ -304,7 +304,7 @@ export default function FaqAdmin({
               />
             </div>
             <div>
-              <label className="text-[11px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Réponse</label>
+              <label className="text-[12.5px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Réponse</label>
               <textarea
                 value={formAnswer}
                 onChange={(e) => setFormAnswer(e.target.value)}
@@ -313,10 +313,10 @@ export default function FaqAdmin({
                 className="w-full text-sm border border-blue-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 bg-white"
                 maxLength={2000}
               />
-              <p className="text-[10px] text-slate-500 mt-0.5">{formAnswer.length}/2000</p>
+              <p className="text-[12px] text-slate-500 mt-0.5">{formAnswer.length}/2000</p>
             </div>
             <div>
-              <label className="text-[11px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Catégorie (optionnel)</label>
+              <label className="text-[12.5px] uppercase tracking-widest text-slate-500 font-semibold block mb-1">Catégorie (optionnel)</label>
               <input
                 type="text"
                 value={formCategory}
@@ -388,7 +388,7 @@ export default function FaqAdmin({
                   >
                     <p className="text-sm font-semibold text-slate-800 truncate">{item.question}</p>
                     {item.category && (
-                      <span className="inline-block mt-0.5 text-[10px] uppercase tracking-widest text-blue-600 bg-blue-50 border border-blue-200 rounded-full px-1.5 py-0.5 font-semibold">
+                      <span className="inline-block mt-0.5 text-[12px] uppercase tracking-widest text-blue-600 bg-blue-50 border border-blue-200 rounded-full px-1.5 py-0.5 font-semibold">
                         {item.category}
                       </span>
                     )}

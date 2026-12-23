@@ -5,6 +5,7 @@ import { Archive as IconeArchives } from "lucide-react";
 import ArchivesSaisons, { AnciensAdherents } from "./ArchivesSaisons";
 import { X, FileDown, FileSpreadsheet, FileText, QrCode, Download, ExternalLink, Eye, RefreshCw, DatabaseBackup, Upload, Users, Inbox, Mail, Trophy, Receipt, Newspaper, MessageSquare, BookOpen, CalendarCog, ChevronUp, ChevronDown, Send, HelpCircle, Shirt, BarChart3, LayoutDashboard, Menu, ClipboardList, Swords, LifeBuoy, CalendarDays } from "lucide-react";
 import AdminAccueil from "./AdminAccueil";
+import { MerAdmin } from "../decor/Paysage";
 // FileText réutilisé pour Documents officiels (déjà importé ci-dessus)
 import { DB, Membre, getMontantMembre, questionsAGATraiter, questionsBureauATraiter, sommePastilles } from "@/lib/types";
 import { contenuSauvegarde } from "@/lib/fichierSauvegarde";
@@ -379,8 +380,8 @@ export default function AdminPanel({
     { id: "admin-archives", label: "Archives", icon: IconeArchives, groupe: "", visible: true, render: () => (
       <div className="space-y-5">
         <div>
-          <h2 className="font-display text-3xl md:text-4xl text-[#0F1B26] leading-none flex items-center gap-2">
-            <IconeArchives className="w-7 h-7 text-[#007DB0]" aria-hidden="true" /> Archives
+          <h2 className="font-display text-3xl md:text-4xl text-encre leading-none flex items-center gap-2">
+            <IconeArchives className="w-7 h-7 text-fort" aria-hidden="true" /> Archives
           </h2>
           <p className="text-slate-600 mt-2">
             Tout ce qui a été rangé aux changements de saison, saison par saison : adhérents, dépenses, tournois, inter-clubs, t-shirts,
@@ -423,7 +424,7 @@ export default function AdminPanel({
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Tournois">
             {onglets.map(([k, l]) => (
               <button key={k} role="tab" aria-selected={actif === k} onClick={() => setOngletTournois(k)}
-                className={`px-4 min-h-[44px] rounded-[10px] font-bold text-sm border-2 transition-colors ${actif === k ? "bg-[#0F1B26] border-[#0F1B26] text-white" : "bg-white border-[#D3DEE6] text-[#0F1B26] hover:border-[#0F1B26]"}`}>
+                className={`px-4 min-h-[44px] rounded-xl font-bold text-sm border-2 transition-colors ${actif === k ? "bg-encre border-encre text-white" : "bg-white border-trait text-encre hover:border-encre"}`}>
                 {l}
               </button>
             ))}
@@ -627,7 +628,7 @@ export default function AdminPanel({
         if (items.length === 0) return null;
         return (
           <div key={g || "accueil"}>
-            {g && <p className="px-3 mb-1 text-sm text-[#8FA3B3] font-bold">{g}</p>}
+            {g && <p className="px-3 mb-1 text-sm text-white/80 font-semibold">{g}</p>}
             <ul className="space-y-0.5">
               {items.map((it) => {
                 const Icone = it.icon;
@@ -636,11 +637,11 @@ export default function AdminPanel({
                   <li key={it.id}>
                     <button
                       onClick={() => aller(it.id)}
-                      className={`w-full flex items-center gap-3 px-3 min-h-[44px] rounded-[10px] text-[0.95rem] text-left transition-colors ${actif ? "bg-[#00B0F0] text-[#04202E] font-bold" : "text-[#E6EEF4] hover:bg-white/10"}`}
+                      className={`w-full flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-[0.95rem] text-left transition-colors ${actif ? "bg-white text-encre font-bold" : "text-white hover:bg-white/10"}`}
                     >
                       <Icone className="w-4 h-4 shrink-0" />
                       <span className="flex-1 truncate">{it.label}</span>
-                      {!!it.badge && <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">{it.badge > 99 ? "99+" : it.badge}</span>}
+                      {!!it.badge && <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#C62F2A] text-white text-[12.5px] font-bold flex items-center justify-center">{it.badge > 99 ? "99+" : it.badge}</span>}
                     </button>
                   </li>
                 );
@@ -653,20 +654,20 @@ export default function AdminPanel({
   );
 
   const enteteMenu = (
-    <div className="px-5 py-5 flex items-center gap-3 border-b border-white/10">
+    <div className="px-4 pt-5 pb-3 flex items-center gap-3">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.png" alt="" className="w-12 h-12 rounded-lg bg-white" />
+      <img src="/logo.png" alt="" className="w-[74px] h-[54px] object-contain rounded-2xl bg-white p-1.5 shrink-0" />
       <div className="min-w-0">
         <p className="font-display text-2xl leading-none">Admin</p>
-        <p className="text-[11px] text-white/50 truncate">{adminEmail || "Administration"}</p>
+        <p className="text-[12.5px] text-white/80 truncate">{adminEmail || "Administration"}</p>
       </div>
     </div>
   );
 
   return (
-    <div className="admin-shell fixed inset-0 z-[2000] bg-[#F2F6F9] flex">
+    <div className="admin-shell fixed inset-0 z-[2000] bg-slate-50 flex">
       {/* ── Menu latéral (ordinateur) ── */}
-      <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#0F1B26] text-white">
+      <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-encre text-white">
         {enteteMenu}
         {navigation}
         <div className="p-3 border-t border-white/10">
@@ -677,7 +678,7 @@ export default function AdminPanel({
       {/* ── Menu tiroir (téléphone) ── */}
       {menuOuvert && (
         <div className="lg:hidden fixed inset-0 z-[2050] bg-black/50" onClick={() => setMenuOuvert(false)}>
-          <aside className="w-72 max-w-[85vw] h-full flex flex-col bg-[#0F1B26] text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <aside className="w-72 max-w-[85vw] h-full flex flex-col bg-encre text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
             {enteteMenu}
             {navigation}
           </aside>
@@ -686,27 +687,28 @@ export default function AdminPanel({
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* ── Barre du haut ── */}
-        <header className="shrink-0 bg-[#0F1B26] border-b-[3px] border-[#00B0F0] px-3 md:px-6 py-3 flex items-center gap-2 text-white">
-          <button onClick={() => setMenuOuvert(true)} className="lg:hidden relative p-2 rounded-xl hover:bg-white/10 text-white" aria-label={totalPastilles > 0 ? `Menu, ${totalPastilles} nouveauté${totalPastilles > 1 ? "s" : ""}` : "Menu"}>
+        <header className="qs-cap shrink-0 px-3 md:px-6 pt-3 md:pt-5 pb-9 md:pb-14 flex items-center gap-2">
+          <MerAdmin />
+          <button onClick={() => setMenuOuvert(true)} className="rond lg:!hidden relative shrink-0" aria-label={totalPastilles > 0 ? `Menu, ${totalPastilles} nouveauté${totalPastilles > 1 ? "s" : ""}` : "Menu"}>
             <Menu className="w-5 h-5" />
             {totalPastilles > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#0F1B26]">{totalPastilles > 99 ? "99+" : totalPastilles}</span>
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#C62F2A] text-white text-[12px] font-bold flex items-center justify-center">{totalPastilles > 99 ? "99+" : totalPastilles}</span>
             )}
           </button>
-          <div className="flex-1 min-w-0">
-            {courante.groupe && <p className="text-sm text-[#7FD8F8] font-bold">{courante.groupe}</p>}
-            <h2 className="font-display text-2xl md:text-3xl text-white leading-none truncate">{courante.label}</h2>
+          <div className="flex-1 min-w-0 relative">
+            {courante.groupe && <p className="text-sm md:text-lg font-semibold leading-tight">{courante.groupe}</p>}
+            <h2 className="text-[1.6rem] md:text-5xl !text-inherit leading-[1.1] truncate">{courante.label}</h2>
           </div>
           <GlobalSearch db={db} />
           <button
             onClick={manualRefresh}
             disabled={refreshing}
-            className="p-2 rounded-xl hover:bg-white/10 text-white/90"
+            className="rond shrink-0" aria-label="Actualiser"
             title={`Actualiser (dernière mise à jour : ${new Date(lastRefresh).toLocaleTimeString("fr-FR")})`}
           >
             <RefreshCw className={`w-5 h-5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
-          <button onClick={onClose} className="lg:hidden p-2 rounded-xl hover:bg-white/10 text-[#FF8A80]" title="Quitter l'admin">
+          <button onClick={onClose} className="rond lg:!hidden shrink-0" title="Quitter l'admin" aria-label="Quitter l'admin">
             <X className="w-5 h-5" />
           </button>
         </header>
@@ -717,7 +719,7 @@ export default function AdminPanel({
           className="flex-1 overflow-y-auto overflow-x-hidden"
           style={{ WebkitOverflowScrolling: "touch", overscrollBehavior: "contain" }}
         >
-          <div className="max-w-5xl mx-auto p-3 md:p-6 pb-24 md:pb-10 space-y-4">
+          <div className="max-w-6xl mx-auto p-3 md:p-6 pb-24 md:pb-10 space-y-4">
             {readOnly && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-2">
                 <Eye className="w-4 h-4 text-amber-600 shrink-0" />
@@ -802,7 +804,7 @@ export default function AdminPanel({
       {showBackToTop && (
         <button
           onClick={scrollToTop}
-          className="fixed bottom-6 right-6 z-[2100] w-12 h-12 rounded-full bg-gradient-to-br from-[#0F1B26] to-emerald-600 text-white shadow-xl hover:shadow-2xl hover:-translate-y-0.5 transition flex items-center justify-center"
+          className="fixed bottom-6 right-6 z-[2100] w-12 h-12 rounded-full bg-encre hover:bg-fort text-white ring-2 ring-white/60 transition flex items-center justify-center"
           title="Retour en haut"
           aria-label="Retour en haut"
         >

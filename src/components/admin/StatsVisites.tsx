@@ -66,7 +66,7 @@ export default function StatsVisites({
         </div>
         <div className="flex-1 min-w-0">
           <h3 className="font-display text-base md:text-lg tracking-wider text-slate-800">Analytics</h3>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[12.5px] text-slate-500">
             Aujourd&apos;hui <b className="text-purple-600">{today}</b> · 7j <b className="text-violet-600">{last7}</b> · 30j <b className="text-indigo-600">{last30}</b>
           </p>
         </div>
@@ -102,7 +102,7 @@ export default function StatsVisites({
               const pct = Math.round((v / totalDev) * 100);
               return (
                 <div key={k} className="mb-1.5">
-                  <div className="flex justify-between text-[11px] text-slate-600">
+                  <div className="flex justify-between text-[12.5px] text-slate-600">
                     <span className="capitalize">{k}</span><span>{v} ({pct}%)</span>
                   </div>
                   <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -121,7 +121,7 @@ export default function StatsVisites({
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
-      <p className="text-[10px] uppercase tracking-widest text-slate-500 mb-2">{title}</p>
+      <p className="text-[12px] uppercase tracking-widest text-slate-500 mb-2">{title}</p>
       {children}
     </div>
   );
@@ -134,5 +134,5 @@ function Row({ k, v }: { k: string; v: number }) {
   );
 }
 function Empty() {
-  return <p className="text-[11px] text-slate-400 italic">Aucune donnée</p>;
+  return <p className="text-[12.5px] text-slate-400 italic">Aucune donnée</p>;
 }

@@ -43,7 +43,7 @@ export default function LockedAccounts({
         </div>
         <div className="flex-1 min-w-0">
           <h3 className="font-display text-base md:text-lg tracking-wider text-slate-800">Comptes bloqués</h3>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[12.5px] text-slate-500">
             5 tentatives ratées en 15 min = blocage 30 min auto
           </p>
         </div>
@@ -60,7 +60,7 @@ export default function LockedAccounts({
             <li key={l.email} className="flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-mono text-slate-700 truncate">{l.email}</p>
-                <p className="text-[10px] text-rose-600">Débloqué dans {l.minutesLeft} min</p>
+                <p className="text-[12px] text-rose-600">Débloqué dans {l.minutesLeft} min</p>
               </div>
               {!readOnly && (
                 <button

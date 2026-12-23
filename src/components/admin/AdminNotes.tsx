@@ -168,7 +168,7 @@ export default function AdminNotes({
                     {note.content}
                   </p>
                   <div className="flex items-center justify-between mt-2">
-                    <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                    <div className="flex items-center gap-2 text-[12.5px] text-slate-400">
                       <Clock className="w-3 h-3" />
                       <span>{note.author}</span>
                       <span>·</span>

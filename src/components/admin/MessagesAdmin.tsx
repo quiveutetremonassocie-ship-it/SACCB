@@ -257,7 +257,7 @@ export default function MessagesAdmin({
                       <p className="font-medium text-slate-800 text-sm truncate">{m.name}</p>
                       {m.source === "email_reply" && (
                         <span
-                          className="text-[9px] uppercase tracking-widest text-violet-700 bg-violet-100 border border-violet-200 px-1.5 py-0.5 rounded-full font-bold shrink-0"
+                          className="text-[12.5px] uppercase tracking-widest text-violet-700 bg-violet-100 border border-violet-200 px-1.5 py-0.5 rounded-full font-bold shrink-0"
                           title="Réponse par email à un mail envoyé par l'admin"
                         >
                           ✉ Réponse
@@ -265,7 +265,7 @@ export default function MessagesAdmin({
                       )}
                       {suspect && (
                         <span
-                          className="text-[9px] uppercase tracking-widest text-red-700 bg-red-100 border border-red-300 px-1.5 py-0.5 rounded-full font-bold shrink-0"
+                          className="text-[12.5px] uppercase tracking-widest text-red-700 bg-red-100 border border-red-300 px-1.5 py-0.5 rounded-full font-bold shrink-0"
                           title="Ce message contient un lien : très souvent du hameçonnage. Ne clique pas."
                         >
                           ⚠️ Lien suspect
@@ -273,7 +273,7 @@ export default function MessagesAdmin({
                       )}
                       {blocage && (
                         <span
-                          className="text-[9px] uppercase tracking-widest text-slate-700 bg-slate-200 border border-slate-300 px-1.5 py-0.5 rounded-full font-bold shrink-0"
+                          className="text-[12.5px] uppercase tracking-widest text-slate-700 bg-slate-200 border border-slate-300 px-1.5 py-0.5 rounded-full font-bold shrink-0"
                           title={blocage === "adresse" ? "Cette adresse est bloquée" : "Ce domaine est bloqué"}
                         >
                           🚫 Bloqué
@@ -295,7 +295,7 @@ export default function MessagesAdmin({
                   )}
                   {isResponded && (
                     <p
-                      className="text-[11px] text-emerald-700 mt-1 flex items-center gap-1"
+                      className="text-[12.5px] text-emerald-700 mt-1 flex items-center gap-1"
                       title={`Email enregistré : ${m.respondedBy}`}
                     >
                       <User className="w-3 h-3" />
@@ -359,10 +359,10 @@ export default function MessagesAdmin({
                     <div className="space-y-1">
                       {liens.map((l) => (
                         <div key={l} className="flex items-center gap-2 flex-wrap rounded-lg bg-white border border-slate-200 px-2 py-1.5">
-                          <span className="font-mono text-[11px] text-slate-600 break-all flex-1 min-w-0">{l}</span>
+                          <span className="font-mono text-[12.5px] text-slate-600 break-all flex-1 min-w-0">{l}</span>
                           <button
                             onClick={() => ouvrirLien(l)}
-                            className="text-[11px] font-semibold text-red-700 border border-red-300 hover:bg-red-50 rounded px-2 py-1 shrink-0"
+                            className="text-[12.5px] font-semibold text-red-700 border border-red-300 hover:bg-red-50 rounded px-2 py-1 shrink-0"
                           >
                             Ouvrir quand même…
                           </button>
@@ -379,7 +379,7 @@ export default function MessagesAdmin({
                           <span className="text-xs text-slate-600">🚫 {blocage === "adresse" ? "Cette adresse est bloquée" : "Ce domaine est bloqué"}</span>
                           <button
                             onClick={() => debloquer(blocage === "adresse" ? m.email.toLowerCase().trim() : "@" + domaineDe(m.email))}
-                            className="text-[11px] font-semibold text-slate-700 border border-slate-300 hover:bg-slate-100 rounded px-2 py-1"
+                            className="text-[12.5px] font-semibold text-slate-700 border border-slate-300 hover:bg-slate-100 rounded px-2 py-1"
                           >
                             Débloquer
                           </button>
@@ -388,14 +388,14 @@ export default function MessagesAdmin({
                         <>
                           <button
                             onClick={() => bloquer(m, "adresse")}
-                            className="text-[11px] font-semibold text-white bg-slate-700 hover:bg-slate-800 rounded px-2.5 py-1"
+                            className="text-[12.5px] font-semibold text-white bg-slate-700 hover:bg-slate-800 rounded px-2.5 py-1"
                           >
                             🚫 Bloquer cette adresse
                           </button>
                           {domaineBloquable && (
                             <button
                               onClick={() => bloquer(m, "domaine")}
-                              className="text-[11px] font-semibold text-slate-700 border border-slate-300 hover:bg-slate-100 rounded px-2.5 py-1"
+                              className="text-[12.5px] font-semibold text-slate-700 border border-slate-300 hover:bg-slate-100 rounded px-2.5 py-1"
                               title="Utile quand l'expéditeur change de numéro à chaque envoi mais garde le même domaine"
                             >
                               🚫 Bloquer tout @{domaineDe(m.email)}
@@ -416,7 +416,7 @@ export default function MessagesAdmin({
       {bloques.length > 0 && (
         <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3">
           <p className="text-xs font-bold text-slate-700 mb-1">🚫 Expéditeurs bloqués ({bloques.length})</p>
-          <p className="text-[11px] text-slate-500 mb-2">Leurs messages du formulaire de contact sont ignorés : rien n&apos;est enregistré et aucun mail n&apos;est envoyé au bureau. « @domaine » = toutes les adresses de ce domaine.</p>
+          <p className="text-[12.5px] text-slate-500 mb-2">Leurs messages du formulaire de contact sont ignorés : rien n&apos;est enregistré et aucun mail n&apos;est envoyé au bureau. « @domaine » = toutes les adresses de ce domaine.</p>
           <ul className="space-y-1">
             {bloques.map((x) => (
               <li key={x} className="flex items-center justify-between gap-2 text-xs">

@@ -5,15 +5,17 @@ import { Lock, Users, Send, ChevronDown, ChevronUp, Clock } from "lucide-react";
 import { membreQuestionPoser, type QuestionAdherent } from "@/lib/db";
 import type { MemberSession } from "@/lib/useMemberSession";
 import { premierDuMois } from "@/lib/premierDuMois";
+import { Vague } from "./decor/Paysage";
 
 const jour = (d?: string) => (d ? premierDuMois(new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })) : "");
 
 /** Une question et, si le bureau a répondu, sa réponse juste en dessous */
 function CarteQuestion({ q }: { q: QuestionAdherent }) {
   return (
-    <li className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-        {q.mienne && <span className="font-semibold text-[#007DB0]">Ta question</span>}
+    <li>
+     <div className="bg-white rounded-[28px] rounded-bl-lg px-6 py-4 mr-6">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base">
+        {q.mienne && <span className="font-semibold text-fort">Ta question</span>}
         {q.mienne && (
           <span className="inline-flex items-center gap-1">
             {q.publique ? <><Users className="w-3 h-3" /> Pour tous</> : <><Lock className="w-3 h-3" /> Perso</>}
@@ -21,15 +23,16 @@ function CarteQuestion({ q }: { q: QuestionAdherent }) {
         )}
         <span>{jour(q.createdAt)}</span>
       </div>
-      <p className="text-sm text-slate-800 whitespace-pre-wrap mt-1.5">{q.texte}</p>
+      <p className="text-lg leading-snug whitespace-pre-wrap mt-1">{q.texte}</p>
+     </div>
       {q.reponse ? (
-        <div className="mt-3 rounded-xl bg-[#ECF9FE] border-l-4 border-[#00B0F0] px-3 py-2.5">
-          <p className="text-xs font-semibold text-[#007DB0]">Réponse du bureau{q.reponseDate ? ` · ${jour(q.reponseDate)}` : ""}</p>
-          <p className="text-sm text-slate-800 whitespace-pre-wrap mt-0.5">{q.reponse}</p>
+        <div className="mt-1.5 ml-6 rounded-[28px] rounded-br-lg bg-fort text-white px-6 py-4">
+          <p className="text-base font-semibold">Réponse du bureau{q.reponseDate ? ` · ${jour(q.reponseDate)}` : ""}</p>
+          <p className="text-lg leading-snug whitespace-pre-wrap mt-0.5">{q.reponse}</p>
         </div>
       ) : (
         q.mienne && (
-          <p className="mt-2 inline-flex items-center gap-1 text-xs text-amber-700">
+          <p className="mt-2 inline-flex items-center gap-1 text-base text-amber-800">
             <Clock className="w-3 h-3" /> {q.traitee ? "Le bureau l'a lue" : "En attente de réponse du bureau"}
           </p>
         )
@@ -80,24 +83,19 @@ export default function QuestionsBureau({
   }
 
   const choix = (actif: boolean) =>
-    `flex-1 text-left rounded-xl border-2 px-3 py-2.5 transition ${actif ? "border-[#00B0F0] bg-[#ECF9FE]" : "border-slate-200 bg-white hover:border-slate-300"}`;
+    `flex-1 text-left rounded-[20px] border-2 px-4 py-3 transition ${actif ? "border-fort bg-clair ring-2 ring-fort" : "border-slate-400 bg-white hover:border-encre"}`;
 
   return (
-    <section id="questions" className="bg-section-wrap relative">
-      <div className="section-pad relative">
-        <div className="text-center mb-10">
-          <div className="sport-label mb-5">
-            <span className="sport-label-dot" />
-            <span className="sport-label-text text-[#007DB0]">Questions</span>
-          </div>
-          <h2 className="font-display text-4xl md:text-5xl h-display mb-3">Une question au bureau ?</h2>
-          <p className="text-slate-500 max-w-xl mx-auto">Pose ta question ici, à tout moment de l&apos;année. Le bureau te répond par mail.</p>
-        </div>
+    <section id="questions" className="qs-bande clair">
+      <Vague couleur="clair" />
+      <div className="qs-w">
+        <h2 className="qs-h2">Une question au bureau ?</h2>
+        <p className="qs-intro mb-9">Pose ta question ici, à tout moment de l&apos;année. Le bureau te répond par mail.</p>
 
-        <div className="grid lg:grid-cols-[1fr_1fr] gap-5 text-left max-w-5xl mx-auto">
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-5 text-left max-w-5xl mx-auto">
           {/* ── Poser une question ── */}
-          <form onSubmit={envoyer} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 self-start">
-            <label htmlFor="question-bureau" className="font-semibold text-[#0F1B26]">Ta question</label>
+          <form onSubmit={envoyer} className="bg-white rounded-3xl p-5 sm:p-8 self-start">
+            <label htmlFor="question-bureau" className="font-bold text-xl">Ta question</label>
             <textarea
               id="question-bureau"
               className="input w-full min-h-[110px] mt-2"
@@ -107,22 +105,22 @@ export default function QuestionsBureau({
               onChange={(e) => setTexte(e.target.value)}
             />
             <fieldset className="mt-3">
-              <legend className="text-sm font-semibold text-[#0F1B26] mb-2">Qui peut la voir ?</legend>
+              <legend className="text-lg font-semibold mb-2">Qui peut la voir ?</legend>
               <div className="flex flex-col sm:flex-row gap-2">
                 <button type="button" aria-pressed={!publique} onClick={() => setPublique(false)} className={choix(!publique)}>
-                  <span className="flex items-center gap-1.5 font-semibold text-sm text-[#0F1B26]"><Lock className="w-4 h-4" /> Perso</span>
-                  <span className="block text-xs text-slate-500 mt-0.5">Seul le bureau la voit.</span>
+                  <span className="flex items-center gap-1.5 font-bold text-lg"><Lock className="w-4 h-4" /> Perso</span>
+                  <span className="block text-base leading-snug mt-0.5">Seul le bureau la voit.</span>
                 </button>
                 <button type="button" aria-pressed={publique} onClick={() => setPublique(true)} className={choix(publique)}>
-                  <span className="flex items-center gap-1.5 font-semibold text-sm text-[#0F1B26]"><Users className="w-4 h-4" /> Pour tous</span>
-                  <span className="block text-xs text-slate-500 mt-0.5">Elle peut servir aux autres : visible par les adhérents avec la réponse, sans ton nom.</span>
+                  <span className="flex items-center gap-1.5 font-bold text-lg"><Users className="w-4 h-4" /> Pour tous</span>
+                  <span className="block text-base leading-snug mt-0.5">Elle peut servir aux autres : visible par les adhérents avec la réponse, sans ton nom.</span>
                 </button>
               </div>
             </fieldset>
             {message && (
               <p className={`text-sm mt-3 ${message.ok ? "text-emerald-700" : "text-red-600"}`} role="status">{message.texte}</p>
             )}
-            <button type="submit" disabled={envoi} className="btn-primary w-full mt-3 !text-sm disabled:opacity-60">
+            <button type="submit" disabled={envoi} className="btn-primary mt-4 disabled:opacity-60">
               <Send className="w-4 h-4" /> {envoi ? "Envoi…" : "Envoyer ma question"}
             </button>
           </form>
@@ -131,19 +129,19 @@ export default function QuestionsBureau({
           <div className="space-y-5">
             {miennes.length > 0 && (
               <div>
-                <p className="font-semibold text-[#0F1B26] mb-2">Mes questions</p>
+                <p className="font-bold text-2xl mb-3">Mes questions</p>
                 <ul className="space-y-3">{miennes.map((q) => <CarteQuestion key={q.id} q={q} />)}</ul>
               </div>
             )}
             <div>
-              <p className="font-semibold text-[#0F1B26] mb-2">Les questions des adhérents</p>
+              <p className="font-bold text-2xl mb-3">Les questions des adhérents</p>
               {autres.length === 0 ? (
-                <p className="text-sm text-slate-400 bg-white rounded-2xl border border-slate-200 p-4">Aucune question « pour tous » pour l&apos;instant. Les questions des autres adhérents et les réponses du bureau s&apos;afficheront ici.</p>
+                <p className="text-lg bg-white rounded-3xl p-5">Aucune question « pour tous » pour l&apos;instant. Les questions des autres adhérents et les réponses du bureau s&apos;afficheront ici.</p>
               ) : (
                 <>
                   <ul className="space-y-3">{autresVisibles.map((q) => <CarteQuestion key={q.id} q={q} />)}</ul>
                   {autres.length > 3 && (
-                    <button type="button" onClick={() => setToutVoir(!toutVoir)} className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F1B26] px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200">
+                    <button type="button" onClick={() => setToutVoir(!toutVoir)} className="mt-3 btn-ghost">
                       {toutVoir ? <><ChevronUp className="w-4 h-4" /> Voir moins</> : <><ChevronDown className="w-4 h-4" /> Voir les {autres.length - 3} autres questions</>}
                     </button>
                   )}
