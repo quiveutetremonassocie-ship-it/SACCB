@@ -8795,11 +8795,12 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         from: "SACCB <contact@saccb.fr>",
         to: [to],
         attachments: bon.attachments,
-        subject: `${prenom ? prenom + ", " : ""}ton t-shirt du club est arrivé`,
-        text: `${hello}\n\nBonne nouvelle : ton t-shirt SACCB est arrivé chez ${lieu}. Tu peux passer le récupérer dès maintenant.\n\nPrésente au magasin le bon de retrait ${bon.ou}, sur ton téléphone ou imprimé.\n\n${bon.texte}À très vite sur les terrains 🏸\nLe bureau du SACCB`,
+        // Pas « est arrivé » ni « Bonne nouvelle » : Gmail le prenait pour une pub de magasin (« Promotions », essais du 2026-12-23)
+        subject: `${prenom ? prenom + ", " : ""}ton t-shirt t'attend`,
+        text: `${hello}\n\nLe bureau te prévient : ton t-shirt SACCB t'attend chez ${lieu}. Tu peux aller le chercher quand tu veux.\n\nPrésente au magasin le bon de retrait ${bon.ou}, sur ton téléphone ou imprimé.\n\n${bon.texte}À très vite sur les terrains 🏸\nLe bureau du SACCB`,
         html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
           <p>${escapeHtml(hello)}</p>
-          <p>Bonne nouvelle : ton t-shirt SACCB est arrivé chez <strong>${escapeHtml(lieu)}</strong>. Tu peux passer le récupérer dès maintenant.</p>
+          <p>Le bureau te prévient : ton t-shirt SACCB t'attend chez <strong>${escapeHtml(lieu)}</strong>. Tu peux aller le chercher quand tu veux.</p>
           <p style="background: #E6F4FB; border-radius: 10px; padding: 12px 16px;">🎫 <strong>Présente au magasin le bon de retrait ${bon.ou}</strong>, sur ton téléphone ou imprimé.</p>
           ${bon.html}
           <p>À très vite sur les terrains <img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="22" height="22" style="vertical-align: -5px; border: 0;"><br/>Le bureau du SACCB</p>

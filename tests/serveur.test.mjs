@@ -1174,10 +1174,10 @@ test("t-shirts : « arrivés au magasin » ne prévient que les commandes payée
   assert.equal(r.json?.ok, true, r.texte);
   assert.equal(r.json.sent, 1);
   // (filtre sur l’objet : les mails en tâche de fond d’un test précédent peuvent encore arriver)
-  const mails = mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c)).filter((m) => /est arrivé/.test(m.subject));
+  const mails = mailsIntercepte().map((c) => (typeof c === "string" ? JSON.parse(c) : c)).filter((m) => /ton t-shirt t'attend$/.test(m.subject));
   assert.equal(mails.length, 1, "seule la commande payée est prévenue");
   assert.equal(mails[0].to[0].email, "marie.secrete@exemple.fr");
-  assert.match(mails[0].textContent, /arrivé chez Intersport Montivilliers/);
+  assert.match(mails[0].textContent, /t'attend chez Intersport Montivilliers/);
   assert.ok(etat.base.tshirtOrders[0].arriveeNotifieeLe);
   assert.equal(etat.base.tshirtOrders[1].arriveeNotifieeLe, undefined);
   assert.ok(etat.base.adminJournal.some((j) => j.actions.some((a) => /T-shirts arrivés/.test(a))));

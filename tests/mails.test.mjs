@@ -85,6 +85,12 @@ test("les objets gardent leurs petits emojis (souhait du bureau), sans ✅ : à 
   assert.deepEqual(sujets.filter((s) => s.includes("✅")), []);
 });
 
+test("t-shirt arrivé : ni « est arrivé » ni « Bonne nouvelle », que Gmail range dans « Promotions »", () => {
+  const m = tous.find((x) => x.nom === "t-shirt arrivé");
+  assert.equal(m.sujet, "Camille, ton t-shirt t'attend");
+  assert.ok(!/est arrivé|bonne nouvelle/i.test(m.sujet + m.html + m.texte));
+});
+
 test("se désabonner : lien personnel dans l'en-tête de chaque mail, et visible en bas des nouvelles du club seulement", () => {
   for (const m of tous.filter((x) => !x.bureau && !x.parResend)) {
     assert.match(m.entetes["List-Unsubscribe"], /^<http[^>]+\?desabonner=[\w-]{20,}>, <mailto:/, `${m.nom} : en-tête`);
