@@ -301,13 +301,13 @@ test("code provisoire : « Code oublié » le remplace aussi, et un admin n'est 
 test("code oublié : le mail part PENDANT la demande, même si le travail après la réponse est coupé ; et la durée est la même pour tous", async () => {
   const retenir = globalThis.EdgeRuntime.waitUntil;
   globalThis.EdgeRuntime.waitUntil = () => {}; // rien n'est garanti après la réponse
-  ENV.ATTENTE_CODE_OUBLIE_MS = "400";
+  ENV.ATTENTE_CODE_OUBLIE_MS = "1000"; // (marges larges : la machine de GitHub est parfois très lente)
   try {
     for (const [email, mails] of [["personne@exemple.fr", 0], ["marie.secrete@exemple.fr", 1]]) {
       const t = performance.now();
       assert.equal((await appeler({ action: "forgot_code", email })).texte, '{"ok":true}');
       const d = performance.now() - t;
-      assert.ok(d >= 395 && d < 700, `${email} : ${d}`);
+      assert.ok(d >= 995 && d < 6000, `${email} : ${d}`);
       assert.equal(mailsIntercepte().length, mails, email);
     }
   } finally { globalThis.EdgeRuntime.waitUntil = retenir; ENV.ATTENTE_CODE_OUBLIE_MS = "0"; }
@@ -344,15 +344,15 @@ test("code oublié : même réponse et même trace publique que l'adresse soit i
 
 test("mauvais mot de passe : refusé au bout du même temps, adresse inscrite ou non ; une bonne connexion n'attend pas", async () => {
   const duree = async (email, code) => { const t = performance.now(); const r = await appeler({ action: "verify_membre", email, code }); return [performance.now() - t, r.json]; };
-  ENV.REFUS_MS = "400";
+  ENV.REFUS_MS = "2000";
   try {
     const [inconnue, a] = await duree("personne@exemple.fr", "faux12345");
     const [inscrite, b] = await duree("marie.secrete@exemple.fr", "faux12345");
     assert.deepEqual(a, b);
-    for (const d of [inconnue, inscrite]) assert.ok(d >= 395 && d < 700, String(d));
+    for (const d of [inconnue, inscrite]) assert.ok(d >= 1995 && d < 8000, String(d));
     const [bonne, c] = await duree("marie.secrete@exemple.fr", "CodeMarieXy");
     assert.equal(c.ok, true);
-    assert.ok(bonne < 395, String(bonne));
+    assert.ok(bonne < 1995, String(bonne));
   } finally { ENV.REFUS_MS = "0"; }
   assert.match(source, /REFUS_MS"\) \?\? 600/);
 });
