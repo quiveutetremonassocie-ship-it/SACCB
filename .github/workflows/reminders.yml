@@ -7,6 +7,8 @@ on:
     - cron: '7 */2 * * *'
   workflow_dispatch: # permet de lancer manuellement pour tester
 
+permissions: {} # aucun droit sur le dépôt
+
 jobs:
   taches:
     runs-on: ubuntu-latest

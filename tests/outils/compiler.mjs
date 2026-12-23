@@ -19,7 +19,10 @@ export function compiler(src, dest, transformer = (s) => s) {
   // Plusieurs fichiers de tests tournent en même temps : jamais de fichier à moitié écrit
   if (!fs.existsSync(f) || fs.readFileSync(f, "utf8") !== js) {
     fs.writeFileSync(f + "." + process.pid, js);
-    fs.renameSync(f + "." + process.pid, f);
+    for (let i = 0; ; i++) { // (Windows refuse de remplacer un fichier qu'un autre test est en train de lire)
+      try { fs.renameSync(f + "." + process.pid, f); break; }
+      catch (e) { if (i >= 100) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30); }
+    }
   }
   return pathToFileURL(f).href;
 }

@@ -5,6 +5,7 @@ import { CalendarCog, RefreshCw, Lock, Unlock, UserPlus, MessageCircle, Archive,
 import { DB, QUOTA_DEFAULT, SeasonArchive, ADMIN_SECTIONS, ClubConfig, ScheduleSlot, DEFAULT_HORAIRES, getEffectivePrix, getMontantMembre } from "@/lib/types";
 import { adminNotifyNewSeason, adminClassementBwfMaj, adminCopieServeur, adminExportBackup } from "@/lib/db";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
+import { corpsDemande } from "@/lib/db";
 import { AccesInscriptions, prevenirLaListe } from "./DemandesInscription";
 import ArchiveEditModal from "./ArchiveEditModal";
 import { archiverSaison } from "@/lib/archivesSaison";
@@ -460,8 +461,8 @@ export default function SeasonSettings({
           <div className="flex-1">
             <span className="text-sm font-semibold text-slate-800">🔐 Double authentification admin (2FA)</span>
             <p className="text-xs text-slate-600 mt-0.5">
-              Quand activée, chaque connexion admin envoie un code à 6 chiffres par email à saisir avant d&apos;accéder au panneau.
-              Très fortement recommandé pour les comptes ayant tous les droits.
+              Chaque admin confirme un code reçu par email, puis tous les 14 jours sur chaque appareil.
+              Le serveur refuse toute action venant d&apos;un appareil non vérifié, même avec le bon mot de passe.
             </p>
           </div>
         </label>
@@ -937,16 +938,18 @@ export default function SeasonSettings({
           <input
             className="input !text-sm w-24"
             type="text"
-            placeholder="Code"
+            placeholder="Mot de passe"
+            title="10 caractères minimum"
             value={credCode}
             onChange={(e) => setCredCode(e.target.value)}
-            maxLength={20}
+            maxLength={60}
           />
           <button
             onClick={async () => {
               const email = credEmail.trim().toLowerCase();
               const code = credCode.trim();
-              if (!email || !code) { alert("Email et code requis."); return; }
+              if (!email || !code) { alert("Email et mot de passe requis."); return; }
+              if (code.length < 10) { alert("Mot de passe admin : 10 caractères minimum."); return; }
               const current = db.adminCredentials ?? [];
               const newCreds = current.filter((c) => c.email !== email);
               await onPersist({ ...db, adminCredentials: [...newCreds, { email, code, readOnly: credReadOnly }] });
@@ -1506,7 +1509,7 @@ function RibUploadField({
         const res = await fetch(EDGE_FUNCTION_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-          body: JSON.stringify({
+          body: corpsDemande({
             action: "upload_image",
             email: adminEmail,
             code: adminCode,

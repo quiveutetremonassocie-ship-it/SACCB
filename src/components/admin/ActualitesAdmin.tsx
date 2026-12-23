@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { DB, Actualite, ActualiteImage, actualiteImages } from "@/lib/types";
 import { supabaseClient, ACTU_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
+import { corpsDemande } from "@/lib/db";
 import Actualites from "../Actualites";
 import PhotoPeopleModal, { sansAccordPhoto } from "./PhotoPeopleModal";
 import FloutageModal from "./FloutageModal";
@@ -174,7 +175,7 @@ export default function ActualitesAdmin({
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({
+      body: corpsDemande({
         action: "upload_image",
         email: adminEmail,
         code: adminCode,

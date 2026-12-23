@@ -107,6 +107,39 @@ function isAccountLocked(email: string): { locked: boolean; minutesLeft?: number
   return { locked: false };
 }
 
+// 🗄️ Le serveur tourne en plusieurs exemplaires, qui redémarrent souvent : gardés seulement en mémoire, les essais ratés
+// repartiraient de zéro à chaque exemplaire. Ils sont donc aussi rangés dans le stockage privé, et relus toutes les 15 s.
+const COFFRE_ECHECS = "securite/echecs.json";
+type EssaisRates = { fails: number; lockUntil: number; firstFail: number };
+let echecsLusA = 0;
+const echecsRanges = new Set<string>(); // comptes présents dans le fichier
+const essaisRecents = (e: EssaisRates) => e.lockUntil > Date.now() || Date.now() - e.firstFail < 900_000;
+async function chargerEchecs(): Promise<void> {
+  if (Math.abs(Date.now() - echecsLusA) < 15_000) return;
+  echecsLusA = Date.now();
+  const ranges = (await lireCoffre<Record<string, EssaisRates>>(clientCoffre(), COFFRE_ECHECS)) ?? {};
+  echecsRanges.clear();
+  for (const [email, e] of Object.entries(ranges)) {
+    echecsRanges.add(email);
+    if (!essaisRecents(e)) continue;
+    const ici = accountLockMap.get(email);
+    if (!ici || !essaisRecents(ici) || e.fails > ici.fails || e.lockUntil > ici.lockUntil) accountLockMap.set(email, { ...e });
+  }
+}
+let rangementEchecs: Promise<unknown> = Promise.resolve(); // un rangement à la fois
+function rangerEchecs(email: string): void {
+  rangementEchecs = rangementEchecs.then(async () => {
+    const sb = clientCoffre();
+    const ranges = (await lireCoffre<Record<string, EssaisRates>>(sb, COFFRE_ECHECS)) ?? {};
+    const ici = accountLockMap.get(email), la = ranges[email];
+    if (!ici) delete ranges[email];
+    else ranges[email] = la && essaisRecents(la) && (la.fails > ici.fails || la.lockUntil > ici.lockUntil) ? la : ici;
+    await ecrireCoffre(sb, COFFRE_ECHECS, Object.fromEntries(Object.entries(ranges).filter(([, e]) => essaisRecents(e)).slice(-500)));
+    if (ici) echecsRanges.add(email); else echecsRanges.delete(email);
+  }).catch((e) => console.error("[essais ratés]", e));
+  enTacheDeFond(rangementEchecs);
+}
+
 const comptesBloques = new Set<string>(); // comptes qui viennent d'être bloqués (🔔 annoncé au propriétaire si c'est un admin)
 function recordLoginFailure(email: string): void {
   const now = Date.now();
@@ -114,6 +147,7 @@ function recordLoginFailure(email: string): void {
   if (!e || now - e.firstFail > 900_000) {
     // reset la fenêtre toutes les 15 min
     accountLockMap.set(email, { fails: 1, lockUntil: 0, firstFail: now });
+    rangerEchecs(email);
     return;
   }
   e.fails++;
@@ -121,10 +155,12 @@ function recordLoginFailure(email: string): void {
     e.lockUntil = now + 1_800_000; // bloqué 30 min
     comptesBloques.add(email);
   }
+  rangerEchecs(email);
 }
 
 function clearLoginFailures(email: string): void {
   accountLockMap.delete(email);
+  if (echecsRanges.has(email)) rangerEchecs(email);
 }
 
 // 🔒 Accès admin directs (chargement / enregistrement / actions admin) : mêmes protections que la connexion
@@ -146,29 +182,87 @@ function adminEchec(email: string, ip: string): void {
 
 // 🔑 2FA admin par email : stocké en DB (les Edge Functions sont stateless,
 // une map en mémoire ne survit pas entre 2 invocations)
-type TwoFAEntry = { email: string; codeHash: string; expires: number };
-// 🛡️ Token de confiance émis après un 2FA réussi : permet au client (même
-// navigateur) de skipper le 2FA pendant 14 jours. Stocké server-side pour
-// éviter qu'un attaquant ne forge un token.
-type TfaTrust = { email: string; token: string; expires: number };
+type TwoFAEntry = { email: string; codeHash: string; expires: number; essais?: number };
+// 🛡️ APPAREILS VÉRIFIÉS : une fois le code du mail donné, l'appareil reçoit une preuve (valable 14 jours) qu'il joint à
+// CHAQUE demande admin. Sans elle, le bon mot de passe ne suffit pas, même en parlant directement au serveur
+// (avant le 2026-12-23, le code n'était demandé que par l'écran de connexion).
+// La base ne garde que l'empreinte de la preuve : la lire ne permet pas de se faire passer pour l'appareil.
+type TfaTrust = { email: string; empreinte?: string; token?: string; expires: number }; // (token : preuves d'avant le 2026-12-23)
+const APPAREILS_MAX = 8; // par admin : ordinateur, téléphone, appli sur l'écran d'accueil…
 function getTrustList(d: Record<string, unknown>): TfaTrust[] {
   const now = Date.now();
   return ((d.tfaTrusted || []) as TfaTrust[]).filter((t) => t && t.expires > now);
 }
-function isTrustTokenValid(d: Record<string, unknown>, email: string, token: string): boolean {
-  if (!token) return false;
-  return getTrustList(d).some((t) => t.email === email && t.token === token);
+/** Preuve encore valable, au moins pour `reste` millisecondes ? */
+async function appareilVerifie(d: Record<string, unknown>, email: string, token: string, reste = 0): Promise<boolean> {
+  if (!token || token.length > 200) return false;
+  const empreinte = await sha256Hex(token);
+  return getTrustList(d).some((t) => t.email === email && t.expires > Date.now() + reste
+    && (t.empreinte ? constantTimeEqual(t.empreinte, empreinte) : !!t.token && constantTimeEqual(t.token, token)));
+}
+/** Double vérification coupée, ou appareil qui a déjà donné le code du mail */
+async function appareilReconnu(d: Record<string, unknown>, email: string, body: Record<string, unknown>): Promise<boolean> {
+  return d.require2FA !== true || await appareilVerifie(d, email.toLowerCase().trim(), String(body.trustToken || "").trim());
+}
+/** Réponse de refus si le mot de passe est bon mais que l'appareil n'a jamais donné le code du mail (sinon null) */
+async function refusAppareil(d: Record<string, unknown>, email: string, body: Record<string, unknown>, ip: string): Promise<Response | null> {
+  if (await appareilReconnu(d, email, body)) return null;
+  noterBlocage(ip, String(body.action || "admin"), "Double vérification : appareil non vérifié");
+  return json({ ok: false, requires2FA: true, reason: "Cet appareil n'est pas vérifié. Déconnecte-toi, puis reconnecte-toi à l'administration : tu recevras un code par mail." }, 401);
 }
 async function issueTrustToken(d: Record<string, unknown>, email: string): Promise<string> {
-  const token = crypto.randomUUID();
-  const list = getTrustList(d).filter((t) => t.email !== email); // 1 token actif par email
-  list.push({ email, token, expires: Date.now() + 14 * 24 * 60 * 60 * 1000 });
-  d.tfaTrusted = list;
+  const token = crypto.randomUUID() + crypto.randomUUID();
+  const autres = getTrustList(d).filter((t) => t.email !== email);
+  const siens = getTrustList(d).filter((t) => t.email === email).sort((a, b) => a.expires - b.expires).slice(-(APPAREILS_MAX - 1));
+  // 15 jours, mais la connexion redemande un code à partir du 14e : une session ouverte ne se coupe jamais en plein travail
+  d.tfaTrusted = [...autres, ...siens, { email, empreinte: await sha256Hex(token), expires: Date.now() + 15 * 24 * 60 * 60 * 1000 }];
   return token;
 }
-function generate2FACode(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+/** Mot de passe changé : tous les appareils de ce compte devront redonner un code, sauf celui qui vient de le changer */
+async function oublierAppareils(d: Record<string, unknown>, email: string, garder = ""): Promise<void> {
+  const empreinte = garder ? await sha256Hex(garder) : "";
+  d.tfaTrusted = getTrustList(d).filter((t) => t.email !== email.toLowerCase().trim() || (!!garder && (t.empreinte === empreinte || t.token === garder)));
 }
+/** La base sans ce qui sert à reconnaître les appareils et le PC de sauvegarde (jamais dans l'admin ni dans une sauvegarde) */
+function sansAppareils(d: Record<string, unknown>): Record<string, unknown> {
+  const { twoFAPending: _codes, tfaTrusted: _appareils, clePC: _cle, ...reste } = d;
+  return reste;
+}
+/** 6 chiffres tirés par le générateur sûr du système (Math.random se devine) */
+function code6Chiffres(): string {
+  const n = new Uint32Array(1);
+  do crypto.getRandomValues(n); while (n[0] >= 4_294_800_000); // (pas de chiffre plus fréquent qu'un autre)
+  return String(100000 + (n[0] % 900000));
+}
+
+// 🔑 CLÉ DU PC DE SAUVEGARDE : le script de nuit ne peut pas lire un code reçu par mail. Il utilise cette clé à la place du
+// mot de passe. Elle ne sert QU'À télécharger la sauvegarde. Créée dans le Journal par le propriétaire, montrée une seule fois.
+type ClePC = { empreinte?: string; creeLe?: string; utiliseeLe?: string; fermee?: boolean };
+const PREFIXE_CLE_PC = "sauv_";
+// Tant que la clé n'a jamais servi, l'ancienne méthode du PC (mot de passe seul) reste acceptée pour ne pas rater de sauvegarde.
+// Elle se ferme toute seule à la première sauvegarde faite avec la clé, et de toute façon à cette date.
+const FIN_SAUVEGARDE_SANS_CLE = Date.parse("2027-01-10T00:00:00Z");
+const clePCDe = (d: Record<string, unknown>): ClePC => (isPlainObject(d.clePC) ? d.clePC as ClePC : {});
+async function clePCValide(d: Record<string, unknown>, cle: string): Promise<boolean> {
+  const { empreinte } = clePCDe(d);
+  return !!empreinte && cle.startsWith(PREFIXE_CLE_PC) && cle.length < 200 && constantTimeEqual(empreinte, await sha256Hex(cle));
+}
+const ancienneSauvegardeAcceptee = (d: Record<string, unknown>) => !clePCDe(d).utiliseeLe && !clePCDe(d).fermee && Date.now() < FIN_SAUVEGARDE_SANS_CLE;
+
+// 🔒 Longueur des nouveaux mots de passe (les anciens, plus courts, continuent de marcher)
+const CODE_MIN = 8, CODE_MIN_ADMIN = 10;
+function codeTropCourt(d: Record<string, unknown>, email: string, code: string): string {
+  const min = estAdminSite(d, email) ? CODE_MIN_ADMIN : CODE_MIN;
+  return code.length < min ? `Le mot de passe doit contenir au moins ${min} caractères${min === CODE_MIN_ADMIN ? " (compte administrateur)" : ""}.` : "";
+}
+
+/** Ce qui part vers Google Sheets : jamais les mots de passe (même chiffrés), les accès admin ni le journal */
+function pourSheets(d: Record<string, unknown>): Record<string, unknown> {
+  const { adminJournal: _j, securiteBlocages: _b, adminCredentials: _a, adminLoginLog: _l, ...reste } = sansAppareils(d);
+  const propres = (v: unknown) => Array.isArray(v) ? v.map((x) => isPlainObject(x) ? (({ code: _c, resetTokenHash: _h, resetTokenExpires: _e, ...r }) => r)(x) : x) : v;
+  return { ...reste, ...(reste.membres ? { membres: propres(reste.membres) } : {}), ...(reste.demandesInscription ? { demandesInscription: propres(reste.demandesInscription) } : {}) };
+}
+const SUPER_ADMINS = ["gabin.binay@gmail.com", "hernancm68@hotmail.com"];
 function get2FAList(currentData: Record<string, unknown>): TwoFAEntry[] {
   const list = (currentData.twoFAPending || []) as TwoFAEntry[];
   // Purge automatique des entrées expirées
@@ -1439,6 +1533,7 @@ async function findAdminCredByCredentials(
   code: string
 ): Promise<{ email: string; code: string; readOnly?: boolean; permissions?: string[] } | undefined> {
   const lowerEmail = email.toLowerCase();
+  if (isAccountLocked(lowerEmail.trim()).locked) return undefined; // 🔒 trop de codes faux : même le bon est refusé
   for (const c of creds) {
     if (String(c.email || "").toLowerCase() !== lowerEmail) continue;
     if (await verifyCode(c.code, code)) return c;
@@ -1615,7 +1710,7 @@ function nettoyerContactBloques(brut: unknown): string[] {
 function envoyerSauvegardeMail(brevoKey: string, d: Record<string, unknown>, to: string, m: { fichier: string; sujet: string; titre: string; intro: string; note: string }): Promise<Response> {
   const n = (x: unknown) => (Array.isArray(x) ? x.length : 0);
   const membres = n(d.membres), tournois = n(d.config_tournois);
-  const { twoFAPending: _codes, tfaTrusted: _appareils, ...copie } = d; // (connexions admin en cours : inutiles dans une sauvegarde)
+  const copie = sansAppareils(d);
   return sendBrevo(brevoKey, {
     from: "SACCB <contact@saccb.fr>",
     to: [to],
@@ -1791,7 +1886,8 @@ async function alerteConnexionProprietaire(ip: string, userAgent: string): Promi
 
 async function checkAdminAuth(
   body: Record<string, unknown>,
-  d: Record<string, unknown>
+  d: Record<string, unknown>,
+  { sansAppareil = false } = {} // (ancienne sauvegarde du PC seulement, voir CLÉ DU PC)
 ): Promise<Response | null> {
   const email = String(body.adminEmail || body.email || "").toLowerCase().trim();
   const code = String(body.adminCode || body.code || "").trim();
@@ -1818,6 +1914,9 @@ async function checkAdminAuth(
   // 🚨 Verrou d'urgence (après la vérification du code : on ne révèle rien à un inconnu)
   const verrou = refusVerrou(d, email, ip, String(body.action || ""));
   if (verrou) return verrou;
+  // 🔐 Le mot de passe ne suffit pas : il faut aussi un appareil vérifié
+  const appareil = sansAppareil ? null : await refusAppareil(d, email, body, ip);
+  if (appareil) return appareil;
   // 🔒 Admin « lecture seule » : vérifié ICI, côté serveur (pas seulement par les écrans de l'admin)
   const entree = adminEmailEntries.find((e) => e.email === email);
   const lectureSeule = (validAdminCred as { readOnly?: boolean } | undefined)?.readOnly === true || entree?.readOnly === true;
@@ -1851,7 +1950,7 @@ function sectionInterdite(d: Record<string, unknown>, email: string, section: st
   return s === undefined || s.includes(section) ? null : json({ ok: false, reason: "Ton compte admin n'a pas accès à cette partie." }, 403);
 }
 // 🔒 Tenu par le serveur seul : un admin ne peut ni l'effacer ni l'inventer, et une vieille sauvegarde ne le remplace pas
-const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "lastBackupExport", "sauvegardePC", "sauvegardeSecours"];
+const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
 const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
 // Données sensibles et section d'admin requise pour les modifier
 const SECTION_DE_LA_CLE: Record<string, string> = {
@@ -3212,6 +3311,7 @@ async function traiter(req: Request): Promise<Response> {
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }
+  if (body.code || body.adminCode || body.oldCode) await chargerEchecs(); // 🔒 essais ratés vus par les autres exemplaires du serveur
 
   // ─── WEBHOOK HELLOASSO (notification automatique de paiement) ───
   // HelloAsso envoie un payload avec eventType, pas de champ "action"
@@ -3487,7 +3587,7 @@ async function traiter(req: Request): Promise<Response> {
       if (sheetsWebhook) {
         fetch(sheetsWebhook, {
           method: "POST",
-          body: JSON.stringify(currentData),
+          body: JSON.stringify(pourSheets(currentData)),
         }).catch(() => {});
       }
     }
@@ -3670,7 +3770,7 @@ async function traiter(req: Request): Promise<Response> {
       moi = lecteur?.membre;
       adherent = lecteur?.membre.ok === true;
       const codeLecteur = sanitize(String(body.code || ""));
-      if (!adherent && codeLecteur) {
+      if (!adherent && codeLecteur && await appareilReconnu(d, emailLecteur, body)) {
         adherent = !!(await findAdminCredByCredentials((d.adminCredentials || []) as { email: string; code: string }[], emailLecteur, codeLecteur));
       }
     }
@@ -3754,7 +3854,7 @@ async function traiter(req: Request): Promise<Response> {
               category: "Mon compte",
               order: 1,
               question: "Comment changer mon code personnel ?",
-              answer: "Connecte-toi à ton espace adhérent, ouvre « Mon compte », puis clique sur « Changer mon code personnel ». Tu devras saisir ton ancien code et choisir le nouveau (4 caractères minimum).",
+              answer: "Connecte-toi à ton espace adhérent, ouvre « Mon compte », puis clique sur « Changer mon code personnel ». Tu devras saisir ton ancien code et choisir le nouveau (8 caractères minimum).",
             },
             {
               id: "faq-seed-3",
@@ -4165,29 +4265,32 @@ async function traiter(req: Request): Promise<Response> {
 
       // 🛡️ Si le client envoie un trust token valide → on saute le 2FA
       // (ré-auth depuis le même navigateur dans les 14 jours suivant le 1er 2FA)
-      if (trustToken && isTrustTokenValid(currentData, email, trustToken)) {
+      if (await appareilVerifie(currentData, email, trustToken, 24 * 3_600_000)) {
         issuedTrustToken = trustToken; // on renvoie le même au client
         return null;
       }
 
       const brevoKey = Deno.env.get("BREVO_API_KEY");
-      if (!brevoKey) return null; // si pas d'email service, on skip pour pas bloquer
+      if (!brevoKey) return json({ ok: false, reason: "Le code de connexion ne peut pas être envoyé (service mail non configuré)." }, 503);
 
       // Pas de code fourni OU demande explicite de renvoi → on génère + envoie
       if (!code2fa || resend2FA) {
-        const newCode = generate2FACode();
+        const newCode = code6Chiffres();
         set2FAEntry(currentData, email, await hashCode(newCode));
         // Persister immédiatement (sinon une autre invocation ne verra pas le code)
         await saveDB(currentData);
+        let parti = false;
         try {
-          await sendBrevo(brevoKey, {
+          const envoi = await sendBrevo(brevoKey, {
             from: "SACCB <contact@saccb.fr>",
             to: [email],
             subject: `Code de connexion admin SACCB : ${newCode}`,
             html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px"><h2 style="color:#1e3a5f">🔐 Code de connexion</h2><p>Votre code à usage unique pour accéder au panneau admin :</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px;text-align:center;background:#f1f5f9;padding:16px;border-radius:8px">${newCode}</p><p style="color:#64748b;font-size:13px">Ce code est valable 10 minutes. Si vous n'êtes pas à l'origine de cette connexion, changez immédiatement votre mot de passe et prévenez le bureau.</p></div>`,
             text: `Votre code de connexion admin SACCB : ${newCode}\nValable 10 minutes.`,
           });
-        } catch { /* best-effort */ }
+          parti = envoi.ok;
+        } catch { /* dit à l'écran */ }
+        if (!parti) return json({ ok: false, requires2FA: true, reason: "Le mail avec le code n'est pas parti. Réessaie dans une minute avec « Renvoyer »." });
         return json({ ok: false, requires2FA: true, reason: resend2FA ? "Nouveau code envoyé par email." : "Un code de connexion a été envoyé à votre email. Saisissez-le pour continuer." });
       }
       // Code fourni → on vérifie depuis la DB
@@ -4197,6 +4300,11 @@ async function traiter(req: Request): Promise<Response> {
       }
       const ok2fa = await verifyCode(entry.codeHash, code2fa);
       if (!ok2fa) {
+        // 5 essais par code, comptés dans la base : ensuite il faut en demander un nouveau
+        entry.essais = (entry.essais ?? 0) + 1;
+        if (entry.essais >= 5) delete2FAEntry(currentData, email);
+        else currentData.twoFAPending = [...get2FAList(currentData).filter((e) => e.email !== email), entry];
+        await saveDB(currentData);
         recordLoginFailure(email);
         return json({ ok: false, requires2FA: true, reason: "Code 2FA incorrect." });
       }
@@ -4361,6 +4469,8 @@ async function traiter(req: Request): Promise<Response> {
     const email = sanitize(String(body.email || "")).toLowerCase();
     const code = sanitize(String(body.code || ""));
     if (!email || !code) return json({ ok: false, reason: "Identifiants manquants." }, 400);
+    const bloque = adminBloque(email, ip);
+    if (bloque) return bloque;
 
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
@@ -4379,6 +4489,8 @@ async function traiter(req: Request): Promise<Response> {
     if (!adminEmails.includes(email) && !validAdminCred) return json({ ok: false, reason: "Accès non autorisé." });
     const verrouFetch = refusVerrou(d, email, ip, "admin_fetch"); // 🚨 verrou d'urgence
     if (verrouFetch) return verrouFetch;
+    const appareilFetch = await refusAppareil(d, email, body, ip); // 🔐 double vérification
+    if (appareilFetch) return appareilFetch;
 
     const adminEmailEntry = adminEmailEntries.find((e) => e.email === email);
     const isReadOnly = validAdminCred?.readOnly === true || adminEmailEntry?.readOnly === true;
@@ -4406,11 +4518,13 @@ async function traiter(req: Request): Promise<Response> {
     }));
 
     // Normalise adminEmails en format objet (compat ancien format string[])
-    const { adminJournal: _journal, securiteBlocages: _blocages, ...dSansJournal } = d;
+    const { adminJournal: _journal, securiteBlocages: _blocages, ...dSansJournal } = sansAppareils(d);
     const normalizedData = {
       ...dSansJournal,
       // 🕵️ Le journal des actions admin n'est envoyé qu'au propriétaire du site
       ...(email === JOURNAL_PROPRIETAIRE ? { adminJournal: d.adminJournal ?? [], securiteBlocages: d.securiteBlocages ?? [] } : {}),
+      // 🔑 Clé du PC : seulement ses dates, et seulement pour le propriétaire
+      ...(email === JOURNAL_PROPRIETAIRE ? { clePC: { creee: !!clePCDe(d).empreinte, creeLe: clePCDe(d).creeLe, utiliseeLe: clePCDe(d).utiliseeLe } } : {}),
       adminEmails: adminEmailEntries,
       ...(d.demandesInscription ? { demandesInscription: demandesInscription(d).map(({ code: _code, ...x }) => x) } : {}),
       membres: maskedMembres,
@@ -4433,7 +4547,7 @@ async function traiter(req: Request): Promise<Response> {
     const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
     if (droitsAdmin(currentData, qui).sections !== undefined) return json({ ok: false, reason: "Réservé aux admins à accès complet." }, 403);
     const motif = body.motif === "reinitialisation" ? "avant-reinitialisation" : "avant-nouvelle-saison";
-    const { adminJournal: _j, securiteBlocages: _sb, ...copie } = currentData;
+    const { adminJournal: _j, securiteBlocages: _sb, ...copie } = sansAppareils(currentData);
     const maintenant = new Date().toISOString();
     const chemin = `${maintenant.slice(0, 19).replace(/[T:]/g, "-")}_${motif}.json`;
     const octets = new TextEncoder().encode(JSON.stringify({ ok: true, exportedAt: maintenant, motif, data: copie }));
@@ -4447,25 +4561,54 @@ async function traiter(req: Request): Promise<Response> {
     return json({ ok: true, chemin });
   }
 
+  // ─── ACTION: 🔑 Clé du PC de sauvegarde (propriétaire seul) : en créer une, ou la supprimer ───
+  if (action === "admin_cle_pc") {
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = String(body.adminEmail || body.email || "").toLowerCase().trim();
+    if (qui !== JOURNAL_PROPRIETAIRE) return json({ ok: false, reason: "Réservé au propriétaire du site." }, 403);
+    const avant = clePCDe(d);
+    const fermee = avant.fermee === true || !!avant.utiliseeLe; // la clé a déjà servi une fois : le mot de passe seul ne sera plus jamais accepté
+    let cle = "";
+    if (body.op === "creer") {
+      cle = PREFIXE_CLE_PC + b64u(crypto.getRandomValues(new Uint8Array(32)));
+      d.clePC = { empreinte: await sha256Hex(cle), creeLe: new Date(Date.now()).toISOString(), ...(fermee ? { fermee } : {}) };
+    } else if (body.op === "supprimer") {
+      d.clePC = { fermee: true };
+    } else return json({ ok: false, reason: "Opération inconnue." }, 400);
+    d.adminJournal = noterJournal(d.adminJournal, qui, ip, [cle ? "🔑 Clé du PC de sauvegarde créée" : "🔑 Clé du PC de sauvegarde supprimée"]);
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    return json({ ok: true, cle: cle || undefined });
+  }
+
   if (action === "admin_export_backup") {
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
     const currentData = data.data as Record<string, unknown>;
-    const authError = await checkAdminAuth({ ...body, __ip: ip }, currentData);
-    if (authError) return authError;
-    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    // 🔑 Le PC de sauvegarde donne sa clé à la place du mot de passe ; tout le reste passe par la double vérification
+    const parLePC = !adminBloque("cle-du-pc", ip) && await clePCValide(currentData, String(body.adminCode || body.code || "").trim());
+    if (!parLePC) {
+      const script = !req.headers.get("origin"); // (un navigateur envoie toujours « Origin »)
+      const authError = await checkAdminAuth({ ...body, __ip: ip }, currentData, { sansAppareil: script && ancienneSauvegardeAcceptee(currentData) });
+      if (authError) return authError;
+    }
+    const qui = parLePC ? JOURNAL_PROPRIETAIRE : sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
     // 🔒 Sauvegarde complète (codes chiffrés, factures, fichiers) : admins à accès complet uniquement
     if (droitsAdmin(currentData, qui).sections !== undefined) return json({ ok: false, reason: "La sauvegarde complète est réservée aux admins à accès complet." }, 403);
     // 🕵️ Le journal ne sort que pour le propriétaire du site
-    const { adminJournal: _j, securiteBlocages: _sb, ...sansJournal } = currentData;
-    const exporte: Record<string, unknown> = { ...(qui === JOURNAL_PROPRIETAIRE ? currentData : sansJournal) };
+    const { adminJournal: _j, securiteBlocages: _sb, ...sansJournal } = sansAppareils(currentData);
+    const exporte: Record<string, unknown> = { ...(qui === JOURNAL_PROPRIETAIRE ? sansAppareils(currentData) : sansJournal) };
     // 💾 Chaque sauvegarde téléchargée est notée au journal (permet de vérifier la sauvegarde de nuit)
     const noterSauvegarde = async () => {
       try {
-        currentData.adminJournal = noterJournal(currentData.adminJournal, qui, ip, ["💾 Sauvegarde complète téléchargée"]);
+        currentData.adminJournal = noterJournal(currentData.adminJournal, qui, ip, [parLePC ? "💾 Sauvegarde complète téléchargée par le PC (avec sa clé)" : "💾 Sauvegarde complète téléchargée"]);
         currentData.lastBackupExport = new Date(Date.now()).toISOString();
         // 🌙 Sauvegarde de nuit du PC : c'est un script, pas un navigateur (aucun en-tête « Origin »)
-        if (!req.headers.get("origin")) currentData.sauvegardePC = currentData.lastBackupExport;
+        if (parLePC || !req.headers.get("origin")) currentData.sauvegardePC = currentData.lastBackupExport;
+        if (parLePC) currentData.clePC = { ...clePCDe(currentData), utiliseeLe: currentData.lastBackupExport }; // l'ancienne méthode est fermée
         await saveDB(currentData);
       } catch { /* la sauvegarde passe avant tout */ }
     };
@@ -4527,6 +4670,8 @@ async function traiter(req: Request): Promise<Response> {
     const currentData = data.data as Record<string, unknown>;
     const authError = await checkAdminAuth({ ...body, __ip: ip }, currentData);
     if (authError) return authError;
+    const quiRestaure = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    if (droitsAdmin(currentData, quiRestaure).sections !== undefined) return json({ ok: false, reason: "La restauration est réservée aux admins à accès complet." }, 403);
 
     const newData = body.backupData as Record<string, unknown> | undefined;
     if (!newData || typeof newData !== "object") {
@@ -4552,6 +4697,9 @@ async function traiter(req: Request): Promise<Response> {
       const reunies = [...sauvees, ...listeDe(currentData, cle).filter((x) => !sauvees.some((y) => String(y.id) === String(x.id)))];
       if (reunies.length > 0) newData[cle] = reunies;
     }
+    // 🔐 Un fichier (même trafiqué) ne coupe pas la double vérification, et ne donne pas d'accès admin sauf à un super-administrateur
+    if (currentData.require2FA === true) newData.require2FA = true;
+    if (!SUPER_ADMINS.includes(quiRestaure)) for (const cle of ["adminEmails", "adminCredentials"]) if (currentData[cle] === undefined) delete newData[cle]; else newData[cle] = currentData[cle];
     // 🕵️ Une restauration ne doit pas effacer le journal : on garde l'actuel et on la note
     newData.adminJournal = noterJournal(currentData.adminJournal, sanitize(String(body.email || "")).toLowerCase(), ip, ["♻️ Base restaurée depuis une sauvegarde"]);
     const { error: updateError } = await saveDB(newData);
@@ -4571,6 +4719,8 @@ async function traiter(req: Request): Promise<Response> {
     const code = sanitize(String(body.code || ""));
     let newData = body.data as Record<string, unknown>;
     if (!email || !code || !newData) return json({ ok: false, reason: "Données manquantes." }, 400);
+    const bloque = adminBloque(email, ip);
+    if (bloque) return bloque;
 
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
@@ -4588,6 +4738,8 @@ async function traiter(req: Request): Promise<Response> {
     if (!adminEmails.includes(email) && !validAdminCredSave) return json({ ok: false, reason: "Accès non autorisé." });
     const verrouSave = refusVerrou(d, email, ip, "admin_save"); // 🚨 verrou d'urgence
     if (verrouSave) return verrouSave;
+    const appareilSave = await refusAppareil(d, email, body, ip); // 🔐 double vérification
+    if (appareilSave) return appareilSave;
 
     // 🔒 Lecture seule et sections autorisées : vérifiées par le serveur, pas seulement par l'écran
     const droits = droitsAdmin(d, email);
@@ -4605,7 +4757,6 @@ async function traiter(req: Request): Promise<Response> {
     }
 
     // Seuls les super-admins peuvent modifier la liste adminEmails (ajout/suppression)
-    const SUPER_ADMINS = ["gabin.binay@gmail.com", "hernancm68@hotmail.com"];
     const currentAdminEmailSet = JSON.stringify(adminEmailEntries.map((e) => e.email).sort());
     const newAdminEmailSet = JSON.stringify(parseAdminEmails((newData.adminEmails as unknown[] || [])).map((e) => e.email).sort());
     if (currentAdminEmailSet !== newAdminEmailSet && !SUPER_ADMINS.includes(email)) {
@@ -4621,6 +4772,15 @@ async function traiter(req: Request): Promise<Response> {
       const { _rev: _rm, ...m } = newData;
       const { _rev: _rt, ...t } = d;
       newData = merge3(b, m, t) as Record<string, unknown>;
+    }
+
+    // 🔐 Double vérification et comptes admin : seul un super-administrateur peut y toucher (l'écran les cache déjà aux autres)
+    const superAdmin = SUPER_ADMINS.includes(email);
+    const coupeA2F = d.require2FA === true && newData.require2FA !== true;
+    if (coupeA2F && !superAdmin) return json({ ok: false, reason: "Seul un super-administrateur peut couper la double vérification." }, 403);
+    const comptesAdmin = (v: unknown) => (Array.isArray(v) ? v : []).filter(isPlainObject).map(({ code, _codeHashed: _h, ...c }) => ({ ...c, change: !!code && !isHashedCode(String(code)) }));
+    if (!superAdmin && !sameValue(comptesAdmin(adminCredentialsCheck).map((c) => ({ ...c, change: false })), comptesAdmin(newData.adminCredentials))) {
+      return json({ ok: false, reason: "Seul un super-administrateur peut modifier les comptes admin." }, 403);
     }
 
     // 🔒 SÉCURITÉ : préserver les codes hashés et hasher les nouveaux codes en clair
@@ -4640,8 +4800,11 @@ async function traiter(req: Request): Promise<Response> {
       } else if (!isHashedCode(c)) {
         // Nouveau code en clair → hasher avant sauvegarde
         m.code = await hashCode(c);
+      } else {
+        // Code déjà chiffré : celui de la base fait foi (un code chiffré ne vient jamais de l'écran)
+        const old = oldMembresMap.get(String(m.id || ""));
+        if (old) m.code = old.code;
       }
-      // Sinon : code déjà hashé, on garde tel quel
       // 👀 Date de visite : tenue par le serveur seul (le client ne peut ni l'effacer ni l'inventer)
       const ancienne = oldMembresMap.get(String(m.id || ""));
       if (ancienne?.vuLe) m.vuLe = ancienne.vuLe;
@@ -4661,11 +4824,19 @@ async function traiter(req: Request): Promise<Response> {
         const old = oldAdminCredsMap.get(String(c.email || "").toLowerCase());
         if (old) c.code = old.code;
       } else if (!isHashedCode(v)) {
+        if (v.length < CODE_MIN_ADMIN || codeTropFacile(v, String(c.email || ""))) return json({ ok: false, reason: `Mot de passe admin trop simple : au moins ${CODE_MIN_ADMIN} caractères.` }, 400);
         c.code = await hashCode(v);
+      } else {
+        c.code = oldAdminCredsMap.get(String(c.email || "").toLowerCase())?.code ?? ""; // un code déjà chiffré ne vient jamais de l'écran
       }
     }
 
     for (const cle of [...CLES_DU_SERVEUR, ...LISTES_DU_SERVEUR]) if (d[cle] === undefined) delete newData[cle]; else newData[cle] = d[cle];
+    for (const c of newAdminCreds) { // mot de passe d'un admin changé : ses appareils doivent redonner un code
+      const avant = oldAdminCredsMap.get(String(c.email || "").toLowerCase());
+      if (avant && avant.code !== c.code) await oublierAppareils(newData, String(c.email || ""), String(c.email || "").toLowerCase() === email ? String(body.trustToken || "") : "");
+    }
+    if (coupeA2F) alerterProprietaire(d, "problemes", "🚨 Double vérification coupée", `${email} vient de couper la double vérification des admins. Si ce n'est pas voulu, réactive-la dans les paramètres.`, "a2f", "", true);
     // 🚫 Expéditeurs bloqués : format vérifié côté serveur (jamais un domaine de messagerie très répandu)
     if (newData.contactBloques !== undefined) newData.contactBloques = nettoyerContactBloques(newData.contactBloques);
 
@@ -4704,7 +4875,7 @@ async function traiter(req: Request): Promise<Response> {
     if (sheetsWebhookSync) {
       fetch(sheetsWebhookSync, {
         method: "POST",
-        body: JSON.stringify({ ...newData, adminJournal: undefined }),
+        body: JSON.stringify(pourSheets(newData)),
       }).catch((e) => console.warn("[admin_save] Sheets sync failed:", e));
     }
 
@@ -4765,6 +4936,9 @@ async function traiter(req: Request): Promise<Response> {
       return json({ ok: false, connexion: true, reason: grouped ? `${nom} est déjà inscrit(e) avec une adhésion active !` : "Une adhésion active existe déjà pour ces informations. Connectez-vous à votre espace adhérent ou contactez l'association." });
     }
 
+    // 🔒 Nouveau mot de passe : 8 caractères. (Un adhérent qui renouvelle tape son mot de passe actuel, même plus court.)
+    if (fiches.length === 0 && code.length < CODE_MIN) return json({ ok: false, reason: `Choisissez un mot de passe d'au moins ${CODE_MIN} caractères.` }, 400);
+
     // 🔒 Adresse déjà connue : il faut son mot de passe. Sinon un inconnu pourrait changer le nom et le mot de passe d'un
     // adhérent pas encore à jour, ou se greffer sur son compte (un paiement valide toutes les fiches de la même adresse).
     const aProuver = fiche ? [fiche] : [...fiches, ...demandes.filter(cetteAdresse)];
@@ -4786,7 +4960,7 @@ async function traiter(req: Request): Promise<Response> {
 
     const versSheets = () => { // Webhook Google Sheets (fire and forget)
       const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
-      if (sheetsWebhook) fetch(sheetsWebhook, { method: "POST", body: JSON.stringify(d) }).catch(() => {});
+      if (sheetsWebhook) fetch(sheetsWebhook, { method: "POST", body: JSON.stringify(pourSheets(d)) }).catch(() => {});
     };
     const resume = `${nom} (${remiseDemandee ? "tarif réduit demandé" : type}), ${paymentMethod === "online" ? "paiement en ligne" : "virement"}.`;
 
@@ -5003,10 +5177,10 @@ async function traiter(req: Request): Promise<Response> {
     if (authError) return authError;
 
     const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
-    if (sheetsWebhook && body.data) {
+    if (sheetsWebhook && isPlainObject(body.data)) {
       fetch(sheetsWebhook, {
         method: "POST",
-        body: JSON.stringify(body.data),
+        body: JSON.stringify(pourSheets(body.data)),
       }).catch(() => {});
     }
     return json({ ok: true });
@@ -5089,7 +5263,7 @@ async function traiter(req: Request): Promise<Response> {
     if (sheetsWebhook) {
       fetch(sheetsWebhook, {
         method: "POST",
-        body: JSON.stringify(currentData),
+        body: JSON.stringify(pourSheets(currentData)),
       }).catch(() => {});
     }
 
@@ -6075,7 +6249,7 @@ async function traiter(req: Request): Promise<Response> {
     if (!email) return json({ ok: false, reason: "Adhérent sans email." });
 
     // 🔒 Nouveau code aléatoire à 6 chiffres + hash + flag codeJustReset
-    const newPlainCode = String(Math.floor(100000 + Math.random() * 900000));
+    const newPlainCode = code6Chiffres();
     membres[membreIdx] = { ...membre, code: await hashCode(newPlainCode), codeJustReset: true };
     currentData.membres = membres;
     const { error: saveErr } = await saveDB(currentData);
@@ -6125,7 +6299,6 @@ async function traiter(req: Request): Promise<Response> {
     const token = String(body.token || "").trim();
     const newCode = sanitize(String(body.newCode || ""));
     if (!/^[0-9a-f]{64}$/i.test(token)) return json({ ok: false, reason: "Lien invalide." }, 400);
-    if (newCode.length < 4) return json({ ok: false, reason: "Le code doit contenir au moins 4 caractères." }, 400);
 
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
@@ -6143,7 +6316,9 @@ async function traiter(req: Request): Promise<Response> {
       return json({ ok: false, reason: "Ce lien a expiré ou a déjà été utilisé. Refaites une demande « Code oublié ? »." });
     }
     const adresse = String(targets[0].email || "").toLowerCase();
-    if (codeTropFacile(newCode, adresse)) return json({ ok: false, reason: MSG_CODE_FACILE }, 400); // le lien reste valable
+    const court = codeTropCourt(currentData, adresse, newCode);
+    if (court) return json({ ok: false, reason: court }, 400); // le lien reste valable
+    if (codeTropFacile(newCode, adresse)) return json({ ok: false, reason: MSG_CODE_FACILE }, 400);
     const hashedNew = await hashCode(newCode);
     for (const m of targets) {
       m.code = hashedNew;
@@ -6152,6 +6327,7 @@ async function traiter(req: Request): Promise<Response> {
       delete m.codeJustReset;
     }
     currentData.membres = membres;
+    await oublierAppareils(currentData, adresse);
     const { error: saveErr } = await saveDB(currentData);
     if (saveErr) return json({ ok: false, reason: "Erreur serveur." }, 500);
     clearLoginFailures(adresse);
@@ -6327,7 +6503,7 @@ async function traiter(req: Request): Promise<Response> {
       const quoi = [changeNom && "nom", changeEmail && "adresse mail", changeTel && "téléphone"].filter(Boolean).join(", ");
       alerterProprietaire(d, "adherents", "✏️ Coordonnées modifiées", `${cible.nom} a changé : ${quoi}.`, `coordonnees-${cible.id}`, email);
       const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
-      if (sheetsWebhook) fetch(sheetsWebhook, { method: "POST", body: JSON.stringify(d) }).catch(() => {});
+      if (sheetsWebhook) fetch(sheetsWebhook, { method: "POST", body: JSON.stringify(pourSheets(d)) }).catch(() => {});
     }
 
     // 🎫 Nouvelle adresse = nouveau jeton de session (l'adresse est dedans)
@@ -6340,7 +6516,7 @@ async function traiter(req: Request): Promise<Response> {
     const newCode = sanitize(String(body.newCode || ""));
 
     if (!email || !oldCode || !newCode) return json({ ok: false, reason: "Champs manquants." }, 400);
-    if (newCode.length < 4) return json({ ok: false, reason: "Le mot de passe doit contenir au moins 4 caractères." }, 400);
+    if (newCode.length < CODE_MIN) return json({ ok: false, reason: `Le mot de passe doit contenir au moins ${CODE_MIN} caractères.` }, 400);
     if (codeTropFacile(newCode, String(body.email || ""))) return json({ ok: false, reason: MSG_CODE_FACILE }, 400);
 
     const { data, error } = await loadDB();
@@ -6357,6 +6533,13 @@ async function traiter(req: Request): Promise<Response> {
     const membre = await findMembreOuAdmin(membres, email, oldCode);
 
     if (!adminCred && !membre) return json({ ok: false, reason: "Email ou code actuel incorrect." });
+    if (estAdminSite(currentData, email)) {
+      const refus = await refusAppareil(currentData, email, body, ip); // 🔐 un mot de passe admin volé ne permet pas de le changer
+      if (refus) return refus;
+      const court = codeTropCourt(currentData, email, newCode);
+      if (court) return json({ ok: false, reason: court }, 400);
+      await oublierAppareils(currentData, email, String(body.trustToken || ""));
+    }
 
     // 🔒 SÉCURITÉ : hasher le nouveau code avant stockage
     const hashedNew = await hashCode(newCode);
@@ -6734,7 +6917,7 @@ async function traiter(req: Request): Promise<Response> {
 
     // 🔒 SÉCURITÉ : on génère TOUJOURS un nouveau code aléatoire pour l'envoi de bienvenue
     // (les codes en base sont hashés, on ne peut plus les récupérer)
-    const membreCode = String(Math.floor(100000 + Math.random() * 900000));
+    const membreCode = code6Chiffres();
     membres[membreIdx] = { ...membre, code: await hashCode(membreCode) };
     currentData.membres = membres;
     await saveDB(currentData);
@@ -7661,7 +7844,7 @@ async function traiter(req: Request): Promise<Response> {
       let fiche = session && String(session.membre.email || "").toLowerCase() === email ? session.membre : undefined;
       // Ancienne session admin (id « admin-… ») : avec le bon code admin, on retrouve la fiche par email
       const sessionCode = sanitize(String(body.code || ""));
-      if (!fiche && sessionCode && (await findAdminCredByCredentials(adminCredentials, email, sessionCode))) {
+      if (!fiche && sessionCode && await appareilReconnu(d, email, body) && (await findAdminCredByCredentials(adminCredentials, email, sessionCode))) {
         const fiches = membres.filter((m) => String(m.email || "").toLowerCase() === email);
         fiche = fiches.find((m) => m.ok === true) || fiches[0];
       }
@@ -7731,6 +7914,9 @@ async function traiter(req: Request): Promise<Response> {
 
     if (!validAdminCredImg && !validMembreImg) return json({ ok: false, reason: "Identifiants incorrects." }, 401);
     if (!adminEmailsImg.includes(email) && !validAdminCredImg) return json({ ok: false, reason: "Accès non autorisé." }, 403);
+    const refusImg = refusVerrou(dImg, email, ip, "upload_image") ?? await refusAppareil(dImg, email, body, ip); // 🚨 verrou, 🔐 double vérification
+    if (refusImg) return refusImg;
+    if (droitsAdmin(dImg, email).lectureSeule) return json({ ok: false, reason: "Compte admin en lecture seule : modification impossible." }, 403);
 
     // 🔒 SÉCURITÉ : limite la taille du base64 à ~27MB (= ~20MB de fichier décodé)
     const MAX_BASE64_LENGTH = 27_000_000;
@@ -8416,7 +8602,8 @@ async function traiter(req: Request): Promise<Response> {
     const m = [...membres, ...demandesInscription(d)].find((x) => String(x.id) === membreId && String(x.email || "").toLowerCase() === email);
     // Code d'adhérent de la fiche, ou code admin du même email (admin qui est aussi étudiant)
     const adminCreds = (d.adminCredentials || []) as { email: string; code: string }[];
-    const autorise = !!m && ((await verifyCode(m.code as string, code)) || !!(await findAdminCredByCredentials(adminCreds, email, code)));
+    const autorise = !!m && !isAccountLocked(email).locked && ((await verifyCode(m.code as string, code)) || !!(await findAdminCredByCredentials(adminCreds, email, code)));
+    if (m && !autorise) recordLoginFailure(email);
     if (!m || !autorise) return json({ ok: false, reason: "Identifiants incorrects." }, 403);
 
     const path = `${membreId}/${Date.now()}-${fileName}`;
@@ -8761,128 +8948,10 @@ async function traiter(req: Request): Promise<Response> {
   // ⏰ ANCIENNE ACTION désactivée : envoi programmé des brouillons.
   // Désormais on ne supporte que les brouillons manuels (pas de programmation).
   // Si un éventuel workflow cron externe appelle encore cette action, on répond
-  // simplement {ok:true, sent:0} pour ne pas casser. Le code complet est conservé
-  // pour pouvoir réactiver facilement si besoin un jour.
+  // simplement {ok:true, sent:0} pour ne pas casser. (Le code d'envoi a été retiré le
+  // 2026-12-23 : il restait appelable par n'importe qui, sans mot de passe.)
   if (action === "cron_send_scheduled_drafts") {
     return json({ ok: true, sent: 0, disabled: true });
-  }
-
-  // ⚠️ CODE INACTIF — ancien envoi programmé, conservé pour référence
-  // (jamais exécuté car l'action est interceptée juste au-dessus)
-  if (action === "__DISABLED_cron_send_scheduled_drafts__") {
-    const { data, error } = await loadDB();
-    if (error || !data) return json({ ok: false, reason: "DB error" }, 500);
-    const d = data.data as Record<string, unknown>;
-    const drafts = (d.emailDrafts || []) as Array<Record<string, unknown>>;
-    const now = Date.now();
-    const dueDrafts = drafts.filter((x) =>
-      x.scheduledAt && new Date(String(x.scheduledAt)).getTime() <= now
-    );
-    if (dueDrafts.length === 0) return json({ ok: true, sent: 0 });
-
-    const brevoKey = Deno.env.get("BREVO_API_KEY");
-    if (!brevoKey) return json({ ok: false, reason: "BREVO_API_KEY missing" }, 500);
-
-    const membres = (d.membres || []) as Array<Record<string, unknown>>;
-    let sentDrafts = 0;
-    const remainingDrafts = drafts.filter((x) => !dueDrafts.some((dd) => dd.id === x.id));
-
-    for (const draft of dueDrafts) {
-      try {
-        const draftSubject = String(draft.subject || "");
-        const draftBody = String(draft.body || "");
-        const draftMode = String(draft.targetMode || "");
-        const draftCustomIds = (draft.customMembreIds as string[]) || [];
-        const draftExtra = (draft.extraEmails as string[]) || [];
-        const variant = String(draft.variant || "default") as "urgent" | "annonce" | "bonne_nouvelle" | "info" | "default";
-
-        // Reconstruction de la liste de destinataires (même logique que admin_send_email)
-        let recipients: string[] = [];
-        if (draftMode === "all") {
-          recipients = membres.map((m) => String(m.email || "")).filter(Boolean);
-        } else if (draftMode === "paid") {
-          recipients = membres.filter((m) => m.ok === true).map((m) => String(m.email || "")).filter(Boolean);
-        } else if (draftMode === "unpaid") {
-          recipients = membres.filter((m) => m.ok !== true).map((m) => String(m.email || "")).filter(Boolean);
-        } else if (draftMode === "news") {
-          recipients = membres.filter((m) => m.ok === true && m.newsOptIn !== false).map((m) => String(m.email || "")).filter(Boolean);
-        } else if (draftMode === "custom") {
-          recipients = draftCustomIds
-            .map((id) => String(membres.find((m) => m.id === id)?.email || ""))
-            .filter(Boolean);
-        }
-        recipients = [...recipients, ...draftExtra.map((e) => String(e || "").toLowerCase().trim()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))];
-        recipients = Array.from(new Set(recipients.map((e) => e.toLowerCase().trim()))).filter(Boolean);
-
-        if (recipients.length === 0) {
-          console.warn(`[cron_send] draft ${draft.id}: no recipients, skipping`);
-          continue;
-        }
-
-        // Variant config simplifié pour le cron (équivalent du admin_send_email)
-        const variantConfig: Record<string, { headerBg: string; subjectPrefix: string; badge: string | null }> = {
-          urgent: { headerBg: "linear-gradient(135deg, #dc2626 0%, #991b1b 100%)", subjectPrefix: "🚨 URGENT — ", badge: '<div style="display:inline-block;background:#fee2e2;color:#991b1b;padding:6px 14px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:14px;">⚠️ Annonce importante</div>' },
-          annonce: { headerBg: "linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%)", subjectPrefix: "📢 ", badge: '<div style="display:inline-block;background:#dbeafe;color:#1e3a5f;padding:6px 14px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:14px;">📢 Annonce</div>' },
-          bonne_nouvelle: { headerBg: "linear-gradient(135deg, #059669 0%, #047857 100%)", subjectPrefix: "🎉 ", badge: '<div style="display:inline-block;background:#d1fae5;color:#065f46;padding:6px 14px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:14px;">🎉 Bonne nouvelle</div>' },
-          info: { headerBg: "linear-gradient(135deg, #64748b 0%, #475569 100%)", subjectPrefix: "ℹ️ ", badge: '<div style="display:inline-block;background:#f1f5f9;color:#475569;padding:6px 14px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:14px;">ℹ️ Information</div>' },
-          default: { headerBg: "#1e3a5f", subjectPrefix: "", badge: null },
-        };
-        const vc = variantConfig[variant] || variantConfig.default;
-        const finalSubject = (vc.subjectPrefix + draftSubject.trim()).slice(0, 300);
-
-        let totalSent = 0;
-        for (const email of recipients) {
-          await sendBrevo(brevoKey, {
-            from: "SACCB <contact@saccb.fr>",
-            to: [email],
-            subject: finalSubject,
-            text: `${draftBody.replace(/<[^>]+>/g, "")}\n\n--\nSACCB - Sainte-Adresse Club Compétition Badminton\ncontact@saccb.fr · saccb.fr`,
-            html: `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-              <div style="background: ${vc.headerBg}; padding: 24px; border-radius: 12px 12px 0 0; display: flex; align-items: center;">
-                <img src="https://saccb.fr/logo.png" alt="SACCB" width="56" height="56" style="background: white; border-radius: 12px; padding: 4px; display: block; margin-right: 16px;" />
-                <div><h1 style="color: white; margin: 0; font-size: 24px;">SACCB</h1><p style="color: rgba(255,255,255,0.7); margin: 4px 0 0;">Sainte-Adresse Club Compétition Badminton</p></div>
-              </div>
-              <div style="background: #f8fafc; padding: 24px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0;">
-                ${vc.badge || ""}
-                <div style="color: #1f2937; line-height: 1.6; white-space: pre-wrap; font-size: 15px;">${draftBody}</div>
-                <table cellpadding="0" cellspacing="0" border="0" style="margin-top: 24px; padding-top: 14px; border-top: 1px solid #e2e8f0; width: 100%;">
-                  <tr>
-                    <td style="vertical-align: middle; padding-right: 12px; width: 44px;">
-                      <img src="https://saccb.fr/logo.png" alt="SACCB" width="44" height="44" style="display: block; border-radius: 8px;" />
-                    </td>
-                    <td style="vertical-align: middle;">
-                      <p style="margin: 0; color: #1e3a5f; font-weight: 700; font-size: 13px;">SACCB</p>
-                      <p style="margin: 0; color: #64748b; font-size: 11px;">Sainte-Adresse Club Compétition Badminton</p>
-                      <p style="margin: 4px 0 0; color: #94a3b8; font-size: 11px;"><a href="mailto:contact@saccb.fr" style="color: #1e3a5f; text-decoration: none;">contact@saccb.fr</a> · <a href="https://saccb.fr" style="color: #1e3a5f; text-decoration: none;">saccb.fr</a></p>
-                    </td>
-                  </tr>
-                </table>
-              </div>
-            </div>`,
-          }).then((res) => { if (res.ok) totalSent++; }).catch(() => {});
-          await sleep(EMAIL_THROTTLE_MS);
-        }
-
-        // Log dans l'historique
-        await logEmailToHistory(supabaseAdmin, {
-          type: "manual_scheduled",
-          subject: finalSubject,
-          body: draftBody.slice(0, 5000),
-          recipients,
-          sentBy: String(draft.createdBy || "system"),
-          status: totalSent === recipients.length ? "sent" : totalSent > 0 ? "partial" : "failed",
-          sentCount: totalSent,
-        });
-        sentDrafts++;
-      } catch (err) {
-        console.warn(`[cron_send] draft ${draft.id} failed:`, err);
-      }
-    }
-
-    // Met à jour la DB en retirant les brouillons consommés
-    d.emailDrafts = remainingDrafts;
-    await saveDB(d);
-    return json({ ok: true, sent: sentDrafts });
   }
 
   // 📑 [ADMIN] Crée ou met à jour un document officiel

@@ -155,8 +155,8 @@ export default function MemberLoginModal({
   async function submitChangeCode(e: React.FormEvent) {
     e.preventDefault();
     setChangeError("");
-    if (newCode.length < 4) {
-      setChangeError("Le code doit contenir au moins 4 caractères.");
+    if (newCode.length < 8) {
+      setChangeError("Le code doit contenir au moins 8 caractères.");
       return;
     }
     if (newCode !== newCode2) {
@@ -353,7 +353,7 @@ export default function MemberLoginModal({
         {view === "changeCode" && (
           <>
             <p className="text-xs text-slate-400 mb-5">
-              Choisissez un nouveau code personnel (minimum 4 caractères). Vous l&apos;utiliserez à chaque connexion.
+              Choisissez un nouveau code personnel (minimum 8 caractères). Vous l&apos;utiliserez à chaque connexion.
             </p>
             <form onSubmit={submitChangeCode} className="space-y-3">
               <input
@@ -362,7 +362,7 @@ export default function MemberLoginModal({
                 placeholder="Nouveau code"
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value)}
-                minLength={4}
+                minLength={8}
                 required
                 autoFocus
               />
@@ -372,7 +372,7 @@ export default function MemberLoginModal({
                 placeholder="Confirmer le nouveau code"
                 value={newCode2}
                 onChange={(e) => setNewCode2(e.target.value)}
-                minLength={4}
+                minLength={8}
                 required
               />
               {changeError && (

@@ -10,6 +10,9 @@ on:
     paths:
       - ".github/mails-de-test.txt"
 
+permissions:
+  contents: read
+
 jobs:
   envoyer:
     runs-on: ubuntu-latest

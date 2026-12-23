@@ -648,7 +648,7 @@ export default function Inscription({
                             <input
                               className="input !text-sm pr-10"
                               type={showCodePerso[idx] ? "text" : "password"}
-                              placeholder="Mot de passe (min. 4 caractères)"
+                              placeholder="Mot de passe (8 caractères ou plus)"
                               minLength={4}
                               value={p.code || ""}
                               onChange={(e) => updatePersonne(idx, "code", e.target.value)}
@@ -739,7 +739,7 @@ export default function Inscription({
                       <input
                         className="input pr-10"
                         type={showCode ? "text" : "password"}
-                        placeholder="Minimum 4 caractères"
+                        placeholder="8 caractères ou plus"
                         minLength={4}
                         value={sharedCode}
                         onChange={(e) => setSharedCode(e.target.value)}

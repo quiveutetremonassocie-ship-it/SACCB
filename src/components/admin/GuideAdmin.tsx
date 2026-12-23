@@ -108,7 +108,7 @@ export default function GuideAdmin() {
           <AutoItem icon={<Shield className="w-4 h-4 text-red-600" />} title="🔒 Verrouillage après 5 mauvais essais"
             desc="Après 5 codes faux en 15 min, le compte est bloqué 30 min. Tu peux débloquer depuis Réglages → Statistiques → Comptes bloqués." />
           <AutoItem icon={<Shield className="w-4 h-4 text-red-600" />} title="🔐 Double vérification (2FA)"
-            desc="Les admins confirment un code reçu par mail tous les 14 jours. Entre-temps, seul le code personnel est demandé." />
+            desc="Chaque admin confirme un code reçu par mail tous les 14 jours, sur chaque appareil. Sans ce code, le mot de passe seul ne donne accès à rien : le serveur refuse." />
         </div>
       </Section>
 

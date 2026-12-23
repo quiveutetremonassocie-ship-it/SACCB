@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, Trash2, Copy, Check, RefreshCw, ExternalLink, Upload, ChevronDown, ChevronUp, Lock, Unlock, ClipboardList } from "lucide-react";
 import { DB, InterClub, InterClubClub, INTERCLUB_NIVEAUX, getEffectiveConfig, joueursCourts } from "@/lib/types";
 import { EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
+import { corpsDemande } from "@/lib/db";
 import { adminInterneNotifier } from "@/lib/db";
 import InterclubLiveAdmin from "./InterclubLiveAdmin";
 import { imprimerQrCodes } from "@/lib/interclubQr";
@@ -363,7 +364,7 @@ export default function InterclubsAdmin({
       const res = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-        body: JSON.stringify({
+        body: corpsDemande({
           action: "upload_image", email: adminEmail, code: adminCode, fileData: btoa(bin),
           fileName: file.name.replace(/[^a-zA-Z0-9._-]/g, "_"), contentType: file.type || "image/jpeg",
           bucket: "actualities", pathPrefix: "interclub",

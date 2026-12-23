@@ -847,7 +847,8 @@ test("verrou d'urgence : seul le propriétaire peut le poser, et il est noté da
 test("verrou d'urgence actif : les autres admins sont coupés partout (lecture, écriture, actions, connexion), le propriétaire et le public non", async () => {
   ajouterProprietaire();
   etat.base.require2FA = true;
-  await appeler({ action: "admin_verrou_admin", email: PROPRIO.email, code: PROPRIO.code, actif: true });
+  etat.base.tfaTrusted = [{ email: PROPRIO.email, token: "appareil-du-proprietaire", expires: Date.now() + 86_400_000 * 5 }];
+  await appeler({ action: "admin_verrou_admin", email: PROPRIO.email, code: PROPRIO.code, actif: true, trustToken: "appareil-du-proprietaire" });
   assert.equal(etat.base.verrouAdmin.actif, true);
   const ecritures = etat.ecrituresMembres;
   const membresAvant = JSON.stringify(etat.base.membres);
@@ -882,7 +883,7 @@ test("verrou d'urgence actif : les autres admins sont coupés partout (lecture, 
   assert.deepEqual(mailsIntercepte(), [], "pas de code de connexion envoyé pendant le verrou");
 
   // Le propriétaire garde l'accès
-  const proprio = await appeler({ action: "admin_fetch", email: PROPRIO.email, code: PROPRIO.code });
+  const proprio = await appeler({ action: "admin_fetch", email: PROPRIO.email, code: PROPRIO.code, trustToken: "appareil-du-proprietaire" });
   assert.equal(proprio.json?.ok, true, proprio.texte);
   assert.equal(proprio.json.data.verrouAdmin.actif, true);
   // Le site public et l'espace adhérent continuent de marcher

@@ -6,6 +6,8 @@ on:
     - cron: '0 6 * * *'
   workflow_dispatch: # Permet de lancer manuellement si besoin
 
+permissions: {} # aucun droit sur le dépôt
+
 jobs:
   cleanup:
     runs-on: ubuntu-latest

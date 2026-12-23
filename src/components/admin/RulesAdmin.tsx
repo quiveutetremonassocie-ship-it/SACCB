@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { ScrollText, Save, Check, Upload, FileText, X } from "lucide-react";
 import { DB } from "@/lib/types";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
+import { corpsDemande } from "@/lib/db";
 
 export default function RulesAdmin({
   db,
@@ -65,7 +66,7 @@ export default function RulesAdmin({
         const res = await fetch(EDGE_FUNCTION_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-          body: JSON.stringify({
+          body: corpsDemande({
             action: "upload_image",
             email: adminEmail,
             code: adminCode,

@@ -5,6 +5,7 @@ import { FileText, Plus, Trash2, Pencil, Save, X, ChevronUp, ChevronDown, Downlo
 import type { DB, OfficialDoc } from "@/lib/types";
 import { adminOfficialDocSave, adminOfficialDocDelete, adminOfficialDocReorder } from "@/lib/db";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
+import { corpsDemande } from "@/lib/db";
 
 const TYPE_LABELS: Record<string, string> = {
   rapport_financier: "📊 Rapport financier",
@@ -103,7 +104,7 @@ export default function OfficialDocsAdmin({
         const res = await fetch(EDGE_FUNCTION_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-          body: JSON.stringify({
+          body: corpsDemande({
             action: "upload_image",
             email: adminEmail,
             code: adminCode,

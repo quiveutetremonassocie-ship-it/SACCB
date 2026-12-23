@@ -9,6 +9,9 @@ on:
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -25,7 +28,7 @@ jobs:
         run: npm ci && npm test
 
       - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1, figé : une version piratée ne pourrait pas s'installer toute seule
         with:
           version: latest
           # Sans ce jeton, GitHub refuse parfois de donner la dernière version (trop de demandes) et rien n'est installé

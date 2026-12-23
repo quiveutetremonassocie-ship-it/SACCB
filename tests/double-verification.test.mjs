@@ -1,0 +1,244 @@
+// 🔐 Double vérification exigée par le serveur, clé du PC de sauvegarde, essais ratés (fausses données, rien ne part).
+import { test, before, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { demarrer, appeler, avancerHorloge, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
+import { ADMIN, baseDeTest, chiffrer } from "./outils/donnees.mjs";
+import { RACINE } from "./outils/compiler.mjs";
+
+const PROPRIO = { email: "gabin.binay@gmail.com", code: "CodeProprio77" };
+const J = 86_400_000;
+const REFUS = /pas vérifié/;
+const source = fs.readFileSync(path.join(RACINE, "supabase/functions/public-api/index.ts"), "utf8");
+
+before(async () => { await demarrer(); });
+beforeEach(() => {
+  avancerHorloge(3_600_000); // les blocages du test précédent sont finis
+  etat.base = { ...baseDeTest(), require2FA: true, adminEmails: [ADMIN.email, PROPRIO.email] };
+  etat.base.adminCredentials.push({ email: PROPRIO.email, code: chiffrer(PROPRIO.code) });
+  etat.appelsExterieurs = []; etat.fichiers = {}; etat.mailsReussis = true;
+});
+
+const connexion = (qui, plus = {}) => appeler({ action: "verify_membre", email: qui.email, code: qui.code, ...plus });
+const codeDuMail = () => mailsIntercepte().map((m) => String(m.subject).match(/admin SACCB : (\d{6})/)?.[1]).filter(Boolean).at(-1);
+/** Se connecte comme sur le site : mot de passe, code du mail, et renvoie la preuve de l'appareil */
+async function verifier(qui) {
+  assert.equal((await connexion(qui)).json.requires2FA, true);
+  const r = await connexion(qui, { code2fa: codeDuMail() });
+  assert.equal(r.json.ok, true, r.texte);
+  assert.ok(r.json.trustToken);
+  return r.json.trustToken;
+}
+const admin = (qui, action, plus = {}) => appeler({ action, email: qui.email, code: qui.code, adminEmail: qui.email, adminCode: qui.code, ...plus });
+const sansVersion = (b) => { const { _rev, tfaTrusted, twoFAPending, securiteBlocages, ...r } = b; return JSON.stringify(r); };
+
+test("un mot de passe admin volé ne donne accès à RIEN sans le code du mail : aucune des actions admin, même en parlant directement au serveur", async () => {
+  const actions = [...new Set([...source.matchAll(/action === "([a-z_0-9]+)"/g)].map((m) => m[1]))].filter((a) => a.startsWith("admin_")
+    || ["notify_membres", "notify_new_season", "notify_new_poll", "notify_engagement_open", "send_report_to_members", "send_backup_email", "sync_sheets", "clear_email_history", "delete_email_log", "send_confirmation", "send_welcome", "upload_image"].includes(a));
+  assert.ok(actions.length > 50, String(actions.length));
+  const avant = sansVersion(etat.base);
+  for (const action of actions) for (const preuve of [undefined, "inventee", "x".repeat(300)]) {
+    if (action === "admin_export_backup") continue; // (la sauvegarde du PC a son propre test)
+    const r = await admin(PROPRIO, action, {
+      trustToken: preuve, op: "creer", actif: true, membreId: "m-marie", targetEmail: "x@exemple.fr", confirmRestore: true, backupData: { membres: [] }, data: { ...structuredClone(etat.base), quota: 1 },
+      fileData: "iVBORw0KGgo=", contentType: "image/png", newCode: "NouveauCode99", titre: "t", texte: "t",
+    });
+    assert.notEqual(r.json?.ok, true, `${action} : ${r.texte.slice(0, 200)}`);
+    assert.ok(!/marie\.secrete|FACTURE-SECRETE|JOURNAL-SECRET/.test(r.texte), action);
+  }
+  assert.equal(sansVersion(etat.base), avant, "rien n'a changé dans la base");
+  assert.deepEqual(mailsIntercepte(), [], "aucun mail");
+});
+
+test("aucune action du serveur n'est ouverte sans contrôle, sauf celles faites pour les visiteurs", () => {
+  const VISITEURS = ["fetch_public", "track_view", "contact", "forgot_code", "reset_code_token", "prevenir_reouverture", "desabonner", "mark_paid",
+    "interclub_get", "interclub_live", "cron_send_scheduled_drafts"]; // (inter-clubs : lien secret du club ; mark_paid ne fait que lire ; cron_send… ne fait plus rien)
+  const s = source.replace(/\r\n/g, "\n");
+  const actions = [...s.matchAll(/\n {2}if \(\(?action === "([^"]+)"[^\n]*/g)];
+  assert.ok(actions.length > 90, String(actions.length));
+  const vues = new Set(actions.flatMap((m) => [...m[0].matchAll(/action === "([^"]+)"/g)].map((x) => x[1])));
+  const oubliees = [...s.matchAll(/action === "([^"]+)"/g)].map((m) => m[1]).filter((a) => !vues.has(a));
+  assert.deepEqual(oubliees, [], "action écrite autrement : ce contrôle ne la voit pas");
+  const ouvertes = actions.filter((m, i) => !VISITEURS.includes(m[1])
+    && !/checkAdminAuth\(|refusAppareil\(|membreDeSession\(|findMembreOuAdmin\(|resolveTshirtMembre\(|verifyCode\(|CRON_SECRET|PRESENTATION_SECRET/.test(s.slice(m.index, actions[i + 1]?.index ?? s.length)));
+  assert.deepEqual(ouvertes.map((m) => m[1]), []);
+});
+
+test("après le code du mail, l'admin marche ; la preuve vaut pour ce compte seulement", async () => {
+  const preuve = await verifier(PROPRIO);
+  assert.equal((await admin(PROPRIO, "admin_fetch", { trustToken: preuve })).json.ok, true);
+  const r = await admin(PROPRIO, "admin_save", { trustToken: preuve, data: { ...structuredClone(etat.base), quota: 70 } });
+  assert.equal(r.json.ok, true, r.texte);
+  assert.equal(etat.base.quota, 70);
+  assert.match((await admin(ADMIN, "admin_fetch", { trustToken: preuve })).json.reason, REFUS);
+});
+
+test("plusieurs appareils restent reconnus en même temps ; la base ne garde que des empreintes", async () => {
+  const pc = await verifier(PROPRIO), tel = await verifier(PROPRIO);
+  for (const p of [pc, tel]) assert.equal((await admin(PROPRIO, "admin_fetch", { trustToken: p })).json.ok, true);
+  assert.ok(!JSON.stringify(etat.base).includes(pc));
+  for (let i = 0; i < 9; i++) { avancerHorloge(16 * 60_000); await verifier(PROPRIO); }
+  assert.equal(etat.base.tfaTrusted.length, 8, "8 appareils au plus, les plus anciens sortent");
+});
+
+test("la preuve dure 14 jours, et une session ouverte ne se coupe pas en plein travail", async () => {
+  const preuve = await verifier(PROPRIO);
+  avancerHorloge(13 * J);
+  assert.equal((await connexion(PROPRIO, { trustToken: preuve })).json.ok, true, "pas de nouveau code avant 14 jours");
+  avancerHorloge(1.2 * J);
+  assert.equal((await connexion(PROPRIO, { trustToken: preuve })).json.requires2FA, true, "la connexion redemande un code");
+  assert.equal((await admin(PROPRIO, "admin_fetch", { trustToken: preuve })).json.ok, true, "la session déjà ouverte continue");
+  avancerHorloge(1 * J);
+  assert.match((await admin(PROPRIO, "admin_fetch", { trustToken: preuve })).json.reason, REFUS);
+});
+
+test("les preuves, les codes en cours et la clé du PC ne sortent jamais (admin, sauvegardes, Google Sheets)", async () => {
+  const preuve = await verifier(PROPRIO);
+  await connexion(ADMIN); // un code en attente
+  const { cle } = (await admin(PROPRIO, "admin_cle_pc", { op: "creer", trustToken: preuve })).json;
+  const fuites = [etat.base.clePC.empreinte, etat.base.tfaTrusted[0].empreinte, etat.base.twoFAPending[0].codeHash, cle];
+  const vue = await admin(PROPRIO, "admin_fetch", { trustToken: preuve });
+  assert.deepEqual([vue.json.data.clePC.creee, vue.json.data.tfaTrusted, vue.json.data.twoFAPending], [true, undefined, undefined]);
+  const export1 = await admin(PROPRIO, "admin_export_backup", { trustToken: preuve });
+  for (const [nom, t] of [["admin", vue.texte], ["sauvegarde", export1.texte]]) for (const f of fuites) assert.ok(!t.includes(f), nom);
+  const autre = await verifier(ADMIN);
+  assert.equal((await admin(ADMIN, "admin_fetch", { trustToken: autre })).json.data.clePC, undefined, "les autres admins ne voient même pas ses dates");
+});
+
+test("enregistrer ou restaurer ne peut ni ajouter un appareil, ni couper la double vérification, ni se donner des droits", async () => {
+  const preuve = await verifier(ADMIN);
+  const pirate = { ...structuredClone(etat.base), tfaTrusted: [{ email: PROPRIO.email, token: "pirate", expires: Date.now() + J }], clePC: { empreinte: "x" } };
+  assert.equal((await admin(ADMIN, "admin_save", { trustToken: preuve, data: pirate })).json.ok, true);
+  assert.ok(!JSON.stringify([etat.base.tfaTrusted, etat.base.clePC ?? null]).includes("pirate"));
+  assert.equal(etat.base.clePC, undefined);
+  const coupe = await admin(ADMIN, "admin_save", { trustToken: preuve, data: { ...structuredClone(etat.base), require2FA: false } });
+  assert.match(coupe.json.reason, /super-administrateur/);
+  const compte = await admin(ADMIN, "admin_save", { trustToken: preuve, data: { ...structuredClone(etat.base), adminCredentials: [...etat.base.adminCredentials, { email: "pirate@exemple.fr", code: "UnLongMotDePasse" }] } });
+  assert.match(compte.json.reason, /super-administrateur/);
+  const r = await admin(ADMIN, "admin_import_backup", { trustToken: preuve, confirmRestore: true, backupData: { ...structuredClone(etat.base), require2FA: false, adminEmails: ["pirate@exemple.fr"], tfaTrusted: pirate.tfaTrusted } });
+  assert.equal(r.json.ok, true, r.texte);
+  assert.equal(etat.base.require2FA, true);
+  assert.deepEqual(etat.base.adminEmails, [ADMIN.email, PROPRIO.email]);
+  assert.ok(!JSON.stringify(etat.base).includes("pirate"));
+});
+
+test("un admin limité à certaines rubriques ne peut pas restaurer une sauvegarde", async () => {
+  etat.base.adminEmails = [{ email: ADMIN.email, permissions: ["tournois"] }, PROPRIO.email];
+  const r = await admin(ADMIN, "admin_import_backup", { trustToken: await verifier(ADMIN), confirmRestore: true, backupData: { membres: [] } });
+  assert.equal(r.status, 403);
+  assert.equal(etat.base.membres.length, 3);
+});
+
+test("le propriétaire peut couper la double vérification, et il en est averti", async () => {
+  const r = await admin(PROPRIO, "admin_save", { trustToken: await verifier(PROPRIO), data: { ...structuredClone(etat.base), require2FA: false } });
+  assert.equal(r.json.ok, true, r.texte);
+  assert.equal(etat.base.require2FA, false);
+  assert.equal((await admin(ADMIN, "admin_fetch")).json.ok, true);
+});
+
+test("changer le mot de passe d'un admin : impossible sans appareil vérifié, 10 caractères, et les autres appareils sont oubliés", async () => {
+  const change = (plus) => appeler({ action: "change_code", email: PROPRIO.email, oldCode: PROPRIO.code, newCode: "TresLongNouveau1", ...plus });
+  assert.match((await change()).json.reason, REFUS);
+  const vieux = await verifier(PROPRIO), actuel = await verifier(PROPRIO);
+  assert.match((await change({ trustToken: actuel, newCode: "Court9car" })).json.reason, /10 caractères/);
+  assert.equal((await change({ trustToken: actuel })).json.ok, true);
+  const nouveau = { email: PROPRIO.email, code: "TresLongNouveau1" };
+  assert.equal((await admin(nouveau, "admin_fetch", { trustToken: actuel })).json.ok, true);
+  assert.match((await admin(nouveau, "admin_fetch", { trustToken: vieux })).json.reason, REFUS);
+});
+
+test("code du mail : 5 essais, puis il ne vaut plus rien ; et si le mail ne part pas, l'écran le dit", async () => {
+  await connexion(PROPRIO);
+  const bon = codeDuMail(), faux = bon === "111111" ? "222222" : "111111";
+  for (let i = 0; i < 4; i++) assert.match((await connexion(PROPRIO, { code2fa: faux })).json.reason, /incorrect/);
+  assert.equal(etat.base.twoFAPending[0].essais, 4);
+  await connexion(PROPRIO, { code2fa: faux });
+  assert.deepEqual(etat.base.twoFAPending, []);
+  avancerHorloge(3_600_000);
+  etat.mailsReussis = false;
+  assert.match((await connexion(PROPRIO)).json.reason, /n'est pas parti/);
+});
+
+// ─── Clé du PC ───
+
+const exporter = (code, plus = {}, entetes = {}) => appeler({ action: "admin_export_backup", adminEmail: PROPRIO.email, adminCode: code, ...plus }, undefined, entetes);
+
+test("PC de sauvegarde : l'ancienne méthode marche jusqu'à la première sauvegarde avec la clé, puis plus jamais", async () => {
+  assert.equal((await exporter(PROPRIO.code)).json?.ok, true, "le PC n'a pas encore sa clé : la sauvegarde de nuit n'est pas perdue");
+  assert.match((await exporter(PROPRIO.code, {}, { origin: "https://saccb.fr" })).json.reason, REFUS, "depuis un navigateur : refusé");
+  const { cle } = (await admin(PROPRIO, "admin_cle_pc", { op: "creer", trustToken: await verifier(PROPRIO) })).json;
+  assert.match(cle, /^sauv_[\w-]{40,}$/);
+  assert.equal((await exporter(PROPRIO.code)).json?.ok, true, "clé créée mais pas encore installée");
+  etat.base.sauvegardePC = undefined;
+  const r = await exporter(cle);
+  assert.equal(r.json?.ok, true, r.texte.slice(0, 200));
+  assert.equal(r.json.data.membres.length, 3);
+  assert.ok(r.json.data.adminJournal, "sauvegarde complète, journal compris");
+  assert.ok(etat.base.sauvegardePC && etat.base.clePC.utiliseeLe);
+  assert.match((await exporter(PROPRIO.code)).json.reason, REFUS, "le mot de passe seul ne sert plus");
+  // Nouvelle clé, ou clé supprimée : l'ancienne méthode ne se rouvre pas
+  const preuve = await verifier(PROPRIO);
+  const cle2 = (await admin(PROPRIO, "admin_cle_pc", { op: "creer", trustToken: preuve })).json.cle;
+  assert.notEqual((await exporter(cle)).json?.ok, true, "l'ancienne clé ne marche plus");
+  assert.match((await exporter(PROPRIO.code)).json.reason, REFUS);
+  assert.equal((await exporter(cle2)).json?.ok, true);
+  await admin(PROPRIO, "admin_cle_pc", { op: "supprimer", trustToken: preuve });
+  assert.notEqual((await exporter(cle2)).json?.ok, true);
+  assert.match((await exporter(PROPRIO.code)).json.reason, REFUS);
+});
+
+test("la clé du PC ne sert qu'à la sauvegarde, et seul le propriétaire peut en créer une", async () => {
+  const { cle } = (await admin(PROPRIO, "admin_cle_pc", { op: "creer", trustToken: await verifier(PROPRIO) })).json;
+  for (const action of ["admin_fetch", "admin_save", "admin_import_backup", "admin_cle_pc", "verify_membre"]) {
+    assert.notEqual((await admin({ email: PROPRIO.email, code: cle }, action, { op: "creer", data: { membres: [] } })).json?.ok, true, action);
+    avancerHorloge(3_600_000);
+  }
+  assert.equal((await admin(ADMIN, "admin_cle_pc", { op: "creer", trustToken: await verifier(ADMIN) })).status, 403);
+});
+
+test("l'ancienne méthode du PC se ferme toute seule à la date prévue", async () => {
+  const fin = Date.parse(source.match(/FIN_SAUVEGARDE_SANS_CLE = Date\.parse\("([^"]+)"\)/)[1]);
+  if (Date.now() < fin) avancerHorloge(fin - Date.now() + 1000);
+  assert.match((await exporter(PROPRIO.code)).json.reason, REFUS);
+});
+
+// ─── Essais ratés, mots de passe ───
+
+test("5 mots de passe admin faux : bloqué partout, même avec le bon, et le blocage est retenu si le serveur redémarre", async () => {
+  etat.base.require2FA = false;
+  for (let i = 0; i < 5; i++) await admin({ email: PROPRIO.email, code: "faux" + i }, "admin_fetch");
+  for (const action of ["admin_fetch", "admin_save", "admin_drafts_list", "verify_membre", "upload_image"]) {
+    assert.notEqual((await admin(PROPRIO, action, { data: { membres: [] }, fileData: "iVBORw0KGgo=", contentType: "image/png" })).json?.ok, true, action);
+  }
+  const range = JSON.parse(new TextDecoder().decode(etat.fichiers.serveur["securite/echecs.json"]));
+  assert.ok(range[PROPRIO.email].lockUntil > Date.now());
+});
+
+test("un compte bloqué par un autre exemplaire du serveur est bloqué ici aussi ; l'admin peut le débloquer", async () => {
+  etat.base.require2FA = false;
+  etat.fichiers.serveur = { "securite/echecs.json": new TextEncoder().encode(JSON.stringify({ "marie.secrete@exemple.fr": { fails: 5, lockUntil: Date.now() + 600_000, firstFail: Date.now() } })) };
+  const marie = () => appeler({ action: "member_contact", email: "marie.secrete@exemple.fr", code: "CodeMarieXy", membreId: "m-marie" });
+  assert.notEqual((await marie()).json?.ok, true);
+  assert.deepEqual((await admin(ADMIN, "admin_list_locked_accounts")).json.locked.map((l) => l.email), ["marie.secrete@exemple.fr"]);
+  await admin(ADMIN, "admin_unlock_account", { targetEmail: "marie.secrete@exemple.fr" });
+  assert.equal((await marie()).json?.ok, true);
+  assert.ok(!new TextDecoder().decode(etat.fichiers.serveur["securite/echecs.json"]).includes("marie"));
+});
+
+test("nouveaux mots de passe : 8 caractères ; les anciens plus courts marchent toujours, y compris pour renouveler", async () => {
+  etat.base.validationInscriptions = false;
+  const inscrire = (nom, email, code) => appeler({ action: "add_membre", conditionsAcceptees: true, nom, email, tel: "0633445566", type: "Adulte", paymentMethod: "virement", code });
+  assert.match((await inscrire("Nina Nouvelle", "nina.n@exemple.fr", "Court7c")).json.reason, /8 caractères/);
+  assert.equal((await inscrire("Nina Nouvelle", "nina.n@exemple.fr", "AssezLong8")).json.ok, true);
+  etat.base.membres[2].code = chiffrer("P4ul"); // un ancien mot de passe de 4 caractères
+  assert.equal((await appeler({ action: "verify_membre", email: "paul.attente@exemple.fr", code: "P4ul" })).json.ok, true);
+  const renouvelle = await inscrire("Paul Attente", "paul.attente@exemple.fr", "P4ul");
+  assert.equal(renouvelle.json.ok, true, renouvelle.texte);
+  const change = await appeler({ action: "change_code", email: "marie.secrete@exemple.fr", oldCode: "CodeMarieXy", newCode: "Petit7c" });
+  assert.match(change.json.reason, /8 caractères/);
+});
+
+test("Google Sheets ne reçoit ni mots de passe, ni accès admin, ni journal", () => {
+  assert.equal((source.match(/fetch\(sheetsWebhook(Sync)?, \{/g) || []).length, (source.match(/JSON\.stringify\(pourSheets\(/g) || []).length);
+});

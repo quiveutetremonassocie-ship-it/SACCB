@@ -5,6 +5,7 @@ import { Plus, Trash2, BarChart3, HelpCircle, MessageSquare, Lightbulb, FileText
 import { DB, Poll, AGItem, ReunionReport, questionsAGATraiter, questionsBureauATraiter } from "@/lib/types";
 import QuestionsBureauAdmin from "./QuestionsBureauAdmin";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
+import { corpsDemande } from "@/lib/db";
 import { adminNotifyEngagementOpen, adminNotifyNewPoll, adminSendReport } from "@/lib/db";
 import { ouvrirQuestionsAg } from "@/lib/pdfAdmin";
 import { premierDuMois } from "@/lib/premierDuMois";
@@ -664,7 +665,7 @@ function ReportsTab({
         const res = await fetch(EDGE_FUNCTION_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-          body: JSON.stringify({
+          body: corpsDemande({
             action: "upload_image",
             email: adminEmail,
             code: adminCode,

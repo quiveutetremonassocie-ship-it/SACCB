@@ -27,7 +27,7 @@ export default function ResetCodeLinkModal({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (code1.length < 4) { setError("Le code doit contenir au moins 4 caractères."); return; }
+    if (code1.length < 8) { setError("Le code doit contenir au moins 8 caractères."); return; }
     if (code1 !== code2) { setError("Les deux codes ne correspondent pas."); return; }
     setLoading(true);
     const r = await publicResetCodeWithToken(email, token, code1);
@@ -58,7 +58,7 @@ export default function ResetCodeLinkModal({
                 <input
                   className="input pr-10"
                   type={show ? "text" : "password"}
-                  placeholder="Nouveau code (4 caractères min., lettres et/ou chiffres)"
+                  placeholder="Nouveau code (8 caractères ou plus)"
                   value={code1}
                   onChange={(e) => setCode1(e.target.value)}
                   autoFocus

@@ -20,7 +20,7 @@ export async function fetchPublicDB(lecteur?: { email: string; membreId: string;
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify(lecteur?.email
+    body: corpsDemande(lecteur?.email
       ? { action: "fetch_public", email: lecteur.email.toLowerCase().trim(), membreId: lecteur.membreId, code: lecteur.code || undefined, jeton: jetonSession(lecteur.email) }
       : { action: "fetch_public" }),
   });
@@ -83,7 +83,7 @@ export async function adminOfficialDocSave(args: {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_official_doc_save", ...args }),
+    body: corpsDemande({ action: "admin_official_doc_save", ...args }),
   });
   return res.json();
 }
@@ -93,7 +93,7 @@ export async function adminOfficialDocDelete(adminEmail: string, adminCode: stri
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_official_doc_delete", adminEmail, adminCode, docId }),
+    body: corpsDemande({ action: "admin_official_doc_delete", adminEmail, adminCode, docId }),
   });
   return res.json();
 }
@@ -103,7 +103,7 @@ export async function adminOfficialDocReorder(adminEmail: string, adminCode: str
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_official_doc_reorder", adminEmail, adminCode, docId, direction }),
+    body: corpsDemande({ action: "admin_official_doc_reorder", adminEmail, adminCode, docId, direction }),
   });
   return res.json();
 }
@@ -113,7 +113,7 @@ export async function memberGetMyTshirtOrder(email: string, code: string, membre
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "tshirt_my_order", email, code, membreId }),
+    body: corpsDemande({ action: "tshirt_my_order", email, code, membreId }),
   });
   return res.json();
 }
@@ -133,7 +133,7 @@ export async function memberSubmitTshirtOrder(args: {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "tshirt_order", ...args }),
+    body: corpsDemande({ action: "tshirt_order", ...args }),
   });
   return res.json();
 }
@@ -143,7 +143,7 @@ export async function adminDraftsList(adminEmail: string, adminCode: string): Pr
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_drafts_list", adminEmail, adminCode }),
+    body: corpsDemande({ action: "admin_drafts_list", adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -164,7 +164,7 @@ export async function adminDraftSave(args: {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_draft_save", ...args }),
+    body: corpsDemande({ action: "admin_draft_save", ...args }),
   });
   return res.json();
 }
@@ -174,7 +174,7 @@ export async function adminDraftDelete(adminEmail: string, adminCode: string, dr
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_draft_delete", adminEmail, adminCode, draftId }),
+    body: corpsDemande({ action: "admin_draft_delete", adminEmail, adminCode, draftId }),
   });
   return res.json();
 }
@@ -190,7 +190,7 @@ export async function memberToggleRenewalSkip(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "member_toggle_renewal_skip", email, code, membreId, skip }),
+    body: corpsDemande({ action: "member_toggle_renewal_skip", email, code, membreId, skip }),
   });
   return res.json();
 }
@@ -207,7 +207,7 @@ export async function memberToggleTournoiIgnored(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "member_toggle_tournoi_ignored", email, code, membreId, tournoiId, ignored }),
+    body: corpsDemande({ action: "member_toggle_tournoi_ignored", email, code, membreId, tournoiId, ignored }),
   });
   return res.json();
 }
@@ -217,7 +217,7 @@ export async function memberAskFaqQuestion(email: string, code: string, membreId
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "faq_ask_question", email, code, membreId, question }),
+    body: corpsDemande({ action: "faq_ask_question", email, code, membreId, question }),
   });
   return res.json();
 }
@@ -227,7 +227,7 @@ export async function adminFaqPendingList(adminEmail: string, adminCode: string)
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_faq_pending_list", adminEmail, adminCode }),
+    body: corpsDemande({ action: "admin_faq_pending_list", adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -237,7 +237,7 @@ export async function adminFaqAnswer(adminEmail: string, adminCode: string, pend
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_faq_answer", adminEmail, adminCode, pendingId, answer, category: category || "", notify }),
+    body: corpsDemande({ action: "admin_faq_answer", adminEmail, adminCode, pendingId, answer, category: category || "", notify }),
   });
   return res.json();
 }
@@ -247,7 +247,7 @@ export async function adminFaqReject(adminEmail: string, adminCode: string, pend
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_faq_reject", adminEmail, adminCode, pendingId }),
+    body: corpsDemande({ action: "admin_faq_reject", adminEmail, adminCode, pendingId }),
   });
   return res.json();
 }
@@ -273,7 +273,7 @@ export async function adminSetTshirt(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_set_tshirt", adminEmail, adminCode, ...changes }),
+      body: corpsDemande({ action: "admin_set_tshirt", adminEmail, adminCode, ...changes }),
     });
     return await res.json();
   } catch {
@@ -290,7 +290,7 @@ export async function adminUploadFile(args: { adminEmail: string; adminCode: str
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({
+      body: corpsDemande({
         action: "upload_image",
         email: args.adminEmail,
         code: args.adminCode,
@@ -316,7 +316,7 @@ export async function publicUploadJustificatif(args: { email: string; code: stri
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({
+      body: corpsDemande({
         action: "upload_justificatif",
         email: args.email.toLowerCase().trim(),
         code: args.code,
@@ -338,7 +338,7 @@ export async function adminFactureFile(adminEmail: string, adminCode: string, op
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_facture_file", adminEmail, adminCode, op, path, bucket }),
+      body: corpsDemande({ action: "admin_facture_file", adminEmail, adminCode, op, path, bucket }),
     });
     return await res.json();
   } catch {
@@ -352,7 +352,7 @@ export async function adminTshirtPaid(adminEmail: string, adminCode: string, ord
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_tshirt_paid", adminEmail, adminCode, orderId, paid, notify }),
+      body: corpsDemande({ action: "admin_tshirt_paid", adminEmail, adminCode, orderId, paid, notify }),
     });
     return await res.json();
   } catch {
@@ -366,7 +366,7 @@ export async function adminTshirtRelance(adminEmail: string, adminCode: string, 
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_tshirt_relance", adminEmail, adminCode, orderIds }),
+      body: corpsDemande({ action: "admin_tshirt_relance", adminEmail, adminCode, orderIds }),
     });
     return await res.json();
   } catch {
@@ -380,7 +380,7 @@ async function appelServeur<T>(corps: Record<string, unknown>): Promise<T & { ok
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify(corps),
+      body: corpsDemande(corps),
     });
     return await res.json();
   } catch {
@@ -435,7 +435,7 @@ export async function desabonnerNouvelles(t: string): Promise<{ ok: boolean; rea
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "desabonner", t }),
+      body: corpsDemande({ action: "desabonner", t }),
     });
     return await res.json();
   } catch {
@@ -449,7 +449,7 @@ export async function adminTshirtArrivee(adminEmail: string, adminCode: string, 
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_tshirt_arrivee", adminEmail, adminCode, orderIds }),
+      body: corpsDemande({ action: "admin_tshirt_arrivee", adminEmail, adminCode, orderIds }),
     });
     return await res.json();
   } catch {
@@ -463,7 +463,7 @@ export async function memberDemandeChangementTshirt(email: string, code: string,
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "tshirt_demande_changement", email, code, membreId, message }),
+      body: corpsDemande({ action: "tshirt_demande_changement", email, code, membreId, message }),
     });
     return await res.json();
   } catch {
@@ -481,7 +481,7 @@ export async function adminTshirtAjouter(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_tshirt_ajouter", adminEmail, adminCode, ...commande }),
+      body: corpsDemande({ action: "admin_tshirt_ajouter", adminEmail, adminCode, ...commande }),
     });
     return await res.json();
   } catch {
@@ -500,7 +500,7 @@ export async function adminTshirtModifier(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_tshirt_modifier", adminEmail, adminCode, orderId, ...changes }),
+      body: corpsDemande({ action: "admin_tshirt_modifier", adminEmail, adminCode, orderId, ...changes }),
     });
     return await res.json();
   } catch {
@@ -513,7 +513,7 @@ export async function adminDeleteTshirtOrder(adminEmail: string, adminCode: stri
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_delete_tshirt_order", orderId, adminEmail, adminCode }),
+    body: corpsDemande({ action: "admin_delete_tshirt_order", orderId, adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -524,7 +524,7 @@ export async function trackView(path: string, referrer: string): Promise<void> {
     await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "track_view", path, referrer }),
+      body: corpsDemande({ action: "track_view", path, referrer }),
       keepalive: true,
     });
   } catch {
@@ -555,7 +555,7 @@ export async function publicAddMembre(membre: {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "add_membre", ...membre }),
+    body: corpsDemande({ action: "add_membre", ...membre }),
   });
   return res.json();
 }
@@ -565,7 +565,7 @@ export async function publicRegisterTournoi(tournoiId: string, p1: string, p2: s
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "register_tournoi", tournoiId, p1, p2, email: email.toLowerCase().trim(), membreId: ficheSession(email), code }),
+    body: corpsDemande({ action: "register_tournoi", tournoiId, p1, p2, email: email.toLowerCase().trim(), membreId: ficheSession(email), code }),
   });
   return res.json();
 }
@@ -605,6 +605,14 @@ export function clearTrustToken(email?: string): void {
   } catch {}
 }
 
+/** Corps d'une demande au serveur. Si cet appareil a passé la double vérification avec ce compte, sa preuve est jointe :
+ *  le serveur l'exige pour TOUTE action admin (le mot de passe seul ne suffit pas). */
+export function corpsDemande(demande: object): string {
+  const { adminEmail, email } = demande as { adminEmail?: string; email?: string };
+  const trustToken = getTrustToken(String(adminEmail || email || ""));
+  return JSON.stringify(trustToken ? { trustToken, ...demande } : demande);
+}
+
 export async function verifyMembre(
   email: string,
   code: string,
@@ -616,7 +624,7 @@ export async function verifyMembre(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "verify_membre", email: normalizedEmail, code, code2fa: code2fa || "", resend2FA: resend2FA === true, trustToken }),
+    body: corpsDemande({ action: "verify_membre", email: normalizedEmail, code, code2fa: code2fa || "", resend2FA: resend2FA === true, trustToken }),
   });
   const result = await res.json();
   // Si le serveur renvoie un trust token (frais après 2FA), on le stocke
@@ -643,7 +651,7 @@ export async function membreQuestionPoser(email: string, code: string, membreId:
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "membre_question_poser", email: email.toLowerCase().trim(), code, membreId, texte, publique }),
+      body: corpsDemande({ action: "membre_question_poser", email: email.toLowerCase().trim(), code, membreId, texte, publique }),
     });
     return await res.json();
   } catch {
@@ -657,7 +665,7 @@ export async function adminQuestionRepondre(adminEmail: string, adminCode: strin
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_question_repondre", adminEmail, adminCode, itemId, reponse, mail }),
+      body: corpsDemande({ action: "admin_question_repondre", adminEmail, adminCode, itemId, reponse, mail }),
     });
     return await res.json();
   } catch {
@@ -671,7 +679,7 @@ export async function accepterConditions(email: string, membreId: string): Promi
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "accepter_conditions", email: email.toLowerCase().trim(), membreId, jeton: jetonSession(email), conditionsAcceptees: true }),
+      body: corpsDemande({ action: "accepter_conditions", email: email.toLowerCase().trim(), membreId, jeton: jetonSession(email), conditionsAcceptees: true }),
     });
     return await res.json();
   } catch {
@@ -685,7 +693,7 @@ export async function checkMemberSession(email: string, membreId: string, code?:
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "check_session", email: email.toLowerCase().trim(), membreId, code: code || undefined, jeton: jetonSession(email) }),
+      body: corpsDemande({ action: "check_session", email: email.toLowerCase().trim(), membreId, code: code || undefined, jeton: jetonSession(email) }),
     });
     const data = await res.json();
     if (data.ok === true) enregistrerJetonSession(email, data.jeton);
@@ -705,7 +713,7 @@ export async function notifyMembres(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "notify_membres", tournoiId, tournoiName, adminEmail, adminCode }),
+    body: corpsDemande({ action: "notify_membres", tournoiId, tournoiName, adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -719,7 +727,7 @@ export async function adminNotifyNewPoll(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "notify_new_poll", adminEmail, adminCode, pollId }),
+    body: corpsDemande({ action: "notify_new_poll", adminEmail, adminCode, pollId }),
   });
   return res.json();
 }
@@ -735,7 +743,7 @@ export async function adminNotifyEngagementOpen(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "notify_engagement_open", adminEmail, adminCode, includePolls, includeAG, includeReports }),
+    body: corpsDemande({ action: "notify_engagement_open", adminEmail, adminCode, includePolls, includeAG, includeReports }),
   });
   return res.json();
 }
@@ -749,7 +757,7 @@ export async function adminSendReport(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "send_report_to_members", reportId, adminEmail, adminCode }),
+    body: corpsDemande({ action: "send_report_to_members", reportId, adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -759,7 +767,7 @@ export async function adminNotifyNewSeason(adminEmail: string, adminCode: string
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "notify_new_season", adminEmail, adminCode }),
+    body: corpsDemande({ action: "notify_new_season", adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -769,7 +777,7 @@ export async function publicForgotCode(email: string): Promise<{ ok: boolean; re
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "forgot_code", email: email.toLowerCase().trim() }),
+    body: corpsDemande({ action: "forgot_code", email: email.toLowerCase().trim() }),
   });
   return res.json();
 }
@@ -780,7 +788,7 @@ export async function publicResetCodeWithToken(email: string, token: string, new
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "reset_code_token", email: email.toLowerCase().trim(), token, newCode }),
+      body: corpsDemande({ action: "reset_code_token", email: email.toLowerCase().trim(), token, newCode }),
     });
     return await res.json();
   } catch {
@@ -797,7 +805,7 @@ export async function memberChangeCode(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "change_code", email, membreId: ficheSession(email), oldCode, newCode }),
+    body: corpsDemande({ action: "change_code", email, membreId: ficheSession(email), oldCode, newCode }),
   });
   return res.json();
 }
@@ -810,7 +818,7 @@ export async function adminExportBackup(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_export_backup", adminEmail, adminCode }),
+    body: corpsDemande({ action: "admin_export_backup", adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -825,7 +833,7 @@ export async function adminCopieServeur(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_copie_serveur", adminEmail, adminCode, motif }),
+      body: corpsDemande({ action: "admin_copie_serveur", adminEmail, adminCode, motif }),
     });
     return await res.json();
   } catch {
@@ -842,7 +850,7 @@ export async function adminImportBackup(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({
+    body: corpsDemande({
       action: "admin_import_backup",
       backupData,
       confirmRestore: true,
@@ -863,7 +871,7 @@ export async function adminMarkMessageResponded(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_mark_message_responded", messageId, adminEmail, adminCode, unmark }),
+    body: corpsDemande({ action: "admin_mark_message_responded", messageId, adminEmail, adminCode, unmark }),
   });
   return res.json();
 }
@@ -877,7 +885,7 @@ export async function adminArchiveMessage(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_archive_message", messageId, adminEmail, adminCode, ...opts }),
+    body: corpsDemande({ action: "admin_archive_message", messageId, adminEmail, adminCode, ...opts }),
   });
   return res.json();
 }
@@ -891,7 +899,7 @@ export async function adminSendPaymentReminder(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_send_payment_reminder", membreId, adminEmail, adminCode }),
+    body: corpsDemande({ action: "admin_send_payment_reminder", membreId, adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -906,7 +914,7 @@ export async function adminSendVirementReminder(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_send_virement_reminder", membreId, adminEmail, adminCode }),
+    body: corpsDemande({ action: "admin_send_virement_reminder", membreId, adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -921,7 +929,7 @@ export async function adminResetMemberCode(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_reset_code", membreId, adminEmail, adminCode }),
+    body: corpsDemande({ action: "admin_reset_code", membreId, adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -935,7 +943,7 @@ export async function adminUnlockAccount(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_unlock_account", targetEmail, adminEmail, adminCode }),
+    body: corpsDemande({ action: "admin_unlock_account", targetEmail, adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -948,7 +956,7 @@ export async function adminListLockedAccounts(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_list_locked_accounts", adminEmail, adminCode }),
+    body: corpsDemande({ action: "admin_list_locked_accounts", adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -958,7 +966,7 @@ export async function adminSendConfirmation(membreId: string, adminEmail: string
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "send_confirmation", membreId, adminEmail, adminCode }),
+    body: corpsDemande({ action: "send_confirmation", membreId, adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -968,7 +976,7 @@ export async function fetchAdminDBByMember(email: string, code: string): Promise
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "admin_fetch", email: email.toLowerCase().trim(), code }),
+    body: corpsDemande({ action: "admin_fetch", email: email.toLowerCase().trim(), code }),
   });
   const r = await res.json();
   if (!r.ok || !r.data) return null;
@@ -985,12 +993,14 @@ export async function saveDBByMember(email: string, code: string, db: DB, base?:
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_save", email: email.toLowerCase().trim(), code, data: db, base }),
+      body: corpsDemande({ action: "admin_save", email: email.toLowerCase().trim(), code, data: db, base }),
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       console.error("[saveDBByMember] HTTP", res.status, text);
-      return { ok: false, reason: `Erreur serveur (${res.status})` };
+      let motif = "";
+      try { motif = String(JSON.parse(text).reason || ""); } catch { /* pas du JSON */ }
+      return { ok: false, reason: motif || `Erreur serveur (${res.status})` };
     }
     const json = await res.json().catch(() => ({}));
     if (!json.ok) {
@@ -1009,7 +1019,7 @@ export async function publicContact(name: string, email: string, message: string
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "contact", name, email, message, website: hp }),
+    body: corpsDemande({ action: "contact", name, email, message, website: hp }),
   });
   return res.json();
 }
@@ -1019,7 +1029,7 @@ export async function adminSendWelcome(membreId: string, adminEmail: string, adm
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "send_welcome", membreId, adminEmail, adminCode }),
+    body: corpsDemande({ action: "send_welcome", membreId, adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -1034,7 +1044,7 @@ export async function fetchPrivateActualites(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "fetch_private_actualites", email: email.toLowerCase().trim(), code, membreId }),
+      body: corpsDemande({ action: "fetch_private_actualites", email: email.toLowerCase().trim(), code, membreId }),
     });
     const data = await res.json();
     if (!data.ok) return [];
@@ -1050,7 +1060,7 @@ export async function adminRemiseDecision(adminEmail: string, adminCode: string,
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_remise_decision", adminEmail, adminCode, membreId, accepter }),
+      body: corpsDemande({ action: "admin_remise_decision", adminEmail, adminCode, membreId, accepter }),
     });
     return await res.json();
   } catch {
@@ -1069,7 +1079,7 @@ export async function memberSetType(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "member_set_type", email: email.toLowerCase().trim(), code, membreId, type }),
+      body: corpsDemande({ action: "member_set_type", email: email.toLowerCase().trim(), code, membreId, type }),
     });
     return await res.json();
   } catch {
@@ -1088,7 +1098,7 @@ export async function memberContact(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "member_contact", email: email.toLowerCase().trim(), code, membreId, ...(changes || {}) }),
+      body: corpsDemande({ action: "member_contact", email: email.toLowerCase().trim(), code, membreId, ...(changes || {}) }),
     });
     return await res.json();
   } catch {
@@ -1106,7 +1116,7 @@ export async function memberUpdateNewsOptIn(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "update_news_optin", email: email.toLowerCase().trim(), code, membreId, newsOptIn }),
+    body: corpsDemande({ action: "update_news_optin", email: email.toLowerCase().trim(), code, membreId, newsOptIn }),
   });
   return res.json();
 }
@@ -1116,7 +1126,7 @@ export async function adminDeleteEmailLog(adminEmail: string, adminCode: string,
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "delete_email_log", adminEmail, adminCode, logId }),
+    body: corpsDemande({ action: "delete_email_log", adminEmail, adminCode, logId }),
   });
   return res.json();
 }
@@ -1125,7 +1135,7 @@ export async function adminClearEmailHistory(adminEmail: string, adminCode: stri
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "clear_email_history", adminEmail, adminCode }),
+    body: corpsDemande({ action: "clear_email_history", adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -1142,7 +1152,7 @@ export async function memberVotePoll(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "vote_poll", email: email.toLowerCase().trim(), code, membreId, pollId, optionIdx }),
+    body: corpsDemande({ action: "vote_poll", email: email.toLowerCase().trim(), code, membreId, pollId, optionIdx }),
   });
   return res.json();
 }
@@ -1158,7 +1168,7 @@ export async function memberSubmitAGItem(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "submit_ag_item", email: email.toLowerCase().trim(), code, membreId, text, type, anonymous }),
+    body: corpsDemande({ action: "submit_ag_item", email: email.toLowerCase().trim(), code, membreId, text, type, anonymous }),
   });
   return res.json();
 }
@@ -1172,7 +1182,7 @@ export async function fetchMyVotes(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "fetch_my_votes", email: email.toLowerCase().trim(), code, membreId }),
+      body: corpsDemande({ action: "fetch_my_votes", email: email.toLowerCase().trim(), code, membreId }),
     });
     const j = await res.json();
     return j.ok ? j.myVotes ?? {} : {};
@@ -1199,7 +1209,7 @@ export async function adminSendEmail(args: {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({
+    body: corpsDemande({
       action: "admin_send_email",
       adminEmail: args.adminEmail,
       adminCode: args.adminCode,
@@ -1224,7 +1234,7 @@ export async function adminSendBackupEmail(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "send_backup_email", adminEmail, adminCode }),
+    body: corpsDemande({ action: "send_backup_email", adminEmail, adminCode }),
   });
   return res.json();
 }
@@ -1236,7 +1246,7 @@ export async function togglePresentationMode(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "toggle_presentation", secret }),
+    body: corpsDemande({ action: "toggle_presentation", secret }),
   });
   return res.json();
 }
@@ -1253,7 +1263,7 @@ export async function publicRegisterTournoiWithCovoiturage(
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "register_tournoi", tournoiId, p1, p2, email: email.toLowerCase().trim(), membreId: ficheSession(email), code, covoiturage: covoiturage || undefined }),
+    body: corpsDemande({ action: "register_tournoi", tournoiId, p1, p2, email: email.toLowerCase().trim(), membreId: ficheSession(email), code, covoiturage: covoiturage || undefined }),
   });
   return res.json();
 }
@@ -1263,7 +1273,7 @@ export async function publicMarkPaid(membreId: string): Promise<{ ok: boolean; p
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: JSON.stringify({ action: "mark_paid", membreId }),
+    body: corpsDemande({ action: "mark_paid", membreId }),
   });
   return res.json();
 }
@@ -1294,7 +1304,7 @@ export async function interclubCall(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify(binomes ? { action: "interclub_save", token, code, binomes } : { action: "interclub_get", token, code }),
+      body: corpsDemande(binomes ? { action: "interclub_save", token, code, binomes } : { action: "interclub_get", token, code }),
     });
     return await res.json();
   } catch {
@@ -1316,7 +1326,7 @@ export async function interclubScore(token: string, code: string, matchId: strin
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "interclub_score", token, code, matchId, sa, sb }),
+      body: corpsDemande({ action: "interclub_score", token, code, matchId, sa, sb }),
     });
     return await res.json();
   } catch {
@@ -1330,7 +1340,7 @@ export async function interclubLive(liveToken: string): Promise<{ ok: boolean; r
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "interclub_live", liveToken }),
+      body: corpsDemande({ action: "interclub_live", liveToken }),
     });
     return await res.json();
   } catch {
@@ -1344,7 +1354,7 @@ export async function interclubContester(token: string, code: string, matchId: s
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "interclub_score", token, code, matchId, contester: true }),
+      body: corpsDemande({ action: "interclub_score", token, code, matchId, contester: true }),
     });
     return await res.json();
   } catch {
@@ -1358,7 +1368,7 @@ export async function interclubEffacerScore(token: string, code: string, matchId
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "interclub_score", token, code, matchId, effacer: true }),
+      body: corpsDemande({ action: "interclub_score", token, code, matchId, effacer: true }),
     });
     return await res.json();
   } catch {
@@ -1393,7 +1403,7 @@ export async function membreInterne(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action, email: email.toLowerCase().trim(), membreId: ficheSession(email), code, ...extra }),
+      body: corpsDemande({ action, email: email.toLowerCase().trim(), membreId: ficheSession(email), code, ...extra }),
     });
     return await res.json();
   } catch {
@@ -1408,7 +1418,7 @@ export async function interclubSauvegardeMail(email: string, code: string, tourn
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_interclub_sauvegarde_mail", email, code, tournoiId, pdf }),
+      body: corpsDemande({ action: "admin_interclub_sauvegarde_mail", email, code, tournoiId, pdf }),
     });
     return await res.json();
   } catch {
@@ -1423,7 +1433,7 @@ export async function adminRestaurerFichier(adminEmail: string, adminCode: strin
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_restaurer_fichier", adminEmail, adminCode, ...f }),
+      body: corpsDemande({ action: "admin_restaurer_fichier", adminEmail, adminCode, ...f }),
     });
     return await res.json();
   } catch {
@@ -1438,7 +1448,7 @@ async function appelEspace<T>(corps: Record<string, unknown>): Promise<T> {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify(corps),
+      body: corpsDemande(corps),
     });
     return await res.json();
   } catch {
@@ -1459,7 +1469,7 @@ export async function adminEspace(adminEmail: string, adminCode: string): Promis
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_espace", adminEmail, adminCode }),
+      body: corpsDemande({ action: "admin_espace", adminEmail, adminCode }),
     });
     return await res.json();
   } catch {
@@ -1474,7 +1484,7 @@ export async function adminClassementBwfMaj(email: string, code: string): Promis
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_classement_bwf_maj", email, code }),
+      body: corpsDemande({ action: "admin_classement_bwf_maj", email, code }),
     });
     return await res.json();
   } catch {
@@ -1487,7 +1497,7 @@ export async function adminVerrouAdmin(email: string, code: string, actif: boole
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_verrou_admin", email, code, actif }),
+      body: corpsDemande({ action: "admin_verrou_admin", email, code, actif }),
     });
     return await res.json();
   } catch {
@@ -1495,12 +1505,16 @@ export async function adminVerrouAdmin(email: string, code: string, actif: boole
   }
 }
 
+/** 🔑 Clé du PC de sauvegarde : en créer une (montrée une seule fois) ou la supprimer */
+export const adminClePC = (email: string, code: string, op: "creer" | "supprimer") =>
+  appelServeur<{ cle?: string }>({ action: "admin_cle_pc", email, code, op });
+
 export async function adminJournalAnnuler(email: string, code: string, at: string): Promise<{ ok: boolean; gardes?: number; reason?: string }> {
   try {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_journal_annuler", email, code, at }),
+      body: corpsDemande({ action: "admin_journal_annuler", email, code, at }),
     });
     return await res.json();
   } catch {
@@ -1513,7 +1527,7 @@ export async function adminInterneNotifier(email: string, code: string, tournoiI
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_interne_notifier", email, code, tournoiId }),
+      body: corpsDemande({ action: "admin_interne_notifier", email, code, tournoiId }),
     });
     return await res.json();
   } catch {
@@ -1531,7 +1545,7 @@ export async function adminPhotoFloue(
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: JSON.stringify({ action: "admin_photo_floue", adminEmail, adminCode, ...params }),
+      body: corpsDemande({ action: "admin_photo_floue", adminEmail, adminCode, ...params }),
     });
     return await res.json();
   } catch {

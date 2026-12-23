@@ -1212,8 +1212,8 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
                 <input
                   className="input pr-10"
                   type={showNew ? "text" : "password"}
-                  placeholder="Nouveau code (min. 4 caractères, lettres et/ou chiffres)"
-                  minLength={4}
+                  placeholder="Nouveau mot de passe (8 caractères ou plus)"
+                  minLength={8}
                   value={newCode}
                   onChange={(e) => setNewCode(e.target.value)}
                   required

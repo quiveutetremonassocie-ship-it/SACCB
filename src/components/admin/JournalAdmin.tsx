@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { DB } from "@/lib/types";
-import { adminEspace, adminEspaceAnalyse, adminEspaceCompresser, adminEspaceSupprimer, adminJournalAnnuler, adminVerrouAdmin, AnalyseEspace, EspaceServeur } from "@/lib/db";
+import { adminClePC, adminEspace, adminEspaceAnalyse, adminEspaceCompresser, adminEspaceSupprimer, adminJournalAnnuler, adminVerrouAdmin, AnalyseEspace, EspaceServeur } from "@/lib/db";
 import { SUPA_URL } from "@/lib/supabase";
 import { premierDuMois } from "@/lib/premierDuMois";
 
@@ -338,6 +338,60 @@ function VerrouUrgence({ db, adminEmail, adminCode, onRefresh }: { db: DB; admin
   );
 }
 
+/** 🔑 Clé que le PC de sauvegarde utilise à la place du mot de passe : elle ne sert qu'à télécharger la sauvegarde */
+function ClePCSauvegarde({ db, adminEmail, adminCode, onRefresh }: { db: DB; adminEmail?: string; adminCode?: string; onRefresh?: () => void | Promise<void> }) {
+  const [occupe, setOccupe] = useState(false);
+  const [cle, setCle] = useState("");
+  const [copiee, setCopiee] = useState(false);
+  const etat = db.clePC;
+  const date = (s: string) => new Date(s).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+
+  async function changer(op: "creer" | "supprimer") {
+    if (!adminEmail || !adminCode) { alert("Reconnecte-toi pour changer la clé."); return; }
+    if (etat?.creee && !confirm(op === "creer"
+      ? "Créer une nouvelle clé ?\n\nL'ancienne ne marchera plus : il faudra mettre la nouvelle dans le script du PC."
+      : "Supprimer la clé ?\n\nLe PC ne pourra plus faire la sauvegarde de nuit tant qu'il n'aura pas une nouvelle clé.")) return;
+    setOccupe(true);
+    const r = await adminClePC(adminEmail, adminCode, op);
+    setOccupe(false);
+    if (!r.ok) { alert(r.reason || "Impossible de changer la clé."); return; }
+    setCle(r.cle || "");
+    setCopiee(false);
+    await onRefresh?.();
+  }
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <p className="text-sm font-bold text-slate-800">🔑 Clé du PC de sauvegarde</p>
+      <p className="text-xs text-slate-500 mt-1">
+        {!etat?.creee
+          ? "Le PC ne peut pas lire un code reçu par mail : il lui faut sa clé, à mettre dans son script à la place de ton mot de passe. Elle sert seulement à télécharger la sauvegarde."
+          : etat.utiliseeLe
+            ? `✅ Le PC l'utilise (dernière fois : ${date(etat.utiliseeLe)}).`
+            : `⏳ Créée le ${etat.creeLe ? date(etat.creeLe) : "?"}, pas encore utilisée par le PC.`}
+      </p>
+      {cle && (
+        <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
+          <p className="text-xs font-semibold text-amber-900">Copie-la maintenant : elle ne sera plus jamais affichée. Ne l&apos;envoie à personne.</p>
+          <code className="block mt-1.5 text-xs text-slate-800 break-all select-all">{cle}</code>
+          <button onClick={async () => { try { await navigator.clipboard.writeText(cle); setCopiee(true); } catch { alert("Copie impossible : sélectionne la clé à la main."); } }}
+            className="mt-2 text-xs font-semibold bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 rounded-lg px-3 py-1.5">
+            {copiee ? "✓ Copiée" : "Copier la clé"}
+          </button>
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button onClick={() => changer("creer")} disabled={occupe} className="text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg px-3 py-1.5 disabled:opacity-50">
+          {occupe ? "…" : etat?.creee ? "Créer une nouvelle clé" : "Créer la clé"}
+        </button>
+        {etat?.creee && (
+          <button onClick={() => changer("supprimer")} disabled={occupe} className="text-xs font-semibold text-red-700 hover:bg-red-50 rounded-lg px-3 py-1.5 disabled:opacity-50">Supprimer</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: { db: DB; adminEmail?: string; adminCode?: string; onRefresh?: () => void | Promise<void> }) {
   const [q, setQ] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
@@ -381,6 +435,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
         {derniere ? derniere.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" }) : "aucune depuis la mise en place du journal"}
         {heures > 26 && <span className="block mt-0.5">Plus de 24 h : vérifie que le PC est allumé et connecté. {secours?.mailLe ? `En attendant, le site t'envoie sa sauvegarde par mail chaque jour (dernier envoi : ${new Date(secours.mailLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}).` : "Le site va t'envoyer sa sauvegarde par mail."}</span>}
       </div>
+      <ClePCSauvegarde db={db} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} />
 
       <VisitesSemaine membres={db.membres} />
       <FicheSite db={db} adminEmail={adminEmail} adminCode={adminCode} />

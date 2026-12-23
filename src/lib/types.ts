@@ -475,6 +475,7 @@ export type DB = {
   attenteReouverture?: { id: string; email: string; le: string }[]; // « Me prévenir à la réouverture » (tenu par le serveur)
   mailsBloques?: { le: string; liste: { email: string; raison: string; le?: string }[] }; // 📭 adhérents que Brevo bloque (relevé chaque jour)
   sauvegardePC?: string; // 🌙 dernière sauvegarde faite par le PC du propriétaire
+  clePC?: { creee: boolean; creeLe?: string; utiliseeLe?: string }; // 🔑 clé du PC de sauvegarde : ses dates (propriétaire seul), jamais la clé
   sauvegardeSecours?: { mailLe?: string; mails?: number; alerteLe?: string; alerteA?: string }; // le PC ne répond plus : sauvegardes envoyées par mail
   insc_close_date?: string; // date de fermeture des inscriptions (YYYY-MM-DD) pour les rappels
   archives?: SeasonArchive[]; // historique des saisons précédentes
