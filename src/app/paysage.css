@@ -132,6 +132,9 @@
   .qs-hero.court { min-height: 480px; }
   .qs-decor .ville { width: 42vw; }
   .qs-decor .cerf { left: 37%; }
+  [data-saison="ete"] .qs-decor .astre { top: -527px; }
+  [data-saison="hiver"] .qs-decor .astre { top: -521px; }
+  .qs-decor .moue { top: -515px; }
   .qs-decor .mer .ville, .qs-decor .mer .plage { max-width: 200px; }
   .qs-decor .mer .falaise { max-width: 210px; }
   .qs-decor .estacade { right: 32vw; right: min(32vw, 156px); }
