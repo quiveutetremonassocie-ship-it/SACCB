@@ -20,7 +20,7 @@ function lancer(date, { search = "", garde = {}, sansHeureParis = false } = {}) 
   };
   const sessionStorage = { getItem: (k) => garde[k] ?? null, setItem: (k, v) => { garde[k] = v; } };
   vm.runInNewContext(S.SCRIPT_SAISON, { document, sessionStorage, location: { search }, Date: D });
-  return { saison: attributs["data-saison"], noel: attributs["data-fete"] === "noel", chargement: attributs["data-splash"] === "1", ciel: meta.content, garde };
+  return { saison: attributs["data-saison"], fete: attributs["data-fete"] ?? "", chargement: attributs["data-splash"] === "1", ciel: meta.content, garde };
 }
 
 test("la saison suit la date : 20 mars, 21 juin, 22 septembre, 21 décembre", () => {
@@ -32,23 +32,31 @@ test("le script du haut de page donne la même réponse que la fonction, tous le
     const d = new Date(t), m = d.getUTCMonth() + 1, j = d.getUTCDate();
     const r = lancer(t);
     assert.equal(r.saison, S.saisonDuMoisJour(m, j), `${j}/${m}`);
-    assert.equal(r.noel, S.estNoel(m, j), `Noël ${j}/${m}`);
     assert.equal(r.ciel, S.CIEL[r.saison]);
   }
   assert.equal(lancer(Date.UTC(2027, 6, 14, 12), { sansHeureParis: true }).saison, "ete");
 });
 
-test("bonnet de Noël du 1er décembre au 6 janvier seulement", () => {
-  assert.ok(!S.estNoel(11, 30) && S.estNoel(12, 1) && S.estNoel(12, 25) && S.estNoel(1, 6) && !S.estNoel(1, 7));
+test("jours de fête : la bonne fête le bon jour, y compris Pâques et Mardi gras qui bougent", () => {
+  const jour = (a, m, j) => lancer(Date.UTC(a, m - 1, j, 12)).fete;
+  for (const [a, m, j, f] of [
+    [2026, 12, 1, "noel"], [2026, 12, 25, "noel"], [2026, 12, 30, "noel"], [2026, 12, 31, "nouvelan"], [2027, 1, 1, "nouvelan"], [2027, 1, 3, "noel"], [2027, 1, 6, "rois"], [2027, 1, 7, ""],
+    [2027, 2, 2, "chandeleur"], [2027, 2, 14, "amour"], [2027, 2, 9, "mardigras"], [2028, 2, 29, "mardigras"], [2027, 3, 26, ""], [2027, 3, 27, "paques"], [2027, 3, 28, "paques"], [2027, 3, 29, "paques"], [2027, 3, 30, ""],
+    [2028, 4, 16, "paques"], [2027, 4, 1, "avril"], [2027, 5, 1, "muguet"], [2027, 6, 21, "musique"], [2027, 7, 5, "badminton"], [2027, 7, 14, "tricolore"], [2027, 7, 15, ""],
+    [2027, 9, 1, "rentree"], [2027, 9, 8, ""], [2027, 10, 31, "halloween"], [2027, 11, 1, ""], [2027, 11, 30, ""],
+  ]) assert.equal(jour(a, m, j), f, `${j}/${m}/${a}`);
+  const logos = lire("src/app/logos.css");
+  for (const f of Object.keys(S.SAISON_DE_LA_FETE)) assert.ok(logos.includes(`[data-fete="${f}"] .qs-acc`), "dessin manquant : " + f);
+  for (const [f] of S.FETES) assert.ok(S.SAISON_DE_LA_FETE[f], f);
 });
 
 test("?saison=… montre une autre saison (gardée dans l'onglet), une valeur inconnue est ignorée", () => {
   const ete = Date.UTC(2027, 6, 14, 12);
   const r = lancer(ete, { search: "?saison=hiver" });
-  assert.equal(r.saison, "hiver"); assert.ok(!r.noel);
+  assert.equal(r.saison, "hiver"); assert.equal(r.fete, "");
   assert.equal(lancer(ete, { garde: r.garde }).saison, "hiver");
   assert.equal(lancer(ete, { search: "?saison=auto", garde: r.garde }).saison, "ete");
-  assert.deepEqual([lancer(ete, { search: "?saison=noel" })].map((x) => [x.saison, x.noel])[0], ["hiver", true]);
+  for (const [f, s] of Object.entries(S.SAISON_DE_LA_FETE)) { const x = lancer(ete, { search: "?saison=" + f }); assert.deepEqual([x.saison, x.fete], [s, f]); }
   for (const faux of ["constructor", "bidon", "toString"]) assert.equal(lancer(ete, { search: "?saison=" + faux }).saison, "ete", faux);
 });
 

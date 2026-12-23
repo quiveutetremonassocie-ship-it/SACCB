@@ -2172,7 +2172,7 @@ function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
 }
 // ─── 🎄 Mails de fête (Noël, bonne année…) : écrits d'avance, envoyés tout seuls le bon jour ───
 // Chacun est ÉTEINT tant que le bureau ne l'a pas allumé (Admin → Envoyer un mail). Réglages : d.mailsFetes = { noel: { actif, mot } }.
-// Écrits comme une lettre du bureau (pas une pub) : un prénom, peu de mots, aucune image, aucun lien à cliquer sauf « se désabonner ».
+// Écrits comme une lettre du bureau (pas une pub) : un prénom, peu de mots, aucun lien à cliquer sauf « se désabonner ».
 /** Dimanche de Pâques (calcul de Meeus) */
 function paques(annee: number): string {
   const a = annee % 19, b = Math.floor(annee / 100), c = annee % 100;
@@ -2230,16 +2230,18 @@ function mailFete(f: MailFete, prenoms: string[], annee: number, mot = ""): { su
   const bonjour = qui ? `Bonjour ${qui},` : "Bonjour,";
   const lignes = [...f.texte.map(an), ...mot.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)];
   const pied = piedNouvelles("vous");
+  // (le volant est une image : sur certains ordinateurs, l'emoji ressemble à une loupe)
+  const volant = (s: string, t = 22) => s.replaceAll("🏸", `<img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="${t}" height="${t}" style="vertical-align: -5px; border: 0;">`);
   return {
     subject: `${f.emoji} ${qui ? `${qui}, ${objet}` : objet.charAt(0).toUpperCase() + objet.slice(1)}`,
     html: `<div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #1f2937; line-height: 1.6; font-size: 16px;">
       <div style="background-color: ${f.couleur}; border-radius: 16px; padding: 22px 20px; text-align: center; margin: 0 0 22px;">
-        <p style="margin: 0; font-size: 34px; line-height: 1.3;">${f.bandeau}</p>
+        <p style="margin: 0; font-size: 34px; line-height: 1.3;">${volant(f.bandeau, 36)}</p>
         <h1 style="margin: 6px 0 0; font-size: 28px; line-height: 1.2; color: #ffffff;">${an(f.titre)}</h1>
       </div>
       <p>${escapeHtml(bonjour)}</p>
-      ${lignes.map((l) => `<p>${escapeHtml(l).replace(/\n/g, "<br>")}</p>`).join("\n      ")}
-      <p>${f.fin}<br>Le bureau du SACCB</p>
+      ${lignes.map((l) => `<p>${volant(escapeHtml(l).replace(/\n/g, "<br>"))}</p>`).join("\n      ")}
+      <p>${volant(f.fin)}<br>Le bureau du SACCB</p>
       ${pied.html}
     </div>`,
     text: `${bonjour}\n\n${lignes.join("\n\n")}\n\n${f.fin}\nLe bureau du SACCB${pied.texte}`,
@@ -6113,7 +6115,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     // ── 🎄 Mails de fête allumés par le bureau. Avant chaque paquet, on note jusqu'à quelle adresse on est allé :
     //    coupure au milieu = la suite au prochain passage, et personne n'en reçoit deux ──
     if (heure >= RAPPELS_HEURES.debut && heure < RAPPELS_HEURES.fin) {
-      const jourFete = MAILS_FETES.find((f) => f.id === body.fete)?.date(Number(jour.slice(0, 4))) ?? jour; // (fete : imposée par les tests)
+      const an = Number(jour.slice(0, 4)), essai = MAILS_FETES.find((f) => f.id === body.fete); // (fete : imposée par les tests, sa prochaine date)
+      const jourFete = essai ? (essai.date(an) < jour ? essai.date(an + 1) : essai.date(an)) : jour;
       for (const { fete, date } of fetesAEnvoyer(d, jourFete)) {
         const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, { date?: string; jusqua?: string; fini?: boolean }>;
         const annee = Number(date.slice(0, 4)), { mot } = reglageFete(d, fete.id);
