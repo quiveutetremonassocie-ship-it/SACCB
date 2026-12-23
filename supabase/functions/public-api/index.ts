@@ -2193,7 +2193,7 @@ const MAILS_FETES: MailFete[] = [
     id: "noel", nom: "Joyeux Noël", date: (a) => `${a}-12-25`, nuit: "dans la nuit du 24 au 25 décembre", emoji: "🎄", objet: "Un petit mot de votre bureau pour les fêtes", bandeau: "🎄 🎅 🎁", couleur: "#a3202b", titre: "Joyeux Noël !",
     texte: [
       "Tout le bureau du SACCB vous souhaite un très joyeux Noël, à vous et à ceux que vous aimez. 🎁",
-    ], fin: "À très vite à la salle 🏸",
+    ], fin: "À très vite à la salle 🎅",
   },
   {
     id: "nouvelan", nom: "Bonne année", date: (a) => `${a}-01-01`, nuit: "dans la nuit du 31 décembre au 1er janvier", emoji: "🎆", objet: "Un petit mot de votre bureau pour la nouvelle année", bandeau: "🎆 🥂 🎉", couleur: "#1b2f6b", titre: "Bonne année {annee} !",

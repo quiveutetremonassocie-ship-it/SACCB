@@ -177,6 +177,6 @@ test("tâches automatiques : plusieurs déclencheurs en journée (GitHub en saut
   assert.match(t, /cron: '23,53 7-19 \* \* \*'/);
   assert.match(t, /concurrency:\n {2}group: taches-automatiques\n {2}cancel-in-progress: false/);
   const suivies = JSON.parse(t.match(/workflows: (\[.*\])/)[1]);
-  const noms = ["classement-bwf.yml", "cleanup-expired.yml"].map((f) => lireTache(f).match(/^name: (.+)$/m)[1].trim());
+  const noms = ["classement-bwf.yml", "cleanup-expired.yml", "deploy-edge-functions.yml"].map((f) => lireTache(f).match(/^name: (.+)$/m)[1].trim());
   assert.deepEqual([...suivies].sort(), [...noms].sort(), "le nom doit être exactement celui de l'autre tâche");
 });
