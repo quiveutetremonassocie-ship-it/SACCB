@@ -61,7 +61,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: En cas d'échec, notification au propriétaire du site
-        if: failure()
         run: |
           curl -s --max-time 30 -X POST \
             -H "Content-Type: application/json" \
