@@ -82,8 +82,8 @@ export default function Navbar({
         {(isAdmin || isMember) && (
           <Link href="/admin" className="bt adm" title={isAdmin ? "Panneau admin" : "Accès admin"}>Admin</Link>
         )}
-        <button type="button" onClick={onMember} className="bt">{espace}</button>
         <button ref={ouvrirRef} type="button" className="bt menu" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open} aria-label="Ouvrir le menu">Menu</button>
+        <button type="button" onClick={onMember} className="bt">{espace}</button>
       </nav>
 
       {open && (
