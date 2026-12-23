@@ -95,14 +95,23 @@ function AjusteEcran({ children, colonnes }: { children: React.ReactNode; colonn
     const el = contenu.current;
     if (!el) return;
     const calcul = () => {
-      let mieux = { echelle: 0, hauteur: 0, largeur: LARGEURS[0], colonnes: 1 };
-      for (const c of choix.split(",").map(Number)) for (const l of LARGEURS) {
-        if (l < c * 370) continue; // colonnes trop étroites : noms coupés
-        el.style.width = l + "px";
-        el.style.setProperty("--colonnes", String(c));
-        const h = el.scrollHeight, e = Math.min(window.innerWidth / l, window.innerHeight / h);
-        if (e > mieux.echelle * 1.02) mieux = { echelle: e, hauteur: h, largeur: l, colonnes: c };
-      }
+      const essai = (noms: "1" | "2") => {
+        el.dataset.noms = noms;
+        let mieux = { echelle: 0, hauteur: 0, largeur: LARGEURS[0], colonnes: 1 };
+        for (const c of choix.split(",").map(Number)) for (const l of LARGEURS) {
+          if (l < c * 370) continue; // colonnes trop étroites : noms coupés
+          el.style.width = l + "px";
+          el.style.setProperty("--colonnes", String(c));
+          const h = el.scrollHeight, e = Math.min(window.innerWidth / l, window.innerHeight / h);
+          if (e > mieux.echelle * 1.02) mieux = { echelle: e, hauteur: h, largeur: l, colonnes: c };
+        }
+        return mieux;
+      };
+      // Noms longs sur 2 lignes (en entier), sauf si les textes devenaient nettement plus petits
+      const uneLigne = essai("1"), deuxLignes = essai("2");
+      const enEntier = deuxLignes.echelle >= uneLigne.echelle * 0.85;
+      const mieux = enEntier ? deuxLignes : uneLigne;
+      el.dataset.noms = enEntier ? "2" : "1";
       el.style.width = mieux.largeur + "px";
       el.style.setProperty("--colonnes", String(mieux.colonnes));
       setTaille((t) => (t.echelle === mieux.echelle && t.hauteur === mieux.hauteur && t.largeur === mieux.largeur ? t : mieux));
@@ -157,6 +166,9 @@ function GrillePoules({ phase, equipes }: { phase: LivePhase; equipes: EquipesMa
   );
 }
 
+// Une ligne coupée par « … », ou deux lignes quand AjusteEcran trouve la place (data-noms="2")
+const NOM_COMPLET = "truncate [[data-noms='2']_&]:whitespace-normal [[data-noms='2']_&]:break-words [[data-noms='2']_&]:line-clamp-2";
+
 const nom = (equipes: EquipesMap, id: string) => {
   const e = equipes[id];
   return e ? `${e.joueur1} / ${e.joueur2}` : "—";
@@ -188,7 +200,7 @@ function PouleTV({ poule, equipes, sets }: { poule: LivePoule; equipes: EquipesM
                 <span className={`inline-flex w-7 h-7 rounded-full items-center justify-center text-sm font-bold ${i === 0 && l.joues > 0 ? "bg-amber-400 text-white" : "bg-slate-100 text-slate-500"}`}>{i + 1}</span>
               </td>
               <td className="py-1.5 pr-2 overflow-hidden">
-                <p className="text-lg font-semibold leading-tight truncate">{nom(equipes, l.id)}</p>
+                <p className={`text-lg font-semibold leading-tight ${NOM_COMPLET}`}>{nom(equipes, l.id)}</p>
                 <p className="text-sm text-slate-500 leading-tight truncate">{equipes[l.id]?.club}</p>
               </td>
               <td className="text-center text-2xl font-bold text-[#0F1B26]">{l.v}</td>
@@ -243,7 +255,7 @@ function PodiumFinal({ phase, equipes }: { phase: LivePhase; equipes: EquipesMap
                 <li key={id} className="flex items-center gap-3 px-4 py-2">
                   <span className="w-9 h-9 shrink-0 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center">{4 + c * parCol + i}</span>
                   <span className="min-w-0">
-                    <span className="block text-lg font-semibold truncate">{nom(equipes, id)}</span>
+                    <span className={`block text-lg font-semibold leading-tight ${NOM_COMPLET}`}>{nom(equipes, id)}</span>
                     <span className="block text-sm text-slate-500 truncate">{equipes[id]?.club}</span>
                   </span>
                 </li>

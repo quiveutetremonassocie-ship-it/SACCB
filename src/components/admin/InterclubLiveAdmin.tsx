@@ -755,7 +755,7 @@ Pour éviter de mélanger deux tournois, il ne peut pas être restauré ici. Ouv
 
             {!readOnly && (
               <div className="bg-white/10 border border-white/20 rounded-2xl p-4 text-white flex flex-wrap items-center gap-3">
-                <div className="flex-1 min-w-[220px]">
+                <div className="basis-full sm:basis-0 sm:flex-1">
                   <p className="font-bold text-sm">⏹ Arrêter le jour J (fausse manip, tout recommencer)</p>
                   <p className="text-xs text-white/70">Efface les poules et tous les scores. Les binômes inscrits sont conservés et les inscriptions se rouvrent : tu pourras relancer quand tu veux. Le site garde la version effacée et propose de la remettre.</p>
                 </div>

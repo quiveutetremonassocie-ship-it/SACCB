@@ -283,7 +283,8 @@ export default function Tournois({
 function ListeBinomes({ inscrits, avecResultat = false }: { inscrits: InscritTournoi[]; avecResultat?: boolean }) {
   return (
     <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-1 mt-2">
-      {inscrits.map((i) => (
+      {/* (juste après la connexion, les noms arrivent une seconde après le reste) */}
+      {inscrits.filter((i) => i.joueurs).map((i) => (
         <li key={i.id} className="flex items-baseline gap-2 text-slate-700">
           <span className="text-[#157A55] font-bold" aria-hidden="true">✓</span>
           <span>{joueursCourts(i.joueurs)}</span>
