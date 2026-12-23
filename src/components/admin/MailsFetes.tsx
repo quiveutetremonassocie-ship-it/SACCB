@@ -5,7 +5,7 @@ import { adminMailsFetes, type MailFeteAdmin } from "@/lib/db";
 
 const dateLongue = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
-/** 🎄 Mails de fête (Noël, bonne année…) : éteints au départ, le bureau allume ceux qu'il veut. Textes et envoi : serveur (MAILS_FETES). */
+/** 🎄 Mails de fête (Noël, bonne année…) : allumés d'office, le bureau éteint ceux qu'il ne veut pas. Textes et envoi : serveur (MAILS_FETES). */
 export default function MailsFetes({ adminEmail, adminCode, readOnly }: { adminEmail: string; adminCode: string; readOnly: boolean }) {
   const [mails, setMails] = useState<MailFeteAdmin[] | null>(null);
   const [nombre, setNombre] = useState(0);
@@ -35,7 +35,7 @@ export default function MailsFetes({ adminEmail, adminCode, readOnly }: { adminE
     <section className="glass p-4 md:p-6 mt-6" aria-labelledby="titre-fetes">
       <h3 id="titre-fetes" className="font-display text-2xl text-encre">🎄 Mails de fête</h3>
       <p className="text-sm text-slate-600 mt-1">
-        Écrits d&apos;avance, ils partent tout seuls le bon jour, seulement si tu les allumes.
+        Écrits d&apos;avance, ils partent tout seuls le bon jour, chaque année. Pour en arrêter un, éteins-le.
         {mails && ` Aujourd'hui, ${nombre} adresse${nombre > 1 ? "s les recevraient" : " les recevrait"} (adhérents à jour qui acceptent les nouvelles du club).`}
       </p>
       <p role="status" className={info ? "mt-3 rounded-xl bg-clair text-encre font-semibold px-4 py-3" : "sr-only"}>{info}</p>

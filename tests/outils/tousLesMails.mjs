@@ -87,7 +87,7 @@ const CAS = [
   { nom: "nouveau tournoi", groupe: true, action: { action: "notify_membres", ...ADM, tournoiId: "t1", tournoiName: "Tournoi de Noël" } },
   { nom: "rappel tournoi", groupe: true, action: { action: "check_reminders", heure: 10, ...CRON } },
   { nom: "tournoi du club", groupe: true, action: { action: "admin_interne_notifier", ...ADM, tournoiId: "int1" } },
-  ...["noel", "nouvelan"].map((id) => ({ nom: `fête : ${id}`, groupe: true, avant: (b) => { b.config_tournois = []; b.mailsFetes = { [id]: { actif: true } }; }, action: { action: "check_reminders", heure: 10, fete: id, ...CRON } })),
+  ...["noel", "nouvelan"].map((id) => ({ nom: `fête : ${id}`, avant: (b) => { b.config_tournois = []; b.mailsFetes = { [id]: { actif: true } }; }, action: { action: "check_reminders", heure: 10, fete: id, ...CRON } })),
   { nom: "nouvelle saison", groupe: true, action: { action: "notify_new_season", ...ADM } },
   { nom: "sondage", groupe: true, action: { action: "notify_new_poll", ...ADM, pollId: "p1" } },
   { nom: "sondages + AG + comptes-rendus", groupe: true, action: { action: "notify_engagement_open", ...ADM, includePolls: true, includeAG: true, includeReports: true } },

@@ -2171,21 +2171,21 @@ function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
   return out;
 }
 // ─── 🎄 Mails de fête (Noël, bonne année…) : écrits d'avance, envoyés tout seuls le bon jour ───
-// Chacun est ÉTEINT tant que le bureau ne l'a pas allumé (Admin → Envoyer un mail). Réglages : d.mailsFetes = { noel: { actif, mot } }.
-// Écrits comme une lettre du bureau (pas une pub) : un prénom, peu de mots, aucun lien à cliquer sauf « se désabonner ».
-// Gmail les range dans « Promotions » (15 essais le 2026-12-23 : avec ou sans bandeau, en texte simple, par Brevo ou Resend). Seul un mail sans
-// « Joyeux Noël » dans l'objet ET sans lien « se désabonner » arrivait dans la boîte principale : on garde les deux, jamais vu en spam.
+// ALLUMÉS d'office (demande du bureau le 2026-12-23) ; chacun s'éteint dans Admin → Envoyer un mail. Réglages : d.mailsFetes = { noel: { actif, mot } }.
+// Pour arriver dans la boîte principale de Gmail et pas dans « Promotions » (20 essais le 2026-12-23), il faut les trois :
+// un objet tout simple (ni « Joyeux Noël », ni emoji, ni prénom), aucun lien « se désabonner » (on propose de répondre au mail), et l'envoi par Resend.
+// Le bandeau de couleur ne gêne pas. Ne rien changer ici sans refaire un essai.
 type MailFete = { id: string; nom: string; date: (annee: number) => string; emoji: string; objet: string; bandeau: string; couleur: string; titre: string; texte: string[]; fin: string };
 // (Seulement ces deux-là : choix du bureau le 2026-12-23, pour ne pas fatiguer les adhérents.)
 const MAILS_FETES: MailFete[] = [
   {
-    id: "noel", nom: "Joyeux Noël", date: (a) => `${a}-12-24`, emoji: "🎄", objet: "joyeux Noël de la part du SACCB", bandeau: "🎄 🎅 🎁", couleur: "#a3202b", titre: "Joyeux Noël !",
+    id: "noel", nom: "Joyeux Noël", date: (a) => `${a}-12-24`, emoji: "🎄", objet: "Un petit mot de votre bureau pour les fêtes", bandeau: "🎄 🎅 🎁", couleur: "#a3202b", titre: "Joyeux Noël !",
     texte: [
       "Tout le bureau du SACCB vous souhaite un très joyeux Noël, à vous et à ceux que vous aimez. 🎁",
     ], fin: "Belles fêtes à tous 🎅",
   },
   {
-    id: "nouvelan", nom: "Bonne année", date: (a) => `${a}-01-01`, emoji: "🎆", objet: "bonne année {annee} de la part du SACCB", bandeau: "🎆 🥂 🎉", couleur: "#1b2f6b", titre: "Bonne année {annee} !",
+    id: "nouvelan", nom: "Bonne année", date: (a) => `${a}-01-01`, emoji: "🎆", objet: "Un petit mot de votre bureau pour la nouvelle année", bandeau: "🎆 🥂 🎉", couleur: "#1b2f6b", titre: "Bonne année {annee} !",
     texte: [
       "Tout le bureau du SACCB vous souhaite une très belle année {annee}. 🥂",
       "La santé d'abord, de bons moments avec vos proches, et de beaux échanges sur le terrain.",
@@ -2196,15 +2196,14 @@ function mailFete(f: MailFete, prenoms: string[], annee: number, mot = ""): { su
   const an = (s: string) => s.replaceAll("{annee}", String(annee));
   const noms = [...new Set(prenoms.filter(Boolean))].slice(0, 4);
   const qui = noms.length > 1 ? `${noms.slice(0, -1).join(", ")} et ${noms.at(-1)}` : noms[0] || "";
-  const objet = an(f.objet);
   const bonjour = qui ? `Bonjour ${qui},` : "Bonjour,";
   const lignes = [...f.texte.map(an), ...mot.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)];
-  const pied = piedNouvelles("vous");
+  const stop = "Si vous préférez ne plus recevoir nos petits mots, répondez simplement à ce mail.";
   // (le volant est une image : sur certains ordinateurs, l'emoji ressemble à une loupe)
   const volant = (s: string, t = 22) => s.replaceAll("🏸", `<img src="https://saccb.fr/mail/badminton.png" alt="🏸" width="${t}" height="${t}" style="vertical-align: -5px; border: 0;">`);
   return {
-    subject: `${f.emoji} ${qui ? `${qui}, ${objet}` : objet.charAt(0).toUpperCase() + objet.slice(1)}`,
-    html: `<div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #1f2937; line-height: 1.6; font-size: 16px;">
+    subject: an(f.objet),
+    html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 16px;">
       <div style="background-color: ${f.couleur}; border-radius: 16px; padding: 22px 20px; text-align: center; margin: 0 0 22px;">
         <p style="margin: 0; font-size: 34px; line-height: 1.3;">${volant(f.bandeau, 36)}</p>
         <h1 style="margin: 6px 0 0; font-size: 28px; line-height: 1.2; color: #ffffff;">${an(f.titre)}</h1>
@@ -2212,14 +2211,14 @@ function mailFete(f: MailFete, prenoms: string[], annee: number, mot = ""): { su
       <p>${escapeHtml(bonjour)}</p>
       ${lignes.map((l) => `<p>${volant(escapeHtml(l).replace(/\n/g, "<br>"))}</p>`).join("\n      ")}
       <p>${volant(f.fin)}<br>Le bureau du SACCB</p>
-      ${pied.html}
+      <p style="font-size: 13px; color: #6b7280;">${stop}</p>
     </div>`,
-    text: `${bonjour}\n\n${lignes.join("\n\n")}\n\n${f.fin}\nLe bureau du SACCB${pied.texte}`,
+    text: `${bonjour}\n\n${lignes.join("\n\n")}\n\n${f.fin}\nLe bureau du SACCB\n\n${stop}`,
   };
 }
 const reglageFete = (d: Record<string, unknown>, id: string): { actif: boolean; mot: string } => {
   const r = isPlainObject(d.mailsFetes) ? (d.mailsFetes as Record<string, { actif?: boolean; mot?: string }>)[id] : undefined;
-  return { actif: r?.actif === true, mot: String(r?.mot || "") };
+  return { actif: r?.actif !== false, mot: String(r?.mot || "") };
 };
 /** Un seul mail par adresse, même si deux personnes de la famille la partagent (« Bonjour Léa et Tom »). Rangés par adresse. */
 function destinatairesFete(d: Record<string, unknown>): { email: string; prenoms: string[] }[] {
@@ -5266,7 +5265,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (body.op === "essai" && fete) { // (seulement à l'admin qui clique)
       const brevoKey = Deno.env.get("BREVO_API_KEY");
       if (!brevoKey) return json({ ok: false, reason: "Service email non configuré." });
-      const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [qui], ...fabriquer(fete) }).catch(() => null);
+      const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [qui], ...fabriquer(fete), resendDabord: true }).catch(() => null);
       return res?.ok ? json({ ok: true }) : json({ ok: false, reason: "Le mail d'essai n'est pas parti. Réessaie dans un instant." });
     }
     return json({ ok: true, destinataires: destinatairesFete(d).length, mails: MAILS_FETES.map((f) => {
@@ -6100,7 +6099,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
           if ((await saveDB(d)).error) break;
           for (const x of lot) {
             essayes++;
-            const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [x.email], ...mailFete(fete, x.prenoms, annee, mot) }).catch(() => null);
+            const res = await sendBrevo(brevoKey, { from: "SACCB <contact@saccb.fr>", to: [x.email], ...mailFete(fete, x.prenoms, annee, mot), resendDabord: true }).catch(() => null);
             if (res?.ok) envoyesA.push(x.email);
             await sleep(EMAIL_THROTTLE_MS);
           }
