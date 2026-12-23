@@ -1726,6 +1726,35 @@ test("jeton : deviner l'identifiant de fiche — après 30 essais ratés depuis 
 
 // ─── 💾 Copie gardée sur le serveur avant un changement de saison / une réinitialisation ───
 
+test("restaurer : la copie du serveur et le fichier téléchargé marchent tous les deux, la base actuelle est gardée avant, un mauvais fichier ne change rien", async () => {
+  etat.fichiers = {};
+  const F = await import(compiler("src/lib/fichierSauvegarde.ts", "fichier-sauvegarde.mjs"));
+  const adm = { adminEmail: ADMIN.email, adminCode: ADMIN.code };
+  const { chemin } = (await appeler({ action: "admin_copie_serveur", ...adm, motif: "nouvelle-saison" })).json;
+  const lireCopie = (c) => JSON.parse(new TextDecoder().decode(etat.fichiers.sauvegardes[c]));
+  const copie = lireCopie(chemin), n = etat.base.membres.length;
+  assert.equal(F.contenuSauvegarde(copie).membres.length, n, "la copie du serveur est reconnue (avant : « 0 adhérents », refusée)");
+  assert.equal(F.contenuSauvegarde(copie.data).membres.length, n, "le fichier téléchargé aussi");
+  for (const faux of [null, {}, [], "texte", { ok: true }, { data: { actualites: [] } }]) assert.equal(F.contenuSauvegarde(faux), null, JSON.stringify(faux));
+  for (const backupData of [copie, copie.data]) {
+    etat.base.membres = etat.base.membres.slice(0, 1);
+    const r = await appeler({ action: "admin_import_backup", ...adm, confirmRestore: true, backupData: structuredClone(backupData) });
+    assert.equal(r.json?.ok, true, r.texte);
+    assert.equal(etat.base.membres.length, n, "tout le monde est revenu");
+  }
+  const avant = Object.keys(etat.fichiers.sauvegardes).filter((c) => c.includes("_avant-restauration"));
+  assert.equal(avant.length, 2, "la base remplacée est gardée à chaque fois, même deux fois dans la même seconde");
+  assert.equal(lireCopie(avant[0]).data.membres.length, 1);
+  // Fichier incomplet : refusé, rien ne bouge
+  const temoin = JSON.stringify(etat.base.membres);
+  for (const mauvais of [{ actualites: [] }, { membres: [] }, { ok: true, data: { actualites: [] } }]) {
+    const r = await appeler({ action: "admin_import_backup", ...adm, confirmRestore: true, backupData: mauvais });
+    assert.equal(r.json?.ok, false, r.texte);
+    assert.match(r.json.reason, /Rien n'a été changé/);
+  }
+  assert.equal(JSON.stringify(etat.base.membres), temoin);
+});
+
 test("copie serveur : la base est gardée dans un dossier privé, ramenée par la sauvegarde de nuit, jamais comptée comme fichier inutile ; refusée aux admins limités", async () => {
   etat.fichiers = {};
   const r = await appeler({ action: "admin_copie_serveur", adminEmail: ADMIN.email, adminCode: ADMIN.code, motif: "nouvelle-saison" });

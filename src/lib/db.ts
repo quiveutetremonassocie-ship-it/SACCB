@@ -846,8 +846,9 @@ export async function adminCopieServeur(
 export async function adminImportBackup(
   backupData: Record<string, unknown>,
   adminEmail: string,
-  adminCode: string
-): Promise<{ ok: boolean; restoredAt?: string; stats?: { membres: number; tournois: number; actualites: number }; reason?: string }> {
+  adminCode: string,
+  sansCopie = false
+): Promise<{ ok: boolean; copieImpossible?: boolean; restoredAt?: string; stats?: { membres: number; tournois: number; actualites: number }; reason?: string }> {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
@@ -855,6 +856,7 @@ export async function adminImportBackup(
       action: "admin_import_backup",
       backupData,
       confirmRestore: true,
+      ...(sansCopie ? { sansCopie: true } : {}),
       adminEmail,
       adminCode,
     }),

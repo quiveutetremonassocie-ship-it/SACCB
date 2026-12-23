@@ -4600,6 +4600,20 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
   // (la sauvegarde doit être fidèle pour permettre une restauration)
   // ─── ACTION: 💾 Copie de la base gardée sur le serveur (avant nouvelle saison / réinitialisation) ───
   // Même format qu'un fichier de sauvegarde (se restaure avec « Restaurer une sauvegarde »). Jamais écrasée.
+  const copieSurServeur = async (d: Record<string, unknown>, motif: string): Promise<string | null> => {
+    const { adminJournal: _j, securiteBlocages: _sb, ...copie } = sansAppareils(d);
+    const maintenant = new Date().toISOString();
+    let chemin = `${maintenant.slice(0, 19).replace(/[T:]/g, "-")}_${motif}.json`;
+    const octets = new TextEncoder().encode(JSON.stringify({ ok: true, exportedAt: maintenant, motif, data: copie }));
+    const envoyer = () => supabaseAdmin.storage.from(BUCKET_COPIES).upload(chemin, octets, { upsert: false, contentType: "application/json" });
+    let { error: upErr } = await envoyer();
+    if (upErr) {
+      if (/exist|duplicate/i.test(String((upErr as { message?: string }).message || ""))) chemin = chemin.replace(".json", `-${crypto.randomUUID().slice(0, 6)}.json`); // deux copies dans la même seconde
+      else try { await supabaseAdmin.storage.createBucket(BUCKET_COPIES, { public: false }); } catch { /* existe déjà */ }
+      ({ error: upErr } = await envoyer());
+    }
+    return upErr ? null : chemin;
+  };
   if (action === "admin_copie_serveur") {
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
@@ -4609,17 +4623,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
     if (droitsAdmin(currentData, qui).sections !== undefined) return json({ ok: false, reason: "Réservé aux admins à accès complet." }, 403);
     const motif = body.motif === "reinitialisation" ? "avant-reinitialisation" : "avant-nouvelle-saison";
-    const { adminJournal: _j, securiteBlocages: _sb, ...copie } = sansAppareils(currentData);
-    const maintenant = new Date().toISOString();
-    const chemin = `${maintenant.slice(0, 19).replace(/[T:]/g, "-")}_${motif}.json`;
-    const octets = new TextEncoder().encode(JSON.stringify({ ok: true, exportedAt: maintenant, motif, data: copie }));
-    const envoyer = () => supabaseAdmin.storage.from(BUCKET_COPIES).upload(chemin, octets, { upsert: false, contentType: "application/json" });
-    let { error: upErr } = await envoyer();
-    if (upErr && !/exist|duplicate/i.test(String((upErr as { message?: string }).message || ""))) {
-      try { await supabaseAdmin.storage.createBucket(BUCKET_COPIES, { public: false }); } catch { /* existe déjà */ }
-      ({ error: upErr } = await envoyer());
-    }
-    if (upErr) return json({ ok: false, reason: "Copie impossible sur le serveur." }, 500);
+    const chemin = await copieSurServeur(currentData, motif);
+    if (!chemin) return json({ ok: false, reason: "Copie impossible sur le serveur." }, 500);
     return json({ ok: true, chemin });
   }
 
@@ -4735,21 +4740,24 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const quiRestaure = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
     if (droitsAdmin(currentData, quiRestaure).sections !== undefined) return json({ ok: false, reason: "La restauration est réservée aux admins à accès complet." }, 403);
 
-    const newData = body.backupData as Record<string, unknown> | undefined;
+    let newData = body.backupData as Record<string, unknown> | undefined;
+    // Copie gardée par le serveur, ou réponse enregistrée telle quelle par le PC : la base est dans « data » (voir src/lib/fichierSauvegarde.ts)
+    if (newData && !Array.isArray(newData.membres) && Array.isArray((newData.data as Record<string, unknown> | undefined)?.membres)) newData = newData.data as Record<string, unknown>;
     if (!newData || typeof newData !== "object") {
-      return json({ ok: false, reason: "backupData manquant ou invalide." }, 400);
+      return json({ ok: false, reason: "Ce fichier n'est pas une sauvegarde du site." }, 400);
     }
     delete newData._fichiers; // les fichiers sont remis à part (admin_restaurer_fichier)
     // Verifications minimales que ca ressemble bien a une DB SACCB
-    const looksLikeSACCB =
-      Array.isArray(newData.membres) ||
-      Array.isArray(newData.config_tournois) ||
-      Array.isArray(newData.actualites);
-    if (!looksLikeSACCB) {
-      return json({ ok: false, reason: "Le fichier ne ressemble pas a une sauvegarde SACCB (aucun champ membres/tournois/actualites)." }, 400);
+    const contenu = newData;
+    if (!Array.isArray(contenu.membres) || ["y1", "y2", "config_tournois", "inscrits_tournoi"].some((k) => currentData[k] !== undefined && contenu[k] === undefined)) {
+      return json({ ok: false, reason: "Ce fichier n'est pas une sauvegarde complète du site. Rien n'a été changé." }, 400);
     }
     if (body.confirmRestore !== true) {
       return json({ ok: false, reason: "Flag de confirmation manquant." }, 400);
+    }
+    // 💾 La base actuelle est gardée avant d'être remplacée : une restauration par erreur se rattrape
+    if (body.sansCopie !== true && !(await copieSurServeur(currentData, "avant-restauration"))) {
+      return json({ ok: false, copieImpossible: true, reason: "La copie de sécurité de la base actuelle n'a pas pu être faite. Rien n'a été changé." }, 500);
     }
 
     // 🚨 Une restauration ne lève pas le verrou d'urgence, et ne fait pas repartir des rappels déjà envoyés
@@ -4765,7 +4773,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     // 🕵️ Une restauration ne doit pas effacer le journal : on garde l'actuel et on la note
     newData.adminJournal = noterJournal(currentData.adminJournal, sanitize(String(body.email || "")).toLowerCase(), ip, ["♻️ Base restaurée depuis une sauvegarde"]);
     const { error: updateError } = await saveDB(newData);
-    if (updateError) return json({ ok: false, reason: "Erreur lors de la restauration : " + updateError.message }, 500);
+    if (updateError) return json({ ok: false, reason: "Erreur lors de la restauration : " + String((updateError as { message?: string }).message ?? updateError) }, 500);
 
     const stats = {
       membres: Array.isArray(newData.membres) ? (newData.membres as unknown[]).length : 0,

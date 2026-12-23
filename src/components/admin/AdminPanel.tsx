@@ -7,6 +7,7 @@ import { X, FileDown, FileSpreadsheet, FileText, QrCode, Download, ExternalLink,
 import AdminAccueil from "./AdminAccueil";
 // FileText réutilisé pour Documents officiels (déjà importé ci-dessus)
 import { DB, Membre, getMontantMembre, questionsAGATraiter, questionsBureauATraiter, sommePastilles } from "@/lib/types";
+import { contenuSauvegarde } from "@/lib/fichierSauvegarde";
 import { adminEspace, adminExportBackup, adminImportBackup, adminRestaurerFichier, adminSendBackupEmail, togglePresentationMode } from "@/lib/db";
 import { getMemberSession } from "@/lib/useMemberSession";
 import Accounting from "./Accounting";
@@ -199,10 +200,13 @@ export default function AdminPanel({
     }
 
     // Lecture du fichier
-    let parsed: Record<string, unknown>;
+    let parsed: Record<string, unknown>, faiteLe = "";
     try {
-      const txt = await file.text();
-      parsed = JSON.parse(txt);
+      const lu = JSON.parse(await file.text());
+      const contenu = contenuSauvegarde(lu);
+      if (!contenu) throw new Error("pas une sauvegarde");
+      parsed = contenu;
+      if (lu !== contenu && lu.exportedAt) faiteLe = new Date(lu.exportedAt).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" });
     } catch {
       alert("\u274c Ce fichier n'est pas une sauvegarde du site.");
       return;
@@ -219,6 +223,7 @@ export default function AdminPanel({
     const ok1 = confirm(
       `\u26a0\ufe0f RESTAURATION COMPL\u00c8TE DE LA BASE ?\n\n` +
       `Fichier : ${file.name}\n` +
+      (faiteLe ? `Faite le ${faiteLe}\n` : "") +
       `Contenu :\n` +
       `  \u2022 ${nbMembres} adh\u00e9rents\n` +
       `  \u2022 ${nbTournois} tournois\n` +
@@ -226,7 +231,7 @@ export default function AdminPanel({
       (sauvFichiers.length ? `  \u2022 ${sauvFichiers.length} fichier(s) (photos, factures, PDF) \u2014 seuls les fichiers manquants seront remis\n` : "") +
       `\n` +
       `\u26a0\ufe0f TOUTES LES DONN\u00c9ES ACTUELLES SERONT \u00c9CRAS\u00c9ES.\n` +
-      `Cette action est IRR\u00c9VERSIBLE (sauf si tu as une autre sauvegarde).`
+      `Une copie de la base actuelle est gard\u00e9e sur le serveur juste avant.`
     );
     if (!ok1) return;
 
@@ -242,7 +247,8 @@ export default function AdminPanel({
 
     setBackupBusy(true);
     try {
-      const r = await adminImportBackup(parsed, adminEmail, adminCode);
+      let r = await adminImportBackup(parsed, adminEmail, adminCode);
+      if (r.copieImpossible && confirm(`${r.reason}\n\nRestaurer quand même, sans copie de la base actuelle ?`)) r = await adminImportBackup(parsed, adminEmail, adminCode, true);
       if (!r.ok) {
         alert(`\u274c \u00c9chec : ${r.reason || "erreur inconnue"}`);
         return;
