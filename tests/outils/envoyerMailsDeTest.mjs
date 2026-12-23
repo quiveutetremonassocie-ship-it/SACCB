@@ -24,8 +24,9 @@ const envois = lignes.flatMap((ligne) => {
   if (!m) throw new Error(`Mail introuvable : ${nom}`);
   const preparer = (texte) => {
     // Le vrai serveur remet un vrai lien personnel à la place du faux
+    if (essais.includes("sans décor")) texte = texte.replace(/<div style="max-width: \d+px; margin: 0 (?:auto|0) 18px;"><img src="[^"]*\/mail\/decor-[^>]*><\/div>\n?/, "");
     let t = texte.replace(/https:\/\/saccb\.fr\/desabonnement\/\?t=[\w-]+/g, "{{lien_desabonnement}}");
-    for (const e of essais) { const [avant, apres] = e.split("=>").map((x) => x.trim()); t = t.replaceAll(avant, apres); }
+    for (const e of essais.filter((x) => x.includes("=>"))) { const [avant, apres] = e.split("=>").map((x) => x.trim()); t = t.replaceAll(avant, apres); }
     // Par Resend, la personne inventée s'appelle toujours « Dominique » : on reconnaît ces mails dans la boîte
     return service === "Resend" ? t.replace(/\b(Camille|Sacha|Lou)\b/g, "Dominique").replaceAll("CAMILLE", "DOMINIQUE") : t;
   };
