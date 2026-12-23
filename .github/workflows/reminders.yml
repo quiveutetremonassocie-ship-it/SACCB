@@ -5,9 +5,21 @@ on:
     # Toutes les 2 heures : GitHub a souvent du retard, ou saute un passage. Le serveur retient ce qui est déjà fait
     # (un rappel ne part jamais deux fois) et n'écrit à personne la nuit.
     - cron: '7 */2 * * *'
+    # En journée, deux passages de plus par heure : GitHub en saute la plupart (un seul entre 9 h et 20 h le 23/12/2026),
+    # et un mail daté (rappel de tournoi, Noël, bonne année) doit partir le bon jour
+    - cron: '23,53 7-19 * * *'
+  # Et juste après les deux tâches quotidiennes, qui passent toujours dans la journée
+  workflow_run:
+    workflows: ["Classement mondial BWF", "Nettoyage membres non payés"]
+    types: [completed]
   workflow_dispatch: # permet de lancer manuellement pour tester
 
 permissions: {} # aucun droit sur le dépôt
+
+# Jamais deux passages en même temps : un mail ne peut pas partir deux fois
+concurrency:
+  group: taches-automatiques
+  cancel-in-progress: false
 
 jobs:
   taches:

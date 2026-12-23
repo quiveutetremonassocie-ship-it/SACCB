@@ -1,6 +1,9 @@
 // 🎄 Mails de fête : allumés d'office, un seul par adresse, jamais deux fois, jamais la nuit (fausses données, rien ne part).
 import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { RACINE } from "./outils/compiler.mjs";
 import { demarrer, appeler, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
 import { ADMIN, baseDeTest, chiffrer } from "./outils/donnees.mjs";
 
@@ -110,4 +113,14 @@ test("pour la boîte principale de Gmail : objet tout simple, aucun lien, envoi 
     assert.ok(m.html.includes("répondez simplement à ce mail") && m.texte.includes("répondez simplement à ce mail"));
   }
   assert.ok(envois.every((a) => !a.corps.headers?.["List-Unsubscribe"]), "pas de bouton de mail groupé");
+});
+
+test("tâches automatiques : plusieurs déclencheurs en journée (GitHub en saute), jamais deux passages en même temps", () => {
+  const lireTache = (f) => fs.readFileSync(path.join(RACINE, ".github/workflows", f), "utf8").replace(/\r\n/g, "\n");
+  const t = lireTache("reminders.yml");
+  assert.match(t, /cron: '23,53 7-19 \* \* \*'/);
+  assert.match(t, /concurrency:\n {2}group: taches-automatiques\n {2}cancel-in-progress: false/);
+  const suivies = JSON.parse(t.match(/workflows: (\[.*\])/)[1]);
+  const noms = ["classement-bwf.yml", "cleanup-expired.yml"].map((f) => lireTache(f).match(/^name: (.+)$/m)[1].trim());
+  assert.deepEqual([...suivies].sort(), [...noms].sort(), "le nom doit être exactement celui de l'autre tâche");
 });
