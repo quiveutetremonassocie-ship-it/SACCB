@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CalendarCog, RefreshCw, Lock, Unlock, UserPlus, MessageCircle, Archive, Sparkles, Trash2, Pencil, Check, X, RotateCcw, ShieldCheck, Plus, Mail, KeyRound, Settings, Clock, ListChecks, Building2, ChevronDown, Upload, FileText } from "lucide-react";
 import { DB, QUOTA_DEFAULT, SeasonArchive, ADMIN_SECTIONS, ClubConfig, ScheduleSlot, DEFAULT_HORAIRES, getEffectivePrix, getMontantMembre } from "@/lib/types";
+import { useChampBase } from "@/lib/useChampBase";
 import { adminNotifyNewSeason, adminClassementBwfMaj, adminCopieServeur, adminExportBackup } from "@/lib/db";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import { corpsDemande } from "@/lib/db";
@@ -63,15 +64,15 @@ export default function SeasonSettings({
 }) {
   const [onglet, setOnglet] = useState<"saison" | "club" | "mails" | "admins">("saison");
   const isSuperAdmin = SUPER_ADMINS.includes(adminEmail?.toLowerCase() ?? "");
-  const [y1, setY1] = useState(db.y1);
-  const [y2, setY2] = useState(db.y2);
+  const [y1, setY1] = useChampBase(db.y1);
+  const [y2, setY2] = useChampBase(db.y2);
   const currentQuota = db.quota ?? QUOTA_DEFAULT;
-  const [quota, setQuota] = useState(currentQuota);
-  const [whatsappLink, setWhatsappLink] = useState(db.whatsappLink || "");
-  const [presidentName, setPresidentName] = useState(db.presidentName || "");
-  const [emailSignature, setEmailSignature] = useState(db.emailSignature || "");
-  const [smashUrl, setSmashUrl] = useState(db.smashUrl || "");
-  const [inscCloseDate, setInscCloseDate] = useState(db.insc_close_date || "");
+  const [quota, setQuota] = useChampBase(currentQuota);
+  const [whatsappLink, setWhatsappLink] = useChampBase(db.whatsappLink || "");
+  const [presidentName, setPresidentName] = useChampBase(db.presidentName || "");
+  const [emailSignature, setEmailSignature] = useChampBase(db.emailSignature || "");
+  const [smashUrl, setSmashUrl] = useChampBase(db.smashUrl || "");
+  const [inscCloseDate, setInscCloseDate] = useChampBase(db.insc_close_date || "");
   const [adminEmailInput, setAdminEmailInput] = useState("");
   const [contactEmailInput, setContactEmailInput] = useState("");
   const [credEmail, setCredEmail] = useState("");
@@ -335,6 +336,8 @@ export default function SeasonSettings({
       // Réactive les rappels automatiques (au cas où ils étaient désactivés par une réouverture temporaire précédente)
       seasonRemindersDisabled: false,
     });
+    // Le formulaire affiche la nouvelle saison : sinon « Mettre à jour les paramètres » remettrait l'ancienne
+    setY1(newY1); setY2(newY2); setInscCloseDate(inscCloseDate || "");
     alert(`✅ Nouvelle saison ${newY1}–${newY2} démarrée !${inscCloseDate ? `\nDate limite : ${premierDuMois(new Date(inscCloseDate).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}` : ""}`);
 
     if (confirm(`Envoyer un email à tous les ${db.membres.length} adhérents pour les prévenir que la nouvelle saison est ouverte ?`)) {

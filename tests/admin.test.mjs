@@ -392,6 +392,12 @@ test("ouvrir les inscriptions : une date limite passée est enlevée, et rien ne
   assert.ok(f.indexOf("if (!confirm(") > 0 && f.indexOf("if (!confirm(") < f.indexOf(`"envoyer"`), "confirmation avant le premier envoi");
 });
 
+test("paramètres de saison : le formulaire suit la base (sinon il remettrait l'ancienne saison juste après en avoir lancé une)", () => {
+  const s = source("src/components/admin/SeasonSettings.tsx");
+  for (const c of ["db.y1", "db.y2", "currentQuota", "db.whatsappLink", "db.presidentName", "db.emailSignature", "db.smashUrl", "db.insc_close_date"]) assert.ok(s.includes(`useChampBase(${c}`), c);
+  assert.ok(s.slice(s.indexOf("async function newSeason()")).includes("setY1(newY1); setY2(newY2); setInscCloseDate("));
+});
+
 test("nouvelle saison et archives : date limite passée refusée, et remettre une archive n'efface jamais les tournois en cours", () => {
   const s = source("src/components/admin/SeasonSettings.tsx");
   const n = s.slice(s.indexOf("async function newSeason()"));

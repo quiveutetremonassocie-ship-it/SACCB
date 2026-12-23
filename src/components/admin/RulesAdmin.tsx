@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { ScrollText, Save, Check, Upload, FileText, X } from "lucide-react";
 import { DB } from "@/lib/types";
+import { useChampBase } from "@/lib/useChampBase";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import { corpsDemande } from "@/lib/db";
 
@@ -19,7 +20,7 @@ export default function RulesAdmin({
   adminCode?: string;
   readOnly?: boolean;
 }) {
-  const [text, setText] = useState(db.clubRules || "");
+  const [text, setText] = useChampBase(db.clubRules || "");
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
