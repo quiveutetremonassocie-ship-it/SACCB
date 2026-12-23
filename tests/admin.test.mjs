@@ -392,6 +392,14 @@ test("ouvrir les inscriptions : une date limite passée est enlevée, et rien ne
   assert.ok(f.indexOf("if (!confirm(") > 0 && f.indexOf("if (!confirm(") < f.indexOf(`"envoyer"`), "confirmation avant le premier envoi");
 });
 
+test("nouvelle saison et archives : date limite passée refusée, et remettre une archive n'efface jamais les tournois en cours", () => {
+  const s = source("src/components/admin/SeasonSettings.tsx");
+  const n = s.slice(s.indexOf("async function newSeason()"));
+  assert.ok(n.indexOf("trimmed <= parisAujourdhui()") > 0 && n.indexOf("trimmed <= parisAujourdhui()") < n.indexOf("await onPersist("), "date contrôlée avant d'enregistrer");
+  const r = s.slice(s.indexOf("async function restoreFromArchive("), s.indexOf("async function deleteArchive("));
+  assert.ok(r.includes("config_tournois: [...(db.config_tournois ?? []), ...remis") && r.includes("inscrits_tournoi: [...(db.inscrits_tournoi ?? []), "), "ajout, pas remplacement");
+});
+
 test("alertes : les 5 familles proposées à l'écran sont celles du serveur", () => {
   const ecran = [...source("src/components/admin/AlertesTelephone.tsx").split("const FAMILLES = [")[1].split("] as const")[0].matchAll(/^  \["(\w+)"/gm)].map((m) => m[1]);
   const serveur = [...source("supabase/functions/public-api/index.ts").match(/const FAMILLES_ALERTES = \[([^\]]*)\]/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);

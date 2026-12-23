@@ -1342,7 +1342,7 @@ function calendrierClub(evenements: EvenementCalendrier[]): string {
       lignes.push(`DTSTART;VALUE=DATE:${compacte(e.date)}`, `DTEND;VALUE=DATE:${compacte(jourSuivant(e.date))}`);
     } else {
       const fin = e.heureFin || `${String(Math.min(23, Number(e.heureDebut.slice(0, 2)) + 2)).padStart(2, "0")}:${e.heureDebut.slice(3, 5)}`;
-      lignes.push(`DTSTART;TZID=Europe/Paris:${compacte(e.date)}T${e.heureDebut.replace(":", "")}00`, `DTEND;TZID=Europe/Paris:${compacte(e.date)}T${fin.replace(":", "")}00`);
+      lignes.push(`DTSTART;TZID=Europe/Paris:${compacte(e.date)}T${e.heureDebut.replace(":", "")}00`, `DTEND;TZID=Europe/Paris:${compacte(fin <= e.heureDebut ? jourSuivant(e.date) : e.date)}T${fin.replace(":", "")}00`); // (fin après minuit : le lendemain)
     }
     lignes.push(`SUMMARY:${echapIcs(sansEmojiDebut(e.titre))}`);
     if (e.lieu) lignes.push(`LOCATION:${echapIcs(e.lieu)}`);
@@ -7212,6 +7212,12 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     if (removed === 0) return json({ ok: true, tournoisArchives: tournoisArchives.length, removed: 0, reason: "Aucun membre à supprimer." });
 
+    // 🛟 Personne n'a payé et tout le monde serait retiré : sûrement une date limite mal tapée au lancement de la saison
+    if (removed >= 5 && !membres.some((m) => m.ok === true)) {
+      await signalerProbleme("date-limite", "⚠️ Date limite à vérifier", `La date limite (${inscCloseDate}) est passée et personne n'a payé : les ${removed} adhérents n'ont pas été retirés. Corrige la date dans Paramètres saison.`, { heures: 24 * 6 });
+      return json({ ok: true, tournoisArchives: tournoisArchives.length, skipped: true, removed: 0, reason: "Aucun adhérent payé : retrait annulé, date limite à vérifier." });
+    }
+
     // Sauvegarder les anciens membres avant suppression
     const formerMembers = ((d.formerMembers || []) as Record<string, unknown>[]);
     const nowISO = new Date().toISOString();
@@ -8951,7 +8957,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (poll.closed === true) return json({ ok: false, reason: "Sondage fermé." });
 
     const options = (poll.options as string[]) || [];
-    if (optionIdx < 0 || optionIdx >= options.length) {
+    if (!Number.isInteger(optionIdx) || optionIdx < 0 || optionIdx >= options.length) {
       return json({ ok: false, reason: "Option invalide." }, 400);
     }
 

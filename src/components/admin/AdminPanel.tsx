@@ -765,6 +765,7 @@ export default function AdminPanel({
       {editMembre && (
         <EditMembreModal
           membre={editMembre}
+          membres={db.membres}
           onClose={() => setEditMembre(null)}
           onSave={async (m) => {
             const next = { ...db, membres: db.membres.map((x) => (x.id === m.id ? m : x)) };

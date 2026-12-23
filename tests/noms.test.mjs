@@ -8,6 +8,12 @@ import { RACINE, compiler } from "./outils/compiler.mjs";
 const T = await import(compiler("src/lib/types.ts", "types-noms.mjs"));
 const G = await import(compiler("src/lib/agenda.ts", "agenda-noms.mjs"));
 
+test("agenda : une soirée qui finit après minuit se termine le lendemain", () => {
+  const ev = (heureDebut, heureFin) => G.fichierIcs({ id: "e", titre: "Soirée", date: "2026-12-31", heureDebut, heureFin, genre: "club", modifiable: true });
+  assert.match(ev("19:00", "01:00"), /DTSTART;TZID=Europe\/Paris:20261231T190000\r\nDTEND;TZID=Europe\/Paris:20270101T010000/);
+  assert.match(ev("19:00", "21:00"), /DTEND;TZID=Europe\/Paris:20261231T210000/);
+});
+
 test("dates de tournoi : toutes les façons dont le bureau les écrit sont comprises, partout la même lecture", () => {
   for (const [t, iso] of [["27 novembre 2026", "2026-11-27"], ["5 Décembre 2026 (11h30-17h)", "2026-12-05"], ["11/10/2026", "2026-10-11"], ["Samedi 1er août 2027", "2027-08-01"], ["2027-03-14", "2027-03-14"], ["au printemps", ""], ["", ""]]) assert.equal(G.dateISO(t), iso, t);
   // « Tournois passés » de l'espace adhérent et « prochain tournoi » du tableau de bord ne comprenaient que les chiffres

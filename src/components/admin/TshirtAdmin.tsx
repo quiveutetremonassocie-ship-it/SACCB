@@ -693,7 +693,7 @@ export default function TshirtAdmin({
                 disabled={relancing}
                 className="mt-2 w-full text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg py-1.5 disabled:opacity-50"
               >
-                {relancing ? "Envoi des rappels…" : `📨 Relancer les ${unpaidOrders.length} personne${unpaidOrders.length > 1 ? "s" : ""} qui n'ont pas payé`}
+                {relancing ? "Envoi des rappels…" : unpaidOrders.length > 1 ? `📨 Relancer les ${unpaidOrders.length} personnes qui n'ont pas payé` : "📨 Relancer la personne qui n'a pas payé"}
               </button>
             )}
             <p className="text-[11px] text-slate-500 mt-1.5">Coche « ✓ Payé » sur chaque commande quand tu vois le paiement dans HelloAsso (ou quand la personne paie au magasin).</p>
@@ -731,7 +731,7 @@ export default function TshirtAdmin({
                   disabled={envoiArrivee || aPrevenir === 0}
                   className="mt-3 w-full text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg py-2 disabled:opacity-50"
                 >
-                  {envoiArrivee ? "Envoi des mails…" : aPrevenir > 0 ? `📦 Prévenir les ${aPrevenir} personne${aPrevenir > 1 ? "s" : ""} qui ont payé que leur t-shirt est arrivé` : "📦 Tous ceux qui ont payé ont été prévenus"}
+                  {envoiArrivee ? "Envoi des mails…" : aPrevenir > 1 ? `📦 Prévenir les ${aPrevenir} personnes qui ont payé que leur t-shirt est arrivé` : aPrevenir === 1 ? "📦 Prévenir la personne qui a payé que son t-shirt est arrivé" : "📦 Tous ceux qui ont payé ont été prévenus"}
                 </button>
               )}
               <p className="text-[11px] text-slate-600 mt-1.5">

@@ -297,7 +297,8 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
   }
 
   async function del(id: string) {
-    if (!confirm("Supprimer cet adhérent ?")) return;
+    const m = db.membres.find((x) => x.id === id);
+    if (!m || !confirm(`Supprimer ${m.nom} de la liste des adhérents ?\n\nSa fiche est effacée et la personne ne pourra plus se connecter.`)) return;
     const next = { ...db, membres: db.membres.filter((m) => m.id !== id) };
     await onPersist(next);
   }

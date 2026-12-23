@@ -236,6 +236,10 @@ function PollsTab({ db, onPersist, adminEmail, adminCode, readOnly }: { db: DB; 
       alert("Question + au moins 2 options requises.");
       return;
     }
+    if (new Set(cleanOpts.map((o) => o.toLowerCase())).size < cleanOpts.length) {
+      alert("Deux réponses sont identiques : on ne saurait pas laquelle a été choisie.");
+      return;
+    }
     const newPoll: Poll = {
       id: Date.now().toString(),
       question: question.trim(),

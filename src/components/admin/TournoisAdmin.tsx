@@ -182,8 +182,9 @@ export default function TournoisAdmin({
       const existing = newArchives[existingIdx];
       newArchives[existingIdx] = {
         ...existing,
-        config_tournois: [...existing.config_tournois, tournoi],
-        inscrits_tournoi: [...(existing.inscrits_tournoi ?? []), ...inscrits],
+        // (déjà dans l'archive après une restauration : la version la plus récente remplace l'ancienne, sans doublon)
+        config_tournois: [...existing.config_tournois.filter((t) => t.id !== tournoiId), tournoi],
+        inscrits_tournoi: [...(existing.inscrits_tournoi ?? []).filter((i) => i.tournoiId !== tournoiId), ...inscrits],
       };
     } else {
       newArchives.push({
@@ -268,8 +269,8 @@ export default function TournoisAdmin({
       const existing = newArchives[existingIdx];
       newArchives[existingIdx] = {
         ...existing,
-        config_tournois: [...existing.config_tournois, ...toArchive],
-        inscrits_tournoi: [...(existing.inscrits_tournoi ?? []), ...inscritsToArchive],
+        config_tournois: [...existing.config_tournois.filter((t) => !ids.has(t.id)), ...toArchive],
+        inscrits_tournoi: [...(existing.inscrits_tournoi ?? []).filter((i) => !ids.has(i.tournoiId)), ...inscritsToArchive],
       };
     } else {
       newArchives.push({

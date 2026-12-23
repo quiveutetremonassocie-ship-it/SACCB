@@ -77,7 +77,9 @@ function bornes(e: EvenementAgenda): { debut: string; fin: string; journee: bool
   if (!e.heureDebut) return { debut: compacte(e.date), fin: compacte(jourSuivant(e.date)), journee: true };
   const h = (x: string) => x.replace(":", "") + "00";
   const fin = e.heureFin || `${String(Math.min(23, Number(e.heureDebut.slice(0, 2)) + 2)).padStart(2, "0")}:${e.heureDebut.slice(3, 5)}`;
-  return { debut: `${compacte(e.date)}T${h(e.heureDebut)}`, fin: `${compacte(e.date)}T${h(fin)}`, journee: false };
+  // Soirée qui finit après minuit (19h → 1h) : la fin est le lendemain, sinon le téléphone refuse l'événement
+  const jourFin = fin <= e.heureDebut ? jourSuivant(e.date) : e.date;
+  return { debut: `${compacte(e.date)}T${h(e.heureDebut)}`, fin: `${compacte(jourFin)}T${h(fin)}`, journee: false };
 }
 
 /** Lien « Ajouter à Google Agenda » */

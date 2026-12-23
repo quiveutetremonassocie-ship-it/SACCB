@@ -11,7 +11,7 @@ export default function EmargementModal({ db, onClose }: { db: DB; onClose: () =
 
   return (
     <div className="fixed inset-0 z-[5000] flex items-center justify-center bg-black/95 p-4 overflow-y-auto">
-      <div className="printable bg-white text-black rounded-md max-w-3xl w-full p-10 shadow-2xl my-8">
+      <div className="printable bg-white text-black rounded-md max-w-3xl w-full p-5 sm:p-10 shadow-2xl my-auto">
         <div className="text-center border-b-2 border-blue-500 pb-3 mb-6">
           <h1 className="text-2xl text-blue-600 font-bold">SACCB - LISTE D&apos;ÉMARGEMENT</h1>
           <p className="text-xs">

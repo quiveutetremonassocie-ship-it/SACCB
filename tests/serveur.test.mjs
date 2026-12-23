@@ -1766,6 +1766,22 @@ test("date limite passée (tâche de nuit) : les « en attente » restent, les r
   assert.equal(zoe.code, undefined, "le code n'est jamais gardé");
 });
 
+test("date limite passée mais personne n'a payé (date mal tapée au lancement de la saison) : personne n'est retiré, le propriétaire est prévenu", async () => {
+  etat.base = baseDeTest();
+  etat.base.insc_close_date = "2026-01-15";
+  etat.base.formerMembers = [];
+  etat.base.membres = Array.from({ length: 6 }, (_, i) => ({ id: `np${i}`, nom: `Personne ${i}`, email: `np${i}@exemple.fr`, type: "Adulte", ok: false, code: "h$x" }));
+  const r = await appeler({ action: "cleanup_expired", secret: "secret-taches-test" });
+  assert.equal(r.json?.ok, true, r.texte);
+  assert.equal(r.json?.skipped, true, r.texte);
+  assert.equal(etat.base.membres.length, 6, "tout le monde est encore là");
+  // Dès qu'une personne a payé, la règle normale reprend
+  etat.base.membres[0].ok = true;
+  const r2 = await appeler({ action: "cleanup_expired", secret: "secret-taches-test" });
+  assert.equal(r2.json?.removed, 5, r2.texte);
+  assert.equal(etat.base.formerMembers.length, 5, "fiches gardées dans les anciens adhérents");
+});
+
 test("juste après la connexion, l'espace adhérent s'ouvre avec la version visiteur (sans noms) : il ne doit pas planter", async () => {
   const { compiler } = await import("./outils/compiler.mjs");
   const T = await import(compiler("src/lib/types.ts", "types-connexion.mjs"));

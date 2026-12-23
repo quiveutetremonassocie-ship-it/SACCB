@@ -6,10 +6,12 @@ import { Membre } from "@/lib/types";
 
 export default function EditMembreModal({
   membre,
+  membres,
   onClose,
   onSave,
 }: {
   membre: Membre;
+  membres: Membre[];
   onClose: () => void;
   onSave: (m: Membre) => Promise<void>;
 }) {
@@ -17,14 +19,22 @@ export default function EditMembreModal({
   const [saving, setSaving] = useState(false);
 
   async function handleSave() {
+    // L'adresse sert à se connecter : une faute ou un espace en trop bloquerait l'adhérent
+    const nom = (m.nom || "").replace(/\s+/g, " ").trim(), email = (m.email || "").trim().toLowerCase();
+    if (nom.length < 2) { alert("Le nom est vide."); return; }
+    if (email !== (membre.email || "").trim().toLowerCase()) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alert(`Adresse mail à vérifier : « ${email} »`); return; }
+      const autres = membres.filter((x) => x.id !== m.id && (x.email || "").trim().toLowerCase() === email);
+      if (autres.length > 0 && !confirm(`${email} est déjà l'adresse de ${autres.map((x) => x.nom).join(" et ")}.\n\nC'est possible pour une même famille. Enregistrer quand même ?`)) return;
+    }
     setSaving(true);
-    await onSave(m);
+    await onSave({ ...m, nom, email });
     setSaving(false);
   }
 
   return (
-    <div className="fixed inset-0 z-[4000] flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl p-7 w-full max-w-md">
+    <div className="fixed inset-0 z-[4000] flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl p-7 w-full max-w-md my-auto">
         <h3 className="font-display text-2xl tracking-wider text-slate-800 mb-5">Modifier l&apos;adhérent</h3>
         <div className="space-y-3">
           <input className="input" value={m.nom} onChange={(e) => setM({ ...m, nom: e.target.value })} placeholder="Nom" />

@@ -18,8 +18,8 @@ export default function EditBinomeModal({
   const [joueurs, setJoueurs] = useState(bin.joueurs);
 
   return (
-    <div className="fixed inset-0 z-[4000] flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl p-7 w-full max-w-md">
+    <div className="fixed inset-0 z-[4000] flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl p-7 w-full max-w-md my-auto">
         <h3 className="font-display text-2xl tracking-wider text-slate-800 mb-5">Modifier le binôme</h3>
         <div className="mb-3">
           <ChampsBinome noms={membres.map((m) => m.nom)} value={joueurs} onChange={setJoueurs} />

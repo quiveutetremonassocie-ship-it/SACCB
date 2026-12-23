@@ -899,8 +899,8 @@ export default function Inscription({
 
       {/* ⚠️ Modale d'avertissement "parler au bureau" — affichée 1 fois avant 1ère validation */}
       {bureauWarningOpen && (
-        <div className="fixed inset-0 z-[6000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 md:p-7">
+        <div className="fixed inset-0 z-[6000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 md:p-7 my-auto">
             <div className="flex items-start gap-3 mb-4">
               <div className="w-11 h-11 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
                 <span className="text-2xl">⚠️</span>

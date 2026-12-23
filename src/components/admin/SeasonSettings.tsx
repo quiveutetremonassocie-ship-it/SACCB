@@ -89,7 +89,17 @@ export default function SeasonSettings({
   // Modal d'édition complète d'une archive (tournois, inscrits, compte-rendus)
   const [archiveContentIdx, setArchiveContentIdx] = useState<number | null>(null);
 
+  const parisAujourdhui = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  /** ⛔ Le lendemain de la date limite, les non-payés sont retirés de la liste : une date déjà passée les retirerait cette nuit */
+  const dateLimitePassee = (date?: string) => !!date && date < parisAujourdhui();
+
   async function update() {
+    if (!(Number(y1) >= 2000 && Number(y1) <= 2100) || Number(y2) !== Number(y1) + 1) { alert(`Années de la saison à vérifier : ${y1} – ${y2}.\n\nExemple : 2026 et 2027.`); return; }
+    if (!(Number(quota) >= 1)) { alert("Le nombre maximum d'adhérents doit être d'au moins 1."); return; }
+    const nonPayes = db.membres.filter((m) => !m.ok && !m.enAttente).length;
+    if (dateLimitePassee(inscCloseDate.trim()) && inscCloseDate.trim() !== (db.insc_close_date || "") && nonPayes > 0 && !confirm(
+      `Cette date limite est déjà passée.\n\n${nonPayes > 1 ? `Les ${nonPayes} adhérents non payés seront retirés` : "L'adhérent non payé sera retiré"} de la liste cette nuit (fiche gardée dans « Anciens membres »).\n\nEnregistrer quand même ?`
+    )) return;
     await onPersist({
       ...db,
       y1: Number(y1),
@@ -154,16 +164,23 @@ export default function SeasonSettings({
   async function restoreFromArchive(archive: SeasonArchive) {
     const count = archive.config_tournois?.length ?? 0;
     if (count === 0) { alert("Cette archive ne contient aucun tournoi."); return; }
+    // Ajoutés à ceux de la saison, sans jamais les remplacer (les inscriptions en cours seraient perdues)
+    const presents = new Set((db.config_tournois ?? []).map((t) => t.id));
+    const remis = (archive.config_tournois ?? []).filter((t) => !presents.has(t.id));
+    if (remis.length === 0) { alert("Ces tournois sont déjà dans la saison active."); return; }
+    const s = remis.length > 1 ? "s" : "";
     if (!confirm(
-      `Restaurer les ${count} tournoi(s) de la saison ${archive.y1}–${archive.y2} dans la saison active ?\n\n` +
-      `Les tournois actuels seront remplacés.`
+      `Remettre ${remis.length} tournoi${s} de la saison ${archive.y1}–${archive.y2} dans la saison active ?\n\n` +
+      remis.map((t) => `• ${t.name} (${t.date})`).join("\n") +
+      `\n\nIls s'ajoutent aux tournois actuels, qui ne changent pas. L'archive est gardée.`
     )) return;
+    const ids = new Set(remis.map((t) => t.id)), binomes = new Set((db.inscrits_tournoi ?? []).map((i) => i.id));
     await onPersist({
       ...db,
-      config_tournois: archive.config_tournois ?? [],
-      inscrits_tournoi: archive.inscrits_tournoi ?? [],
+      config_tournois: [...(db.config_tournois ?? []), ...remis.map((t) => ({ ...t, archiveAuto: false }))],
+      inscrits_tournoi: [...(db.inscrits_tournoi ?? []), ...(archive.inscrits_tournoi ?? []).filter((i) => ids.has(i.tournoiId) && !binomes.has(i.id))],
     });
-    alert(`✅ ${count} tournoi(s) restauré(s) !`);
+    alert(`✅ ${remis.length} tournoi${s} remis dans la saison.`);
   }
 
   async function deleteArchive(idx: number) {
@@ -228,6 +245,7 @@ export default function SeasonSettings({
   async function newSeason() {
     const newY1 = Number(prompt(`Année de début de la nouvelle saison (actuel: ${db.y1}) :`, String(db.y1 + 1)));
     if (!newY1 || isNaN(newY1)) return;
+    if (newY1 <= Number(db.y1) || newY1 > Number(db.y1) + 5) { alert(`Année à vérifier : ${newY1}. La saison actuelle est ${db.y1}–${db.y2}, la suivante commence en ${Number(db.y1) + 1}.\nDémarrage annulé.`); return; }
     const newY2 = newY1 + 1;
 
     // Demander la date limite (suggestion : 30 septembre de la nouvelle année)
@@ -248,6 +266,8 @@ export default function SeasonSettings({
         alert("Format de date invalide. Utilisez AAAA-MM-JJ (ex: 2027-09-30).\nDémarrage annulé.");
         return;
       }
+      if (isNaN(Date.parse(trimmed)) || new Date(trimmed).toISOString().slice(0, 10) !== trimmed) { alert(`Cette date n'existe pas : ${trimmed}.\nDémarrage annulé.`); return; }
+      if (trimmed <= parisAujourdhui()) { alert(`La date limite ${trimmed.split("-").reverse().join("/")} est déjà passée : tous les adhérents, remis en « non payé », seraient retirés dès cette nuit.\nDémarrage annulé, recommence avec une date à venir.`); return; }
       inscCloseDate = trimmed;
     }
 
@@ -377,7 +397,7 @@ export default function SeasonSettings({
           📅 Date limite d&apos;inscription
         </label>
         <input type="date" className="input w-full" value={inscCloseDate} onChange={(e) => setInscCloseDate(e.target.value)} disabled={readOnly} />
-        <p className="text-xs text-slate-400 mt-1">Rappel automatique aux non-payés 30, 15, 5 et 1 jour avant. Les inscriptions se ferment le lendemain.</p>
+        <p className="text-xs text-slate-400 mt-1">Rappel automatique aux non-payés 30, 15, 5 et 1 jour avant. Le lendemain, les inscriptions se ferment et les non-payés passent dans « Anciens membres ».</p>
       </div>
 
       <div className="mb-3">
@@ -548,7 +568,7 @@ export default function SeasonSettings({
                         <button
                           onClick={() => restoreFromArchive(archive)}
                           className="btn-ghost !px-2 !py-1 !text-xs text-amber-700 border-amber-300 hover:bg-amber-50"
-                          title="Restaurer les tournois dans la saison active"
+                          title="Remettre les tournois dans la saison active"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                         </button>
@@ -573,7 +593,7 @@ export default function SeasonSettings({
             ))}
           </div>
           <p className="text-xs text-slate-400 mt-2">
-            <RotateCcw className="w-3 h-3 inline mr-1" />= restaurer les tournois dans la saison active
+            <RotateCcw className="w-3 h-3 inline mr-1" />= remettre les tournois dans la saison active
           </p>
         </div>
       )}
