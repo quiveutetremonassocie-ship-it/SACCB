@@ -30,7 +30,8 @@ export function Vague({ couleur }: { couleur: "clair" | "blanc" | "ink" | "m4" }
   );
 }
 
-/** 🏖️ Bas du bandeau de l'admin : la mer et les cabines */
-export function MerAdmin() {
-  return <div className="qs-mer-admin" aria-hidden="true" dangerouslySetInnerHTML={{ __html: D.plage + D.eau }} />;
+/** 🏖️ Haut de l'admin : le ciel, l'église, la mairie, les cabines et la mer. Le menu de gauche montre la suite du même paysage, avec le bateau. */
+export function PaysageAdmin({ menu = false }: { menu?: boolean }) {
+  const mer = menu ? `${D.eau}${D.bat1}` : `<div class="astre"></div>${D.falaise}${D.ville}${D.eau}${D.estacade}${D.plage}${D.bat1}`;
+  return <div className="qs-decor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `${D.etoiles}<div class="mer">${mer}</div>${D.pluie}` }} />;
 }

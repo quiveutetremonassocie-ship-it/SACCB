@@ -12,7 +12,7 @@
 .qs-decor svg { height: auto; }
 .qs-decor .mer { position: absolute; left: 0; right: 0; bottom: 0; height: 41%; z-index: 1; }
 .qs-decor .mer svg { overflow: visible; max-width: none; }
-.qs-decor .mer > .eau, .qs-mer-admin > .eau { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; max-width: none; }
+.qs-decor .mer > .eau { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; max-width: none; }
 .eau .o { animation: qs-houle 9s ease-in-out infinite alternate; }
 .eau .o2 { animation-duration: 12s; animation-direction: alternate-reverse; }
 @keyframes qs-houle { from { transform: translateX(-22px); } to { transform: translateX(22px); } }
@@ -34,14 +34,18 @@
 .qs-decor .cerf { left: 24.5%; bottom: calc(100% + 3vw); width: 5vw; width: clamp(44px, 5vw, 84px); }
 .qs-decor .moue { left: 13%; bottom: calc(100% + 14vw); width: 8vw; width: clamp(70px, 8vw, 130px); }
 .qs-decor .etoiles { opacity: .65; position: absolute; top: 0; left: 0; width: 100%; height: 46%; }
-.qs-decor .phare-feu { opacity: 0; }
-[data-saison="hiver"] .qs-decor .phare-feu { opacity: .75; animation: qs-feu 5s ease-in-out infinite alternate; transform-origin: 92px 26px; }
-@keyframes qs-feu { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
+.qs-decor .phare-feu, .qs-decor .phare-eclat { opacity: 0; }
+/* La lumière du phare tourne (un tour en 8 s) : le faisceau part à droite, passe devant (éclat), va à gauche, puis revient par derrière, plus faible */
+[data-saison="hiver"] .qs-decor .phare-feu { opacity: .75; animation: qs-feu 4s cubic-bezier(.37, 0, .63, 1) infinite alternate, qs-feu-force 8s ease-in-out infinite; transform-origin: 92px 26px; }
+[data-saison="hiver"] .qs-decor .phare-eclat { animation: qs-eclat 8s ease-in-out infinite; transform-origin: 92px 25px; }
+@keyframes qs-feu { from { transform: scaleX(1); } to { transform: scaleX(-1); } }
+@keyframes qs-feu-force { 0%, 50%, 100% { opacity: .75; } 25% { opacity: .95; } 75% { opacity: .25; } }
+@keyframes qs-eclat { 0%, 50%, 100% { opacity: .35; transform: scale(.6); } 25% { opacity: 1; transform: scale(1.25); } 75% { opacity: .1; transform: scale(.5); } }
 .qs-decor .vol { position: absolute; z-index: 2; right: 2.5%; top: 14%; width: 11vw; width: clamp(92px, 11vw, 164px); transform: rotate(52deg); color: var(--ink); overflow: visible; }
 [data-saison="hiver"] .qs-decor .vol { color: #0a1a38; }
 
 /* Détails d'une seule saison */
-.qs-decor [class^="s-"], .qs-mer-admin [class^="s-"], .qs-decor .cerf, .qs-decor .moue, .qs-decor .etoiles { display: none; }
+.qs-decor [class^="s-"], .qs-decor .cerf, .qs-decor .moue, .qs-decor .etoiles { display: none; }
 [data-saison="printemps"] .s-p, [data-saison="ete"] .s-e, [data-saison="automne"] .s-a, [data-saison="hiver"] .s-h { display: inline !important; }
 [data-saison="automne"] .qs-decor .cerf, [data-saison="ete"] .qs-decor .moue, [data-saison="hiver"] .qs-decor .etoiles { display: block; }
 [data-saison="hiver"] .qs-decor .b2, [data-saison="automne"] .qs-decor .b2 { display: none; }
@@ -246,10 +250,46 @@
 .qs-cap { position: relative; color: var(--ht); background: linear-gradient(var(--c1), var(--c2) 46%, var(--c3)); }
 .qs-cap .rond { position: relative; z-index: 1; min-width: 46px; width: 46px; height: 46px; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; background: var(--btn); color: var(--btnt); }
 .qs-cap .rond:hover { box-shadow: 0 0 0 3px var(--btnt); }
-.qs-mer-admin { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; overflow: visible; pointer-events: none; }
-.qs-mer-admin .plage { position: absolute; right: 340px; bottom: 20px; width: 150px; max-width: none; }
-@media (max-width: 1279px) { .qs-mer-admin .plage { display: none; } }
-@media (max-width: 1023px) { .qs-mer-admin { height: 26px; } }
+/* Même paysage du bord gauche du menu au bord droit de la page */
+.qs-cap .qs-decor { z-index: 0; overflow: hidden; }
+.qs-cap .qs-decor .mer { height: 34px; }
+.qs-cap .qs-decor .etoiles { height: 70%; }
+.qs-cap .qs-decor .pluie i { --t: 9 !important; animation-name: qs-tombe-bas; }
+.qs-cap .qs-decor .pluie i:nth-child(3n) { --t: 6 !important; }
+@keyframes qs-tombe-bas { from { transform: translate(0, -10px) rotate(0); } to { transform: translate(var(--v), 190px) rotate(300deg); } }
+.qs-cap .qs-decor .mer .plage { right: 0; bottom: calc(100% - 10px); width: 140px; }
+.qs-cap .qs-decor .mer .ville { right: 0; bottom: calc(100% - 3px); width: 146px; max-width: none; }
+.qs-cap .qs-decor .mer .estacade { right: 118px; bottom: calc(100% - 8px); width: 104px; }
+.qs-cap .qs-decor .mer .astre, [data-saison="ete"] .qs-cap .qs-decor .mer .astre, [data-saison="hiver"] .qs-cap .qs-decor .mer .astre { left: auto; right: 430px; top: auto; bottom: calc(100% + 26px); width: 44px; height: 44px; }
+.qs-cap .qs-decor .mer .falaise { display: none; }
+.qs-cap .qs-decor .mer .bat { left: auto; right: 330px; bottom: calc(100% - 9px); width: 38px; }
+.qs-cap-page { min-height: 152px; }
+.qs-cap-menu { height: 152px; padding: 28px 8px 0 16px; display: flex; align-items: flex-start; }
+.qs-cap-menu > .min-w-0 { padding: 6px 0 0 16px; }
+.qs-cap-menu .pluie i:nth-child(2n) { display: none; }
+.qs-cap-menu .qs-decor .mer .bat { right: 24px; }
+.qs-cap-menu .logo, .qs-logo-carte { position: relative; z-index: 1; flex: none; display: block; background: #fff; border-radius: 16px; padding: 3px 7px; line-height: 0; }
+.qs-cap-menu .logo img, .qs-logo-carte img { width: 68px; height: 53px; object-fit: cover; }
+.qs-cap-menu .logo .qs-acc, .qs-logo-carte .qs-acc { top: -17px; width: calc(var(--l) * .9%); }
+.qs-cap-menu .logo .qs-sur, .qs-logo-carte .qs-sur { left: 7px; top: -4px; width: 68px; height: 68px; }
+.qs-logo-carte { border: 2px solid rgb(var(--r-trait)); margin-right: 14px; }
+@media (min-width: 1024px) {
+  .qs-cap-page .qs-decor .mer > .eau { left: -256px; width: 100vw; }
+  .qs-cap-menu .qs-decor .mer > .eau { width: 100vw; }
+  .qs-cap.qs-cap-page { padding-right: 172px; }
+}
+@media (min-width: 1024px) and (max-width: 1240px) { .qs-cap-page .qs-decor .mer .astre { display: none; } }
+/* Téléphone et tablette : le paysage passe sous le titre */
+@media (max-width: 1023px) {
+  .qs-cap .qs-decor .mer { height: 24px; }
+  .qs-cap-page { min-height: 142px; }
+  .qs-cap-page .qs-decor .mer .falaise { display: block; width: 92px; }
+  .qs-cap-page .qs-decor .mer .plage { right: 0; bottom: calc(100% - 9px); width: 112px; }
+  .qs-cap-page .qs-decor .mer .ville { right: 0; bottom: calc(100% - 3px); width: 80px; }
+  .qs-cap-page .qs-decor .mer .bat { right: auto; left: 36%; width: 28px; }
+  .qs-cap-page .qs-decor .mer .astre, .qs-cap-page .qs-decor .mer .estacade { display: none; }
+}
+@media (max-width: 1023px) and (max-height: 520px) { .qs-cap-page { min-height: 92px; } .qs-cap-page .qs-decor .mer .falaise, .qs-cap-page .qs-decor .mer .plage, .qs-cap-page .qs-decor .mer .ville { display: none; } }
 /* Petits boutons à icône dans les tableaux de l'admin */
 .admin-shell td .btn-primary, .admin-shell td .btn-ghost, .admin-shell td .btn-danger, .admin-shell td .btn-accent { min-height: 36px; min-width: 36px; }
 .admin-shell aside nav { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.4) transparent; }
@@ -261,4 +301,4 @@
   .qs-decor *, .eau * { animation: none !important; }
   .qs-decor .pluie i { top: calc(var(--n) * 3%); }
 }
-@media print { .qs-decor, .qs-vague, .qs-mer-admin { display: none !important; } }
+@media print { .qs-decor, .qs-vague { display: none !important; } }

@@ -11,11 +11,14 @@ export function Accessoires() {
   );
 }
 
+/** Noms à part pour les dégradés du phare : si la page de chargement (cachée) portait les mêmes, Chrome n'afficherait plus la lumière du phare ailleurs */
+const FALAISE_CHARGEMENT = D.falaise.replace(/qs-(feu|eclat)/g, "qs-chargement-$1");
+
 /** ⛵ Page de chargement, montrée une fois par visite (attribut data-splash posé par le script de src/lib/saison.ts) */
 export function Chargement() {
   return (
     <div className="qs-splash" aria-hidden="true">
-      <div className="qs-decor" dangerouslySetInnerHTML={{ __html: `${D.etoiles}<div class="mer"><div class="astre"></div>${D.falaise}${D.eau}${D.plage}</div>${D.pluie}` }} />
+      <div className="qs-decor" dangerouslySetInnerHTML={{ __html: `${D.etoiles}<div class="mer"><div class="astre"></div>${FALAISE_CHARGEMENT}${D.eau}${D.plage}</div>${D.pluie}` }} />
       <div className="carre">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="" width={176} height={176} />

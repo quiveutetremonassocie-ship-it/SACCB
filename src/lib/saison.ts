@@ -19,6 +19,45 @@ export const SAISON_DE_LA_FETE: Record<string, Saison> = {
   musique: "ete", badminton: "ete", tricolore: "ete", rentree: "ete", halloween: "automne",
 };
 
+/** Dimanche de Pâques (UTC) d'une année */
+function dimancheDePaques(y: number): number {
+  const g = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const h = (19 * g + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const m = h + l - 7 * Math.floor((g + 11 * h + 22 * l) / 451) + 114;
+  return Date.UTC(y, Math.floor(m / 31) - 1, (m % 31) + 1);
+}
+
+/** Décor d'un jour donné, même réponse que le script plus bas (vérifié par tests/design.test.mjs) */
+export function decorDuJour(annee: number, mois: number, jour: number): { saison: Saison; fete: string } {
+  const k = mois * 100 + jour, saison = saisonDuMoisJour(mois, jour);
+  const ecart = Math.round((Date.UTC(annee, mois - 1, jour) - dimancheDePaques(annee)) / 864e5);
+  if (ecart >= -1 && ecart <= 1) return { saison, fete: "paques" };
+  if (ecart === -47) return { saison, fete: "mardigras" };
+  return { saison, fete: FETES.find(([, a, b]) => k >= a && k <= b)?.[0] ?? "" };
+}
+
+/** Noms montrés dans l'admin */
+export const NOMS_DECORS: Record<string, string> = {
+  printemps: "Printemps", ete: "Été", automne: "Automne", hiver: "Hiver", nouvelan: "Nouvel An", noel: "Noël", rois: "Galette des Rois", chandeleur: "Chandeleur", amour: "Saint-Valentin",
+  mardigras: "Mardi gras", avril: "1er avril", paques: "Pâques", muguet: "1er mai", musique: "Fête de la musique", badminton: "Journée du badminton", tricolore: "14 juillet", rentree: "Rentrée", halloween: "Halloween",
+};
+
+/** « Noël », puis « Nouvel An, le 31 décembre » : le décor d'aujourd'hui (heure de Paris) et le prochain changement */
+export function decorEtSuite(maintenant: Date): { nom: string; suite: string } {
+  const [a, m, j] = maintenant.toLocaleDateString("en-CA", { timeZone: "Europe/Paris" }).split("-").map(Number);
+  const ici = decorDuJour(a, m, j);
+  const nom = NOMS_DECORS[ici.fete || ici.saison];
+  for (let i = 1; i < 200; i++) {
+    const d = new Date(Date.UTC(a, m - 1, j + i));
+    const la = decorDuJour(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+    if (la.fete === ici.fete && la.saison === ici.saison) continue;
+    const quand = d.toLocaleDateString("fr-FR", { timeZone: "UTC", day: "numeric", month: "long" }).replace(/^1 /, "1er ");
+    return { nom, suite: `${NOMS_DECORS[la.fete !== ici.fete && la.fete ? la.fete : la.saison]}, le ${quand}` };
+  }
+  return { nom, suite: "" };
+}
+
 /** Haut de l'écran du téléphone (barre de l'heure) : même couleur que le ciel */
 export const CIEL: Record<Saison, string> = { printemps: "#9fd8f4", ete: "#42b2ee", automne: "#e58a56", hiver: "#0d1f45" };
 

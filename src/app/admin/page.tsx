@@ -10,6 +10,7 @@ import AdminPanel from "@/components/admin/AdminPanel";
 import { suiviVersionsAdmin } from "@/lib/versionsAdmin";
 import Link from "next/link";
 import { Paysage } from "@/components/decor/Paysage";
+import { Accessoires } from "@/components/decor/Logo";
 
 // 🔒 SÉCURITÉ : le code admin n'est PLUS persistant.
 // Il vit uniquement en mémoire (React ref) tant que la page admin est ouverte.
@@ -404,9 +405,11 @@ export default function AdminPage() {
 
         <div className="bg-white text-encre rounded-[34px] p-6 sm:p-9">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-14 h-14 rounded-full bg-clair flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-6 h-6 text-fort" aria-hidden="true" />
-            </div>
+            <span className="qs-logo-carte">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo.png" alt="" width={84} height={66} />
+              <Accessoires />
+            </span>
             <div>
               <h1 className="!text-3xl !text-inherit !m-0">Admin SACCB</h1>
               <p className="text-base break-words">

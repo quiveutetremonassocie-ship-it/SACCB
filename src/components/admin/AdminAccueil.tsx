@@ -5,6 +5,7 @@ import { ChevronRight, CheckCircle2, Circle, Radio } from "lucide-react";
 import { DB, remiseSaison, questionsAGATraiter, questionsBureauATraiter } from "@/lib/types";
 import { dateISO } from "@/lib/agenda";
 import { premierDuMois } from "@/lib/premierDuMois";
+import { decorEtSuite } from "@/lib/saison";
 
 /** 🕒 Date et heure actuelles, rafraîchies à chaque minute (pour éviter de consommer pour rien). */
 function MaintenantFR() {
@@ -29,10 +30,14 @@ function MaintenantFR() {
   if (!maintenant) return null;
   const date = premierDuMois(maintenant.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
   const heure = maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const decor = decorEtSuite(maintenant);
   return (
-    <div className="sm:text-right flex sm:block items-baseline gap-2" aria-live="off">
-      <div className="font-bold text-4xl tabular-nums leading-none">{heure}</div>
-      <div className="text-base font-semibold first-letter:uppercase tabular-nums">{date}</div>
+    <div className="md:text-right" aria-live="off">
+      <div className="flex md:block items-baseline gap-2">
+        <div className="font-bold text-4xl tabular-nums leading-none">{heure}</div>
+        <div className="text-base font-semibold first-letter:uppercase tabular-nums">{date}</div>
+      </div>
+      <p className="text-base">Décor du site : <b>{decor.nom}</b>{decor.suite && <span className="block">Ensuite : {decor.suite}</span>}</p>
     </div>
   );
 }

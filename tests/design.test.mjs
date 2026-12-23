@@ -100,3 +100,36 @@ test("accueil : inscriptions fermées = pas de formulaire d'inscription, mais «
   assert.ok(lire("src/components/Footer.tsx").includes(`id="contact"`) && lire("src/components/Footer.tsx").includes("<ContactForm"));
   assert.ok(site.includes(`formulaire={mode !== "contact"}`), "pas deux fois le formulaire sur la page Contact");
 });
+
+test("admin : le décor du jour affiché est le même que celui du site, tous les jours pendant 6 ans", () => {
+  for (let t = Date.UTC(2026, 0, 1, 12); t < Date.UTC(2032, 0, 1); t += 864e5) {
+    const d = new Date(t), r = lancer(t), x = S.decorDuJour(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+    assert.deepEqual([x.saison, x.fete], [r.saison, r.fete], d.toISOString());
+  }
+  for (const k of [...S.SAISONS, ...Object.keys(S.SAISON_DE_LA_FETE)]) assert.ok(S.NOMS_DECORS[k], "nom manquant : " + k);
+});
+
+test("admin : « Décor du site : Noël. Ensuite : Nouvel An, le 31 décembre »", () => {
+  const dire = (a, m, j, h = 12) => { const x = S.decorEtSuite(new Date(Date.UTC(a, m - 1, j, h))); return `${x.nom} > ${x.suite}`; };
+  assert.equal(dire(2026, 12, 23), "Noël > Nouvel An, le 31 décembre");
+  assert.equal(dire(2026, 12, 20), "Noël > Hiver, le 21 décembre");
+  assert.equal(dire(2027, 1, 2), "Nouvel An > Noël, le 3 janvier");
+  assert.equal(dire(2027, 1, 6), "Galette des Rois > Hiver, le 7 janvier");
+  assert.equal(dire(2027, 3, 1), "Hiver > Printemps, le 20 mars");
+  assert.equal(dire(2027, 4, 15), "Printemps > 1er mai, le 1er mai");
+  assert.equal(dire(2027, 6, 20), "Printemps > Fête de la musique, le 21 juin");
+  assert.equal(dire(2027, 7, 20), "Été > Rentrée, le 1er septembre");
+  assert.equal(dire(2026, 12, 30, 23), "Nouvel An > Noël, le 3 janvier", "à 23 h 30 en temps universel, il est déjà le 31 à Paris");
+});
+
+test("admin : logo de saison dans le menu et sur la page de connexion, paysage en haut", () => {
+  const panneau = lire("src/components/admin/AdminPanel.tsx"), connexion = lire("src/app/admin/page.tsx");
+  assert.match(panneau, /src="\/logo\.png"[^>]*\/>\s*<Accessoires \/>/);
+  assert.match(connexion, /src="\/logo\.png"[^>]*\/>\s*<Accessoires \/>/);
+  assert.ok(panneau.includes("<PaysageAdmin menu />") && panneau.includes("<PaysageAdmin />"));
+});
+
+test("phare : la page de chargement (cachée) ne porte pas les mêmes dégradés que le paysage, sinon Chrome n'affiche plus la lumière", () => {
+  assert.match(lire("src/components/decor/Logo.tsx"), /FALAISE_CHARGEMENT = D\.falaise\.replace\(\/qs-\(feu\|eclat\)\/g/);
+  assert.ok(!/\$\{D\.falaise\}/.test(lire("src/components/decor/Logo.tsx")));
+});

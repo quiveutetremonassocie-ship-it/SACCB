@@ -5,7 +5,8 @@ import { Archive as IconeArchives } from "lucide-react";
 import ArchivesSaisons, { AnciensAdherents } from "./ArchivesSaisons";
 import { X, FileDown, FileSpreadsheet, FileText, QrCode, Download, ExternalLink, Eye, RefreshCw, DatabaseBackup, Upload, Users, Inbox, Mail, Trophy, Receipt, Newspaper, MessageSquare, BookOpen, CalendarCog, ChevronUp, ChevronDown, Send, HelpCircle, Shirt, BarChart3, LayoutDashboard, Menu, ClipboardList, Swords, LifeBuoy, CalendarDays } from "lucide-react";
 import AdminAccueil from "./AdminAccueil";
-import { MerAdmin } from "../decor/Paysage";
+import { PaysageAdmin } from "../decor/Paysage";
+import { Accessoires } from "../decor/Logo";
 // FileText réutilisé pour Documents officiels (déjà importé ci-dessus)
 import { DB, Membre, getMontantMembre, questionsAGATraiter, questionsBureauATraiter, sommePastilles } from "@/lib/types";
 import { contenuSauvegarde } from "@/lib/fichierSauvegarde";
@@ -656,12 +657,16 @@ export default function AdminPanel({
   );
 
   const enteteMenu = (
-    <div className="px-4 pt-5 pb-3 flex items-center gap-3">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.png" alt="" className="w-[74px] h-[54px] object-contain rounded-2xl bg-white p-1.5 shrink-0" />
-      <div className="min-w-0">
+    <div className="qs-cap qs-cap-menu shrink-0">
+      <PaysageAdmin menu />
+      <span className="logo">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="" width={84} height={66} />
+        <Accessoires />
+      </span>
+      <div className="min-w-0 relative">
         <p className="font-display text-2xl leading-none">Admin</p>
-        <p className="text-[12.5px] text-white/80 truncate">{adminEmail || "Administration"}</p>
+        <p className="text-[12.5px] truncate">{adminEmail || "Administration"}</p>
       </div>
     </div>
   );
@@ -689,8 +694,8 @@ export default function AdminPanel({
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* ── Barre du haut ── */}
-        <header className="qs-cap shrink-0 px-3 md:px-6 pt-3 md:pt-5 pb-9 md:pb-14 flex items-center gap-2">
-          <MerAdmin />
+        <header className="qs-cap qs-cap-page shrink-0 px-3 md:px-6 pt-3 md:pt-5 flex items-start gap-2">
+          <PaysageAdmin />
           <button onClick={() => setMenuOuvert(true)} className="rond lg:!hidden relative shrink-0" aria-label={totalPastilles > 0 ? `Menu, ${totalPastilles} nouveauté${totalPastilles > 1 ? "s" : ""}` : "Menu"}>
             <Menu className="w-5 h-5" />
             {totalPastilles > 0 && (
@@ -699,7 +704,7 @@ export default function AdminPanel({
           </button>
           <div className="flex-1 min-w-0 relative">
             {courante.groupe && <p className="text-sm md:text-lg font-semibold leading-tight">{courante.groupe}</p>}
-            <h2 className="text-[1.6rem] md:text-5xl !text-inherit leading-[1.1] truncate">{courante.label}</h2>
+            <h2 className="text-[1.35rem] md:text-3xl xl:text-5xl !text-inherit leading-[1.1] line-clamp-2 hyphens-auto md:block md:truncate">{courante.label}</h2>
           </div>
           <GlobalSearch db={db} />
           <button
