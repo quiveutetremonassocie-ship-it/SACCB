@@ -276,7 +276,7 @@ function PollsTab({ db, onPersist, adminEmail, adminCode, readOnly }: { db: DB; 
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-sm font-semibold text-slate-700">Nouveau sondage</p>
-                <button onClick={() => { setShowForm(false); setQuestion(""); setOptions(["", ""]); }} className="text-slate-400 hover:text-slate-600">
+                <button aria-label="Fermer" onClick={() => { setShowForm(false); setQuestion(""); setOptions(["", ""]); }} className="text-slate-400 hover:text-slate-600">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -300,7 +300,7 @@ function PollsTab({ db, onPersist, adminEmail, adminCode, readOnly }: { db: DB; 
                         maxLength={150}
                       />
                       {options.length > 2 && (
-                        <button
+                        <button title="Retirer ce choix"
                           onClick={() => setOptions(options.filter((_, j) => j !== i))}
                           className="text-red-400 hover:text-red-600 px-2"
                         >
@@ -786,7 +786,7 @@ function ReportsTab({
             <p className="text-sm font-semibold text-slate-700">
               {editingId ? "Modifier le document" : "Nouveau document"}
             </p>
-            <button onClick={() => { setShowForm(false); setEditingId(null); }} className="text-slate-400 hover:text-slate-600">
+            <button aria-label="Fermer" onClick={() => { setShowForm(false); setEditingId(null); }} className="text-slate-400 hover:text-slate-600">
               <X className="w-4 h-4" />
             </button>
           </div>

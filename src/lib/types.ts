@@ -782,6 +782,22 @@ export function equipesCourtes<E extends { joueur1: string; joueur2: string }>(e
   return Object.fromEntries(Object.entries(equipes).map(([id, e]) => [id, { ...e, joueur1: court(e.joueur1), joueur2: court(e.joueur2) }]));
 }
 
+/** Résultat d'un binôme : « 3/25 » (3e sur 25). Lit aussi « 3e / 25 », « 3 sur 25 »… ; null si ce n'est pas une place */
+export function lireResultat(r?: string | null): { rank: number; total: number } | null {
+  const m = (r || "").trim().match(/^(\d+)\s*(?:er|ère|ere|e|è|ème|eme|ième)?\s*(?:\/|sur)\s*(\d+)$/i);
+  const rank = m ? parseInt(m[1]) : 0, total = m ? parseInt(m[2]) : 0;
+  return rank >= 1 && rank <= total ? { rank, total } : null;
+}
+/** Résultat tapé dans l'admin, toujours enregistré « 3/25 » : vide → null ; illisible → message et undefined (on n'enregistre pas,
+ *  sinon le palmarès et les podiums l'ignoreraient sans rien dire) */
+export function resultatSaisi(texte: string): string | null | undefined {
+  if (!texte.trim()) return null;
+  const r = lireResultat(texte);
+  if (r) return `${r.rank}/${r.total}`;
+  alert("Écris la place, puis le nombre de binômes du tournoi.\n\nExemple : 3/25 pour 3e sur 25.");
+  return undefined;
+}
+
 // 👕 Tailles de t-shirt : catalogue complet (ordre d'affichage) et tailles proposées par défaut
 export const TSHIRT_SIZES_ALL = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
 export const TSHIRT_SIZES_DEFAULT = ["XS", "S", "M", "L", "XL"];

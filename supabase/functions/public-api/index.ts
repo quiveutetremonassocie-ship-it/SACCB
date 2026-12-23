@@ -2728,16 +2728,26 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
 function createDbAccess(supabaseAdmin: any) {
   let loadedRev: number | null = null;
   let loadedSnapshot: Record<string, unknown> | null = null;
+  let lectureRatee = false;
   const revOf = (d: unknown) => Number((d as Record<string, unknown> | null)?._rev) || 0;
   const loadDB = async () => {
     const r = await supabaseAdmin.from("saccb_db").select("data").eq("id", 1).single();
     if (r.data?.data) {
       loadedRev = revOf(r.data.data);
       loadedSnapshot = structuredClone(r.data.data as Record<string, unknown>);
-    }
+    } else lectureRatee = true;
     return r;
   };
+  // 🛟 Lecture ratée (coupure d'une seconde) : l'appelant travaille alors sur un objet vide. L'enregistrer remplacerait
+  //    TOUTE la base par ce presque rien → refus. Même refus s'il manque une partie essentielle que la base contient.
+  const baseIncomplete = (d: Record<string, unknown>) =>
+    (lectureRatee && !loadedSnapshot) || !Array.isArray(d.membres) ||
+    ["y1", "y2", "config_tournois", "inscrits_tournoi"].some((k) => loadedSnapshot?.[k] !== undefined && d[k] === undefined);
   const saveDB = async (d: Record<string, unknown>): Promise<{ error: unknown }> => {
+    if (baseIncomplete(d)) {
+      console.error("[saveDB] base incomplète : écriture refusée");
+      return { error: "Base de données momentanément illisible : rien n'a été enregistré. Réessaie dans un instant." };
+    }
     let mine = d;
     let base = loadedSnapshot;
     let expected = loadedRev;
@@ -2752,12 +2762,11 @@ function createDbAccess(supabaseAdmin: any) {
       const upd = supabaseAdmin.from("saccb_db").update({ data: next }).eq("id", 1);
       const { data: rows, error } = await (expected === 0 ? upd.is("data->>_rev", null) : upd.eq("data->>_rev", String(expected))).select("id");
       if (error) {
-        // Filet de sécurité : si la vérification de version échoue techniquement,
-        // on enregistre comme avant plutôt que de bloquer le site.
-        console.error("[saveDB] écriture conditionnelle impossible, repli :", error);
-        const r = await supabaseAdmin.from("saccb_db").update({ data: next }).eq("id", 1);
-        if (!r.error) { loadedRev = expected + 1; loadedSnapshot = structuredClone(next); Object.assign(d, next); }
-        return { error: r.error };
+        // Écriture ratée (coupure, base occupée) : on relit, on fusionne et on réessaie, TOUJOURS avec la vérification
+        // de version. Écrire sans vérifier effacerait ce que quelqu'un d'autre vient d'enregistrer (score, inscription…).
+        console.error("[saveDB] écriture ratée, nouvel essai :", error);
+        if (attempt >= 3) return { error };
+        await sleep(120 * (attempt + 1));
       }
       if (rows && rows.length > 0) {
         loadedRev = expected + 1;

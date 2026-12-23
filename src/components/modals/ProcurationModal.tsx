@@ -52,7 +52,7 @@ export default function ProcurationModal({
                 Procuration AG
               </h3>
             </div>
-            <button onClick={onClose} className="text-slate-400 hover:text-slate-600 shrink-0">
+            <button aria-label="Fermer" onClick={onClose} className="text-slate-400 hover:text-slate-600 shrink-0">
               <X className="w-5 h-5" />
             </button>
           </div>

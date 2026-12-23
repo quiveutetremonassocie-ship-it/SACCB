@@ -150,7 +150,7 @@ export default function GlobalSearch({ db }: { db: DB }) {
                 placeholder="Adhérent, email, facture, tournoi, message…"
                 className="flex-1 bg-transparent outline-none text-slate-800 placeholder-slate-400"
               />
-              <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-700">
+              <button aria-label="Fermer" onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-700">
                 <X className="w-5 h-5" />
               </button>
             </div>

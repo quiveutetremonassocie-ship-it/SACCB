@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { X, Trash2, Pencil, Check, ChevronDown, ChevronUp, Trophy, Users, FileText, Calendar, FileDown, ArrowUpFromLine, Receipt } from "lucide-react";
-import { DB, SeasonArchive, Tournoi, InscritTournoi, ReunionReport, Facture, binomeCourt, nomsCourtsUniques } from "@/lib/types";
+import { DB, SeasonArchive, Tournoi, InscritTournoi, ReunionReport, Facture, binomeCourt, resultatSaisi, nomsCourtsUniques } from "@/lib/types";
 import { ChampsBinome, binomePropre } from "../ChampAdherent";
 import { premierDuMois } from "@/lib/premierDuMois";
 
@@ -137,10 +137,12 @@ export default function ArchiveEditModal({
       alert("Le nom des joueurs est requis.");
       return;
     }
+    const resultat = resultatSaisi(inscritForm.resultat);
+    if (resultat === undefined) return;
     await updateArchive({
       inscrits_tournoi: inscrits.map((i) =>
         i.id === insc.id
-          ? { ...i, joueurs: binomePropre(inscritForm.joueurs), resultat: inscritForm.resultat.trim() || null }
+          ? { ...i, joueurs: binomePropre(inscritForm.joueurs), resultat }
           : i
       ),
     });
@@ -185,7 +187,7 @@ export default function ArchiveEditModal({
               <p className="text-xs text-slate-400">Saison {archive.y1}–{archive.y2}</p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 shrink-0">
+          <button aria-label="Fermer" onClick={onClose} className="text-slate-400 hover:text-slate-600 shrink-0">
             <X className="w-5 h-5" />
           </button>
         </div>

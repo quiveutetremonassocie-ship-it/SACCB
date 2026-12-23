@@ -820,14 +820,14 @@ export default function TshirtAdmin({
                 {o.taille}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-slate-800 truncate">
+                <p className="text-sm font-semibold text-slate-800">
                   {o.prenom} {o.nom}
                   {o.sexe === "H" && <span className="ml-2 text-[11px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">👕 Homme</span>}
                   {o.sexe === "F" && <span className="ml-2 text-[11px] font-semibold text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded">👚 Femme</span>}
                   {!o.sexe && <span className="ml-2 text-[11px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded" title="Sexe non renseigné">H/F ?</span>}
                   {o.couleur && <span className="ml-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">🎨 {o.couleur}</span>}
                 </p>
-                <p className="text-xs text-slate-500 truncate">
+                <p className="text-xs text-slate-500">
                   {o.nomFloque ? <>Floqué : <strong>&quot;{o.nomFloque}&quot;</strong> · </> : null}
                   {new Date(o.createdAt).toLocaleDateString("fr-FR")}
                   {o.relances && o.relances.length > 0 && (

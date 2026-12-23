@@ -3,16 +3,10 @@
 import { motion } from "framer-motion";
 import { Trophy, Medal, ChevronDown, ChevronUp, Lock } from "lucide-react";
 import { useState } from "react";
-import { DB, SeasonArchive, InscritTournoi, Tournoi, joueursCourts } from "@/lib/types";
+import { DB, SeasonArchive, InscritTournoi, Tournoi, joueursCourts, lireResultat } from "@/lib/types";
 import { MemberSession, accesReserve } from "@/lib/useMemberSession";
 
 // ─── Helpers ────────────────────────────────────────────
-
-function parseResultat(r: string): { rank: number; total: number } | null {
-  const m = r.trim().match(/^(\d+)\s*\/\s*(\d+)$/);
-  if (!m) return null;
-  return { rank: parseInt(m[1]), total: parseInt(m[2]) };
-}
 
 function getMedal(rank: number) {
   if (rank === 1) return "🥇";
@@ -38,7 +32,7 @@ function buildResults(
   const results: TournoiResult[] = [];
   for (const insc of inscrits_tournoi) {
     if (!insc.resultat) continue;
-    const parsed = parseResultat(insc.resultat);
+    const parsed = lireResultat(insc.resultat);
     if (!parsed) continue;
     const tournoi = config_tournois.find((t) => t.id === insc.tournoiId);
     results.push({

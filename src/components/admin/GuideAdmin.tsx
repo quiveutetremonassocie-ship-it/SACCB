@@ -30,7 +30,7 @@ export default function GuideAdmin() {
       >
         <div className="space-y-3 text-sm">
           <AutoItem icon={<Compass className="w-4 h-4 text-indigo-600" />} title="🧭 Nouvelle admin : un menu, une page à la fois"
-            desc="Le menu à gauche (ou ☰ sur téléphone) range tout par thème : Adhérents, Tournois, Communication, Trésorerie, Réglages. On voit une seule page à la fois et l'admin se rouvre sur la dernière page utilisée." />
+            desc="Le menu à gauche (ou ☰ sur téléphone) range tout par thème : Adhérents, Tournois, Communication, Trésorerie, Réglages. On voit une seule page à la fois et l'admin s'ouvre toujours sur le tableau de bord." />
           <AutoItem icon={<Sparkles className="w-4 h-4 text-amber-600" />} title="🏠 Tableau de bord"
             desc="La page d'accueil de l'admin résume l'essentiel (adhérents payés, trésorerie, messages, prochain tournoi) et liste automatiquement ce qu'il reste « À faire » : messages sans réponse, adhérents non payés, justificatifs étudiants manquants, inscriptions mises de côté, t-shirts non payés… Un clic sur une ligne ouvre la bonne page." />
           <AutoItem icon={<Trophy className="w-4 h-4 text-emerald-600" />} title="🏆 Tournois inter-clubs avec jour J en direct"
@@ -86,7 +86,7 @@ export default function GuideAdmin() {
           <AutoItem icon={<MailIcon className="w-4 h-4 text-blue-600" />} title="📝 Email de confirmation d'inscription"
             desc="Envoyé automatiquement dès qu'une personne s'inscrit sur le site (avant paiement). Elle reçoit la confirmation que son inscription est bien enregistrée + les explications pour payer (HelloAsso ou virement)." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-emerald-600" />} title="📧 Email de bienvenue"
-            desc="Envoyé quand le bureau ajoute un adhérent à la main (case déjà cochée dans le formulaire). Il contient un code provisoire pour se connecter. Les PDF marqués « 📎 Joindre » dans Documents officiels sont aussi attachés." />
+            desc="Envoyé quand le bureau ajoute un adhérent à la main (case déjà cochée dans le formulaire). Il contient un code provisoire pour se connecter, à changer obligatoirement à la première connexion. Les PDF marqués « 📎 Joindre » dans Documents officiels sont aussi attachés." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-emerald-600" />} title="✅ Email de confirmation de paiement"
             desc="Envoyé quand un paiement HelloAsso aboutit OU quand un admin valide un virement (bouton « Marquer payé »). Les PDF marqués « 📎 Joindre » sont aussi attachés." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-amber-600" />} title="👕 T-shirt payé sur HelloAsso"

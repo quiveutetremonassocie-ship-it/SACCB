@@ -141,13 +141,13 @@ export default function Agenda({
             <div className="min-w-0">
               <span className={`inline-block text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded border ${COULEUR[e.genre].badge}`}>{COULEUR[e.genre].nom}</span>
               {e.masque && <span className="ml-1.5 inline-block text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded border bg-slate-100 text-slate-600 border-slate-300">Retiré de l&apos;agenda</span>}
-              <p className="font-semibold text-slate-800 mt-1 break-words">{e.titre}</p>
+              <p className="font-semibold text-slate-800 mt-1 [overflow-wrap:anywhere]">{e.titre}</p>
               <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
                 {!jour && <span className="first-letter:uppercase">{joliJour(e.date)}</span>}
                 {e.heureDebut && <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{e.heureDebut.replace(":", "h")}{e.heureFin ? ` → ${e.heureFin.replace(":", "h")}` : ""}</span>}
                 {e.lieu && <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3" />{e.lieu}</span>}
               </p>
-              {e.description && <p className="text-xs text-slate-600 mt-1 whitespace-pre-line">{e.description}</p>}
+              {e.description && <p className="text-xs text-slate-600 mt-1 whitespace-pre-line [overflow-wrap:anywhere]">{e.description}</p>}
             </div>
             {admin && e.modifiable && (
               <div className="flex gap-1 shrink-0">
@@ -180,7 +180,7 @@ export default function Agenda({
   const contenu = (
     <div className="grid lg:grid-cols-[1.15fr_1fr] gap-5 text-left">
       {/* ── Calendrier du mois ── */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+      <div className="min-w-0 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
         <div className="flex items-center justify-between mb-3">
           <button onClick={() => changerMois(-1)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="Mois précédent"><ChevronLeft className="w-5 h-5" /></button>
           <p className="font-display text-lg sm:text-xl text-[#0F1B26] capitalize">{mois.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}</p>
@@ -220,7 +220,7 @@ export default function Agenda({
       </div>
 
       {/* ── Événements du jour choisi (ou prochains événements) ── */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col">
+      <div className="min-w-0 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col">
         <div className="flex items-center justify-between gap-2 mb-3">
           <p className="font-semibold text-[#0F1B26] first-letter:uppercase">{jour ? joliJour(jour) : "Prochain événement"}</p>
           {jour && <button onClick={() => { setJour(null); setForm(null); }} className="text-xs text-slate-500 hover:text-slate-800">Tout voir</button>}
@@ -238,7 +238,7 @@ export default function Agenda({
             <textarea className="input w-full !text-sm" rows={3} placeholder="Détails (facultatif)" value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             <div className="flex gap-2">
               <button onClick={enregistrer} className="btn-primary !text-sm flex-1">Enregistrer</button>
-              <button onClick={() => setForm(null)} className="btn-ghost !text-sm"><X className="w-4 h-4" /></button>
+              <button title="Annuler" onClick={() => setForm(null)} className="btn-ghost !text-sm"><X className="w-4 h-4" /></button>
             </div>
             <p className="text-[11px] text-slate-400">Laisse les heures vides pour un événement sur toute la journée.</p>
           </div>

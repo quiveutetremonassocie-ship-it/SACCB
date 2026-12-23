@@ -197,7 +197,7 @@ export default function MemberLoginModal({
             </h3>
           </div>
           {view !== "changeCode" && (
-            <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
+            <button aria-label="Fermer" onClick={onClose} className="text-slate-400 hover:text-slate-600">
               <X className="w-5 h-5" />
             </button>
           )}

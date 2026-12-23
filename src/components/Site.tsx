@@ -784,7 +784,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
                   <p className="text-xs text-slate-400">Mode présentation</p>
                 </div>
               </div>
-              <button onClick={() => setDemoPanelOpen(false)} className="text-slate-400 hover:text-slate-600 transition">
+              <button aria-label="Fermer" onClick={() => setDemoPanelOpen(false)} className="text-slate-400 hover:text-slate-600 transition">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>

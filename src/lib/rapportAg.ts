@@ -1,5 +1,5 @@
 // 📄 Rapport d'activité de la saison pour l'assemblée générale (PDF prêt à présenter)
-import { DB, getMontantMembre } from "./types";
+import { DB, getMontantMembre, lireResultat } from "./types";
 import { dateISO } from "./agenda";
 import { premierDuMois } from "@/lib/premierDuMois";
 
@@ -16,10 +16,6 @@ const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) + " %" 
 const propre = (s: string) => s.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
 const joliDate = (iso: string) => (iso ? premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : "");
 
-function rang(r: string | null | undefined): { rank: number; total: number } | null {
-  const m = (r || "").trim().match(/^(\d+)\s*\/\s*(\d+)$/);
-  return m ? { rank: parseInt(m[1]), total: parseInt(m[2]) } : null;
-}
 const place = (n: number) => (n === 1 ? "1er" : `${n}e`);
 
 async function logo(): Promise<string | null> {
@@ -56,7 +52,7 @@ export function chiffresSaison(db: DB) {
     const insc = tousInscrits.filter((i) => i.tournoiId === t.id);
     // Binôme le mieux classé du tournoi
     const meilleur = insc
-      .map((i) => { const r = rang(i.resultat); return r ? { ...r, joueurs: propre(i.joueurs) } : null; })
+      .map((i) => { const r = lireResultat(i.resultat); return r ? { ...r, joueurs: propre(i.joueurs) } : null; })
       .filter(Boolean)
       .sort((a, b) => a!.rank - b!.rank)[0] || null;
     return { nom: propre(t.name), date: dateISO(t.date), dateTexte: t.date, equipes: insc.length, meilleur };
@@ -75,7 +71,7 @@ export function chiffresSaison(db: DB) {
 
   // Palmarès : podiums de la saison
   const podiums = tousInscrits.map((i) => {
-    const r = rang(i.resultat);
+    const r = lireResultat(i.resultat);
     const t = tousTournois.find((x) => x.id === i.tournoiId);
     return r && r.rank <= 3 && t ? { joueurs: propre(i.joueurs), tournoi: propre(t.name), date: dateISO(t.date), ...r } : null;
   }).filter(Boolean) as { joueurs: string; tournoi: string; date: string; rank: number; total: number }[];

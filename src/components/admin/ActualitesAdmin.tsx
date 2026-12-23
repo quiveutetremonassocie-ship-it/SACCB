@@ -468,7 +468,7 @@ export default function ActualitesAdmin({
                 >
                   {i === 0 && <span className="text-yellow-300">★</span>}
                   <span className="truncate max-w-[140px]">{f.name}</span>
-                  <button
+                  <button title="Retirer cette photo"
                     onClick={() => setPendingFiles((p) => p.filter((_, j) => j !== i))}
                     className="text-amber-400/60 hover:text-amber-400"
                   >

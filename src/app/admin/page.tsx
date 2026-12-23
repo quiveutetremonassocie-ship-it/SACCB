@@ -441,7 +441,7 @@ export default function AdminPage() {
                   autoComplete="current-password"
                   autoFocus={quickAuthMode}
                 />
-                <button
+                <button aria-label={showCode ? "Cacher le code" : "Voir le code"}
                   type="button"
                   onClick={() => setShowCode((v) => !v)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"

@@ -5,7 +5,7 @@
 // Lecture seule : rien n'est modifié ici (les documents se téléchargent).
 import { Archive, ChevronDown } from "lucide-react";
 import type { DB, SeasonArchive } from "@/lib/types";
-import { joueursCourts } from "@/lib/types";
+import { joueursCourts, lireResultat } from "@/lib/types";
 import { archivesTriees, dateISO } from "@/lib/archivesSaison";
 import { dbDeSaison, ouvrirQuestionsAg, ouvrirBilanFinancier, telechargerCommandeTshirts, telechargerTableurAdherents } from "@/lib/pdfAdmin";
 import { adminFactureFile } from "@/lib/db";
@@ -158,7 +158,7 @@ function Partie({ db, a, p, onEmargement, acces }: { db: DB; a: SeasonArchive; p
       <ul>
         {t.map((x) => {
           const ins = (a.inscrits_tournoi ?? []).filter((i) => i.tournoiId === x.id);
-          const podium = ins.filter((i) => i.resultat && /^[123]\//.test(i.resultat)).sort((u, v) => parseInt(u.resultat!) - parseInt(v.resultat!));
+          const podium = ins.filter((i) => (lireResultat(i.resultat)?.rank ?? 9) <= 3).sort((u, v) => parseInt(u.resultat!) - parseInt(v.resultat!));
           return (
             <li key={x.id} className={ligne}>
               <span><b>{x.name}</b> <span className="text-slate-500">· {/^\d{4}-\d{2}-\d{2}$/.test(x.date) ? dateFr(dateISO(x.date) ?? undefined) : x.date}</span></span>

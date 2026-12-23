@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Plus, Trophy, Trash2, Bell, Pencil, Check, X, ChevronDown, ChevronUp, Archive, PackageCheck, Lock, Unlock, ArrowUpFromLine } from "lucide-react";
-import { DB, Tournoi, InscritTournoi, binomeCourt, nomsCourtsUniques } from "@/lib/types";
+import { DB, Tournoi, InscritTournoi, binomeCourt, nomsCourtsUniques, resultatSaisi } from "@/lib/types";
 import ChampAdherent from "../ChampAdherent";
 import { notifyMembres } from "@/lib/db";
 
@@ -382,12 +382,14 @@ export default function TournoisAdmin({
     const j1 = newInscritJoueur1.trim();
     const j2 = newInscritJoueur2.trim();
     if (!j1 || !j2) { alert("Les deux joueurs sont requis."); return; }
+    const resultat = resultatSaisi(newInscritResultat);
+    if (resultat === undefined) return;
     const joueurs = `${j1} / ${j2}`;
     const newInscrit = {
       id: Date.now().toString(),
       tournoiId,
       joueurs,
-      resultat: newInscritResultat.trim() || null,
+      resultat,
     };
     const next = {
       ...db,
@@ -411,11 +413,13 @@ export default function TournoisAdmin({
   }
 
   async function saveCurrentResultat(tournoiId: string, inscritId: string) {
+    const resultat = resultatSaisi(editCurrentResultatVal);
+    if (resultat === undefined) return;
     const next = {
       ...db,
       inscrits_tournoi: db.inscrits_tournoi.map((i) =>
         i.id === inscritId && i.tournoiId === tournoiId
-          ? { ...i, resultat: editCurrentResultatVal || null }
+          ? { ...i, resultat }
           : i
       ),
     };
@@ -425,13 +429,15 @@ export default function TournoisAdmin({
   }
 
   async function saveResultat(archiveKey: string, inscritId: string) {
+    const resultat = resultatSaisi(editResultatVal);
+    if (resultat === undefined) return;
     const [y1, y2] = archiveKey.split("-").map(Number);
     const newArchives = (db.archives ?? []).map((a) => {
       if (a.y1 !== y1 || a.y2 !== y2) return a;
       return {
         ...a,
         inscrits_tournoi: a.inscrits_tournoi.map((i) =>
-          i.id === inscritId ? { ...i, resultat: editResultatVal || null } : i
+          i.id === inscritId ? { ...i, resultat } : i
         ),
       };
     });
@@ -538,7 +544,7 @@ export default function TournoisAdmin({
                       </button>
                     )}
                     {!readOnly && <button onClick={() => archiveTournoi(t.id, t.name)} className="btn-ghost !px-2.5 !py-1.5 !text-xs text-amber-700 border-amber-300 hover:bg-amber-50" title="Archiver ce tournoi"><PackageCheck className="w-3.5 h-3.5" /></button>}
-                    {!readOnly && <button onClick={() => del(t.id)} className="btn-danger !px-2.5 !py-1.5 !text-xs"><Trash2 className="w-3.5 h-3.5" /></button>}
+                    {!readOnly && <button title="Supprimer ce tournoi" onClick={() => del(t.id)} className="btn-danger !px-2.5 !py-1.5 !text-xs"><Trash2 className="w-3.5 h-3.5" /></button>}
                   </div>
                 </div>
                 {/* Inscrits saison courante — déroulant (toujours affiché, même si vide) */}
@@ -601,10 +607,10 @@ export default function TournoisAdmin({
                                       onChange={(e) => setEditCurrentResultatVal(e.target.value)}
                                       autoFocus
                                     />
-                                    <button onClick={() => saveCurrentResultat(t.id, inscrit.id)} className="btn-primary !px-2 !py-1 !text-xs">
+                                    <button title="Enregistrer" onClick={() => saveCurrentResultat(t.id, inscrit.id)} className="btn-primary !px-2 !py-1 !text-xs">
                                       <Check className="w-3 h-3" />
                                     </button>
-                                    <button onClick={() => setEditingCurrentResultat(null)} className="text-slate-400 px-1.5">
+                                    <button title="Annuler" onClick={() => setEditingCurrentResultat(null)} className="text-slate-400 px-1.5">
                                       <X className="w-3 h-3" />
                                     </button>
                                   </div>
@@ -639,7 +645,7 @@ export default function TournoisAdmin({
                                 <button onClick={() => addInscritManuel(t.id)} className="btn-primary !px-3 !py-1 !text-xs flex-1">
                                   <Check className="w-3 h-3" /> Ajouter
                                 </button>
-                                <button onClick={() => setAddingInscritTo(null)} className="btn-ghost !px-3 !py-1 !text-xs">
+                                <button title="Annuler" onClick={() => setAddingInscritTo(null)} className="btn-ghost !px-3 !py-1 !text-xs">
                                   <X className="w-3 h-3" />
                                 </button>
                               </div>
@@ -788,8 +794,8 @@ export default function TournoisAdmin({
                                                   {isEditingRes ? (
                                                     <>
                                                       <input className="input !text-xs !py-0.5 !px-2 w-20" value={editResultatVal} onChange={(e) => setEditResultatVal(e.target.value)} placeholder="ex: 3/25" autoFocus />
-                                                      <button onClick={() => saveResultat(key, inscrit.id)} className="text-emerald-600 hover:text-emerald-700"><Check className="w-3.5 h-3.5" /></button>
-                                                      <button onClick={() => setEditingResultat(null)} className="text-slate-400 hover:text-slate-600"><X className="w-3.5 h-3.5" /></button>
+                                                      <button title="Enregistrer" onClick={() => saveResultat(key, inscrit.id)} className="text-emerald-600 hover:text-emerald-700"><Check className="w-3.5 h-3.5" /></button>
+                                                      <button title="Annuler" onClick={() => setEditingResultat(null)} className="text-slate-400 hover:text-slate-600"><X className="w-3.5 h-3.5" /></button>
                                                     </>
                                                   ) : (
                                                     <>

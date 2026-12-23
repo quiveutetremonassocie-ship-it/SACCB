@@ -334,10 +334,10 @@ export default function OfficialDocsAdmin({
               <li key={doc.id} className="bg-white border border-slate-200 rounded-xl p-3 flex items-start gap-2">
                 {!readOnly && docs.length > 1 && (
                   <div className="flex flex-col shrink-0 -my-1">
-                    <button onClick={() => move(doc.id, "up")} disabled={idx === 0} className="text-slate-300 hover:text-slate-700 disabled:opacity-30 p-0.5">
+                    <button title="Monter" onClick={() => move(doc.id, "up")} disabled={idx === 0} className="text-slate-300 hover:text-slate-700 disabled:opacity-30 p-0.5">
                       <ChevronUp className="w-4 h-4" />
                     </button>
-                    <button onClick={() => move(doc.id, "down")} disabled={idx === docs.length - 1} className="text-slate-300 hover:text-slate-700 disabled:opacity-30 p-0.5">
+                    <button title="Descendre" onClick={() => move(doc.id, "down")} disabled={idx === docs.length - 1} className="text-slate-300 hover:text-slate-700 disabled:opacity-30 p-0.5">
                       <ChevronDown className="w-4 h-4" />
                     </button>
                   </div>

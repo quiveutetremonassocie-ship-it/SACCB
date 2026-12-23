@@ -566,7 +566,7 @@ export default function AdminPanel({
                       <p className="text-xs text-slate-500">Bloque l&apos;acces au site pour les visiteurs</p>
                     </div>
                   </div>
-                  <button
+                  <button role="switch" aria-checked={!!db.maintenanceMode} aria-label="Mode maintenance"
                     onClick={async () => {
                       const newVal = !db.maintenanceMode;
                       const msg = newVal

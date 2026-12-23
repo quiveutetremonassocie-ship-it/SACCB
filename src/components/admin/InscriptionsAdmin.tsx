@@ -124,13 +124,13 @@ export default function InscriptionsAdmin({
                       <span className="text-slate-700 text-sm font-medium">{binomeCourt(i.joueurs, courts)}</span>
                       {!readOnly && (
                         <div className="flex gap-1">
-                          <button
+                          <button title="Modifier ce binôme"
                             onClick={() => onEditBin({ id: i.id, joueurs: i.joueurs })}
                             className="btn-primary !px-2 !py-1 !text-xs"
                           >
                             <Pencil className="w-3 h-3" />
                           </button>
-                          <button onClick={() => del(i.id)} className="btn-danger !px-2 !py-1 !text-xs">
+                          <button title="Supprimer ce binôme" onClick={() => del(i.id)} className="btn-danger !px-2 !py-1 !text-xs">
                             <Trash2 className="w-3 h-3" />
                           </button>
                         </div>

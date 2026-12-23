@@ -12,7 +12,7 @@ import type { ClubConfig, Membre, ReunionReport, OfficialDoc } from "@/lib/types
 import { useState, useMemo, useEffect } from "react";
 import { MemberSession, clearMemberSession, setMemberSession, getMemberSession } from "@/lib/useMemberSession";
 import { memberChangeCode, memberContact, accepterConditions, memberSetType, memberUpdateNewsOptIn, memberToggleRenewalSkip, publicUploadJustificatif } from "@/lib/db";
-import { Tournoi, InscritTournoi, SeasonArchive, joueursCourts } from "@/lib/types";
+import { Tournoi, InscritTournoi, SeasonArchive, joueursCourts, lireResultat } from "@/lib/types";
 import ProcurationModal from "./modals/ProcurationModal";
 import BandeauConditions from "@/components/BandeauConditions";
 import TournoisInternes from "./TournoisInternes";
@@ -414,9 +414,8 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
     let wins = 0;
     for (const i of mine) {
       if (!i.resultat) continue;
-      const m = i.resultat.trim().match(/^(\d+)\/\d+$/);
-      if (!m) continue;
-      const rank = parseInt(m[1]);
+      const rank = lireResultat(i.resultat)?.rank;
+      if (!rank) continue;
       if (rank === 1) wins++;
       if (rank <= 3) podiums++;
     }
@@ -441,7 +440,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
 
   // Classement binômes saison courante
   const classement = useMemo(() => {
-    const withResults = inscritsTournoi.filter((i) => i.resultat && /^\d+\/\d+$/.test(i.resultat.trim()));
+    const withResults = inscritsTournoi.filter((i) => lireResultat(i.resultat));
     if (withResults.length === 0) return null;
 
     // Par tournoi
@@ -450,8 +449,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
         const inscrits = withResults
           .filter((i) => i.tournoiId === t.id)
           .map((i) => {
-            const [r, tot] = i.resultat!.trim().split("/").map(Number);
-            return { joueurs: i.joueurs, rank: r, total: tot };
+            return { joueurs: i.joueurs, ...lireResultat(i.resultat)! };
           })
           .sort((a, b) => a.rank - b.rank);
         return inscrits.length > 0 ? { tournoi: t, inscrits } : null;
@@ -578,9 +576,9 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
             <button
               key={id}
               onClick={() => setOnglet(id)}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${onglet === id ? "bg-white text-[#0F1B26] shadow" : "text-slate-500 hover:text-slate-700"}`}
+              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 px-1 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${onglet === id ? "bg-white text-[#0F1B26] shadow" : "text-slate-500 hover:text-slate-700"}`}
             >
-              <Icone className="w-4 h-4" /> {label}
+              <Icone className="w-4 h-4 shrink-0" /> {label}
               {id === "tournois" && tournoiEnDirect && <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />}
             </button>
           ))}
@@ -1137,7 +1135,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
                 : <BellOff className="w-4 h-4 text-slate-400 shrink-0" />}
               <div className="min-w-0">
                 <p className="text-sm font-medium text-slate-700">News de l’association</p>
-                <p className="text-xs text-slate-400 truncate">
+                <p className="text-xs text-slate-400">
                   {newsOptIn ? "Activées — tournois, rappels, infos" : "Désactivées"}
                 </p>
               </div>
@@ -1204,7 +1202,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
                   onChange={(e) => setOldCode(e.target.value)}
                   required
                 />
-                <button type="button" onClick={() => setShowOld(!showOld)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <button aria-label={showOld ? "Cacher le code" : "Voir le code"} type="button" onClick={() => setShowOld(!showOld)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
                   {showOld ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
@@ -1218,7 +1216,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
                   onChange={(e) => setNewCode(e.target.value)}
                   required
                 />
-                <button type="button" onClick={() => setShowNew(!showNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <button aria-label={showNew ? "Cacher le code" : "Voir le code"} type="button" onClick={() => setShowNew(!showNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
                   {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
@@ -1343,9 +1341,9 @@ function Badge({ nom, type, y1, y2, onCelebrate }: { nom: string; type: string; 
 }
 
 function ResultBadge({ resultat, total }: { resultat: string; total: number }) {
-  const parts = resultat.split("/");
-  const rank = parseInt(parts[0]);
-  const tot = parseInt(parts[1]) || total;
+  const lu = lireResultat(resultat);
+  const rank = lu?.rank ?? parseInt(resultat);
+  const tot = lu?.total ?? total;
   if (isNaN(rank)) return <span className="text-xs text-slate-500">{resultat}</span>;
   if (rank === 1) return <span className="text-sm font-bold text-yellow-500">🥇 1er / {tot}</span>;
   if (rank === 2) return <span className="text-sm font-bold text-slate-400">🥈 2e / {tot}</span>;

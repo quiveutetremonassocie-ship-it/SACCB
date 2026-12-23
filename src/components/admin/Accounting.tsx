@@ -363,7 +363,7 @@ export default function Accounting({
                   </button>
                 )}
                 {!readOnly && (
-                  <button onClick={() => delFacture(f.id)} className="btn-danger !px-2 !py-1 !text-xs">
+                  <button title="Supprimer cette dépense" onClick={() => delFacture(f.id)} className="btn-danger !px-2 !py-1 !text-xs">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 )}

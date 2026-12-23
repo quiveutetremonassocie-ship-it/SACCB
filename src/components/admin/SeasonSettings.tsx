@@ -753,7 +753,7 @@ export default function SeasonSettings({
               }
             }}
           />
-          <button
+          <button title="Ajouter"
             onClick={async () => {
               const em = adminEmailInput.trim().toLowerCase();
               if (!em) return;
@@ -944,7 +944,7 @@ export default function SeasonSettings({
             onChange={(e) => setCredCode(e.target.value)}
             maxLength={60}
           />
-          <button
+          <button title="Ajouter"
             onClick={async () => {
               const email = credEmail.trim().toLowerCase();
               const code = credCode.trim();
@@ -1020,7 +1020,7 @@ export default function SeasonSettings({
               }
             }}
           />
-          <button
+          <button title="Ajouter"
             onClick={async () => {
               const email = contactEmailInput.trim().toLowerCase();
               if (!email) return;

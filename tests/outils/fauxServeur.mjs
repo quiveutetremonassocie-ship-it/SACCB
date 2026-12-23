@@ -26,6 +26,7 @@ export const etat = {
   ecrituresMembres: 0, // écritures qui ont changé la liste des adhérents
   appelsExterieurs: [], // { url, corps } : tout ce qui aurait quitté le serveur
   mailsReussis: false, // true : le faux Brevo et le faux Resend répondent « envoyé » (le mail reste intercepté, rien ne sort)
+  panneEcriture: [], // une fonction par écriture à faire échouer (elle peut simuler quelqu'un qui enregistre au même moment)
   panneBase: false, // true : la base ne répond plus aux lectures
   fichiers: {}, // faux stockage : { bucket: { chemin: Uint8Array } }
   externe: null, // (url, init) => Response | null : réponse imposée à un appel extérieur précis (ex. fausse Wikipédia) ; rien ne sort
@@ -57,11 +58,13 @@ async function fauxFetch(entree, init = {}) {
   if (url.pathname === "/rest/v1/saccb_db") {
     const q = url.searchParams;
     if (methode === "GET") {
-      if (etat.panneBase) return reponseJson({ message: "base en panne (test)" }, 500);
+      // (un nombre : seulement les n prochaines lectures échouent)
+      if (etat.panneBase === true || (etat.panneBase > 0 && etat.panneBase--)) return reponseJson({ message: "base en panne (test)" }, 500);
       if ((q.get("select") || "").startsWith("rev:")) return reponseJson({ rev: String(etat.base._rev ?? ""), ...(q.get("select").includes("interclubs:data->interclubs") ? { interclubs: structuredClone(etat.base.interclubs ?? null) } : {}) });
       return reponseJson({ data: structuredClone(etat.base) });
     }
     if (methode === "PATCH") {
+      if (etat.panneEcriture.length) { etat.panneEcriture.shift()(); return reponseJson({ message: "écriture en panne (test)" }, 500); }
       const attendu = q.get("data->>_rev");
       const rev = etat.base._rev;
       const ok = attendu === null || (attendu === "is.null" ? rev == null : attendu === "eq." + String(rev));

@@ -543,7 +543,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
             <Send className="w-3.5 h-3.5 text-emerald-500" />
             Envoyer l&apos;email de confirmation lors de la validation
           </span>
-          <button
+          <button role="switch" aria-checked={autoSendEmail} aria-label="Envoyer le mail automatiquement"
             onClick={() => setAutoSendEmail(v => !v)}
             className={`relative w-11 h-6 rounded-full transition-colors ${autoSendEmail ? "bg-emerald-500" : "bg-slate-300"}`}
           >
@@ -662,7 +662,7 @@ ${detail}`} className="inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 cur
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4 space-y-3">
           <div className="flex items-center justify-between mb-1">
             <p className="text-sm font-semibold text-slate-700">Ajouter un adhérent manuellement</p>
-            <button onClick={() => setShowAddForm(false)} className="text-slate-400 hover:text-slate-600">
+            <button aria-label="Fermer" onClick={() => setShowAddForm(false)} className="text-slate-400 hover:text-slate-600">
               <X className="w-4 h-4" />
             </button>
           </div>

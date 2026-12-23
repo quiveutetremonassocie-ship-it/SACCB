@@ -604,7 +604,7 @@ export default function EmailingAdmin({
                   <span className="text-sm text-slate-700 truncate">{att.filename}</span>
                   <span className="text-xs text-slate-400 shrink-0">({formatSize(att.size)})</span>
                 </div>
-                <button onClick={() => removeAttachment(i)} className="text-red-500 hover:text-red-700 p-0.5 shrink-0">
+                <button title="Retirer cette pièce jointe" onClick={() => removeAttachment(i)} className="text-red-500 hover:text-red-700 p-0.5 shrink-0">
                   <X className="w-4 h-4" />
                 </button>
               </div>

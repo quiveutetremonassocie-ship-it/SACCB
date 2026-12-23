@@ -154,13 +154,13 @@ function CalendarModal({ date, onClose }: { date: Date; onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <button onClick={prev} className="p-2 rounded-lg hover:bg-slate-100 transition">
+          <button aria-label="Mois précédent" onClick={prev} className="p-2 rounded-lg hover:bg-slate-100 transition">
             <ChevronLeft className="w-5 h-5 text-slate-600" />
           </button>
           <button onClick={goToTarget} className="font-display text-lg tracking-wider text-slate-800 hover:text-emerald-600 transition">
             {MOIS[displayMonth]} {displayYear}
           </button>
-          <button onClick={next} className="p-2 rounded-lg hover:bg-slate-100 transition">
+          <button aria-label="Mois suivant" onClick={next} className="p-2 rounded-lg hover:bg-slate-100 transition">
             <ChevronRight className="w-5 h-5 text-slate-600" />
           </button>
         </div>
@@ -169,7 +169,7 @@ function CalendarModal({ date, onClose }: { date: Date; onClose: () => void }) {
           <p className="text-xs text-slate-500">
             Tournoi le <strong>{premierDuMois(date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}</strong>
           </p>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 transition">
+          <button aria-label="Fermer" onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 transition">
             <X className="w-4 h-4 text-slate-400" />
           </button>
         </div>

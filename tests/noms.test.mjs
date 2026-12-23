@@ -12,6 +12,19 @@ test("tournoi interne : équipes affichées « Prénom N. », homonymes distingu
   assert.match(e.a.joueur2, /^Max Mod?\.$/);
 });
 
+test("résultat d'un binôme : « 3/25 » et ses variantes, et refus clair de ce que le palmarès ignorerait", () => {
+  for (const t of ["3/25", " 3 / 25 ", "3e/25", "3ème / 25", "3 sur 25", "3eme/25"]) assert.deepEqual(T.lireResultat(t), { rank: 3, total: 25 }, t);
+  assert.deepEqual(T.lireResultat("1er/12"), { rank: 1, total: 12 });
+  assert.deepEqual(T.lireResultat("1ère/12"), { rank: 1, total: 12 });
+  for (const t of ["", null, "3", "abandon", "25/3", "0/4"]) assert.equal(T.lireResultat(t), null, String(t));
+  const messages = []; globalThis.alert = (m) => messages.push(m);
+  assert.equal(T.resultatSaisi(""), null);
+  assert.equal(T.resultatSaisi("2e sur 8"), "2/8");
+  assert.equal(messages.length, 0);
+  assert.equal(T.resultatSaisi("2"), undefined);
+  assert.match(messages[0], /3\/25/);
+});
+
 test("noms courts : prénom + initiale, et assez de lettres pour distinguer les homonymes", () => {
   const c = T.nomsCourtsUniques(["Julie Martin", "Julie Moreau", "Paul Petit", "Zoé", " Paul Petit ", "Marc Durand", "Marc Dupont"]);
   assert.equal(c.get("Paul Petit"), "Paul P.");

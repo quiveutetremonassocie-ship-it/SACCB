@@ -70,7 +70,7 @@ export default function EditMembreModal({
                   : <BellOff className="w-4 h-4 text-slate-400" />}
                 News de l’association
               </span>
-              <button
+              <button role="switch" aria-checked={m.newsOptIn !== false} aria-label="Recevoir les news"
                 type="button"
                 onClick={() => setM({ ...m, newsOptIn: !(m.newsOptIn !== false) })}
                 className={`relative w-11 h-6 rounded-full transition-colors ${m.newsOptIn !== false ? "bg-emerald-500" : "bg-slate-300"}`}
@@ -86,7 +86,7 @@ export default function EditMembreModal({
                   : <CameraOff className="w-4 h-4 text-orange-400" />}
                 Droit à l&apos;image
               </span>
-              <button
+              <button role="switch" aria-checked={!!m.photoConsent} aria-label="Droit à l'image"
                 type="button"
                 onClick={() => setM({ ...m, photoConsent: !m.photoConsent })}
                 className={`relative w-11 h-6 rounded-full transition-colors ${m.photoConsent ? "bg-violet-500" : "bg-slate-300"}`}

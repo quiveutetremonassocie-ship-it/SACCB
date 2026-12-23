@@ -233,7 +233,7 @@ export default function Inscription({
         return;
       }
       if (sharedCode.length < 4) {
-        alert("Le mot de passe doit contenir au moins 4 caractères.");
+        alert("Le mot de passe doit contenir au moins 8 caractères."); // (4 suffisent pour un adhérent qui renouvelle avec un ancien mot de passe court : le serveur vérifie)
         return;
       }
       if (/^(.)\1+$/.test(sharedCode)) {
@@ -252,7 +252,7 @@ export default function Inscription({
           return;
         }
         if (code.length < 4) {
-          alert(`Le mot de passe de la personne ${i + 1} (${p.prenom || "?"}) doit faire au moins 4 caractères.`);
+          alert(`Le mot de passe de la personne ${i + 1} (${p.prenom || "?"}) doit faire au moins 8 caractères.`);
           return;
         }
         if (/^(.)\1+$/.test(code)) {
@@ -658,6 +658,7 @@ export default function Inscription({
                               type="button"
                               onClick={() => setShowCodePerso({ ...showCodePerso, [idx]: !showCodePerso[idx] })}
                               className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                              aria-label={showCodePerso[idx] ? "Cacher le mot de passe" : "Voir le mot de passe"}
                               tabIndex={-1}
                             >
                               {showCodePerso[idx] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -749,6 +750,7 @@ export default function Inscription({
                         type="button"
                         onClick={() => setShowCode(!showCode)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"
+                        aria-label={showCode ? "Cacher le mot de passe" : "Voir le mot de passe"}
                         tabIndex={-1}
                       >
                         {showCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}

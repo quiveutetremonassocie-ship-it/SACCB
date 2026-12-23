@@ -336,7 +336,7 @@ export default function MessagesAdmin({
                       <Trash2 className="w-4 h-4" />
                     </button>
                   )}
-                  <button
+                  <button aria-label={isOpen ? "Replier le message" : "Ouvrir le message"}
                     onClick={() => setOpenId(isOpen ? null : m.id)}
                     className="p-1.5 text-slate-400"
                   >

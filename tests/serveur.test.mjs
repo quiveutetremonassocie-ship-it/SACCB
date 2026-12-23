@@ -1784,3 +1784,35 @@ test("juste après la connexion, l'espace adhérent s'ouvre avec la version visi
   const db = fs.readFileSync(new URL("../src/lib/db.ts", import.meta.url), "utf8");
   assert.equal((db.match(/inscritsAvecNoms\(/g) ?? []).length, 2, "saison en cours et saisons archivées");
 });
+
+test("lecture de la base ratée une seconde : aucune action ne peut remplacer la base par une base presque vide", async () => {
+  const actions = [
+    { action: "contact", name: "Visiteur Test", email: "visiteur@exemple.fr", message: "Bonjour, une question" },
+    { action: "add_membre", nom: "Zoé Essai", email: "zoe.essai@exemple.fr", tel: "0612345678", code: "abcdefgh1", type: "Adulte", sexe: "F", rgpdOk: true, conditionsOk: true },
+    { action: "prevenir_reouverture", email: "curieux@exemple.fr" },
+    { action: "track_view", path: "/" },
+    { action: "reset_code_request", email: "marie.secrete@exemple.fr" },
+    { action: "check_reminders", secret: "cron-secret" },
+  ];
+  for (const a of actions) for (let n = 1; n <= 4; n++) {
+    etat.base = baseDeTest();
+    etat.mailsReussis = true; etat.panneBase = n;
+    try { await appeler(a); await new Promise((r) => setTimeout(r, 30)); } finally { etat.panneBase = false; }
+    assert.equal(etat.base.membres?.length, baseDeTest().membres.length, `${a.action}, ${n} lecture(s) ratée(s) : adhérents toujours là`);
+  }
+});
+
+test("écriture ratée une fois pendant que quelqu'un d'autre enregistre : rien n'est effacé, les deux changements restent", async () => {
+  etat.mailsReussis = true;
+  const nb = etat.base.membres.length;
+  const quelquUn = () => { etat.base = { ...etat.base, _rev: (Number(etat.base._rev) || 0) + 1, membres: [...etat.base.membres, { id: "m-autre", nom: "Autre Personne", email: "autre@exemple.fr", type: "Adulte" }] }; };
+  etat.panneEcriture = [quelquUn];
+  try { await appeler({ action: "contact", name: "Visiteur Test", email: "visiteur@exemple.fr", message: "Bonjour, une question" }); } finally { etat.panneEcriture = []; }
+  assert.equal(etat.base.membres.length, nb + 1, "l'adhérent ajouté entre-temps est toujours là");
+  assert.ok(etat.base.contactMessages.some((m) => m.name === "Visiteur Test"), "le message aussi est enregistré");
+  // Panne qui dure : on abandonne proprement, sans jamais écrire en force
+  const avant = JSON.stringify(etat.base);
+  etat.panneEcriture = Array.from({ length: 30 }, () => () => {});
+  try { await appeler({ action: "contact", name: "Deuxième Visiteur", email: "deux@exemple.fr", message: "Bonjour encore" }); } finally { etat.panneEcriture = []; }
+  assert.equal(JSON.stringify(etat.base), avant);
+});
