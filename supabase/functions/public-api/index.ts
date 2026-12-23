@@ -1465,20 +1465,21 @@ async function sendBrevo(brevoKey: string, payload: EmailPayload): Promise<Respo
 // 📝 Helper de logging d'email dans emailHistory.
 // Centralise tout : appelé après chaque envoi (sendBrevo) pour qu'aucun mail
 // n'échappe à l'historique. Gère un append + trim à 200 entrées + écriture DB.
+type EntreeHistorique = {
+  type: string;
+  subject: string;
+  body?: string;
+  recipients: string[];
+  sentBy?: string;
+  targetMode?: string;
+  status?: "sent" | "partial" | "failed";
+  sentCount?: number;
+  attachmentNames?: string[];
+};
 async function logEmailToHistory(
   // deno-lint-ignore no-explicit-any
   supabaseAdmin: any,
-  entry: {
-    type: string;
-    subject: string;
-    body?: string;
-    recipients: string[];
-    sentBy?: string;
-    targetMode?: string;
-    status?: "sent" | "partial" | "failed";
-    sentCount?: number;
-    attachmentNames?: string[];
-  },
+  entry: EntreeHistorique,
 ): Promise<void> {
   try {
     // Canal indépendant : l'historique ne perturbe pas la requête en cours
@@ -1486,28 +1487,31 @@ async function logEmailToHistory(
     const { data } = await db.loadDB();
     if (!data) return;
     const d = data.data as Record<string, unknown>;
-    const history = (d.emailHistory || []) as Record<string, unknown>[];
-    history.push({
-      id: Date.now().toString() + "-" + Math.random().toString(36).slice(2, 7),
-      date: new Date().toISOString(),
-      type: entry.type,
-      subject: entry.subject.slice(0, 200),
-      body: (entry.body || "").slice(0, 2000),
-      recipientCount: entry.recipients.length,
-      recipientsPreview: entry.recipients.slice(0, 3),
-      targetMode: entry.targetMode || entry.type,
-      sentBy: entry.sentBy || "system",
-      status: entry.status || "sent",
-      sentCount: entry.sentCount ?? entry.recipients.length,
-      totalCount: entry.recipients.length,
-      attachmentNames: entry.attachmentNames,
-    });
-    // Conserver les 200 dernières entrées (anti-explosion DB)
-    d.emailHistory = history.slice(-200);
+    ajouterHistorique(d, entry);
     await db.saveDB(d);
   } catch (e) {
     console.warn("[logEmailToHistory] échec :", e);
   }
+}
+function ajouterHistorique(d: Record<string, unknown>, entry: EntreeHistorique) {
+  const history = (d.emailHistory || []) as Record<string, unknown>[];
+  history.push({
+    id: Date.now().toString() + "-" + Math.random().toString(36).slice(2, 7),
+    date: new Date().toISOString(),
+    type: entry.type,
+    subject: entry.subject.slice(0, 200),
+    body: (entry.body || "").slice(0, 2000),
+    recipientCount: entry.recipients.length,
+    recipientsPreview: entry.recipients.slice(0, 3),
+    targetMode: entry.targetMode || entry.type,
+    sentBy: entry.sentBy || "system",
+    status: entry.status || "sent",
+    sentCount: entry.sentCount ?? entry.recipients.length,
+    totalCount: entry.recipients.length,
+    attachmentNames: entry.attachmentNames,
+  });
+  // Conserver les 200 dernières entrées (anti-explosion DB)
+  d.emailHistory = history.slice(-200);
 }
 
 // Helper async pour find par credentials (membres)
@@ -1589,11 +1593,14 @@ function parseAdminEmails(arr: unknown[]): { email: string; readOnly: boolean; p
   );
 }
 
+const refus = new WeakSet<Response>(); // réponses « ok: false » (durée fixe quand un mot de passe est donné)
 function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
+  const res = new Response(JSON.stringify(data), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+  if ((data as { ok?: unknown } | null)?.ok === false) refus.add(res);
+  return res;
 }
 
 // Helper : vérifie que email+code correspond à un admin valide (admin credentials OU membre admin)
@@ -3188,11 +3195,14 @@ Deno.serve(async (req) => {
   const ip = ipClient(req);
   let action = "";
   let avecIdentite = false; // fetch_public d'un adhérent connecté : jamais servi depuis la mémoire commune
+  let avecCode = false;
+  const debut = performance.now();
   if (req.method === "POST") {
     try {
       const b = await req.clone().json();
       action = String(b?.action || "").slice(0, 40);
       avecIdentite = !!b?.email;
+      avecCode = !!(b?.code || b?.adminCode || b?.oldCode);
     } catch { /* corps invalide */ }
   }
   if (action === "fetch_public") veillerSauvegardePC();
@@ -3233,6 +3243,12 @@ Deno.serve(async (req) => {
   // en tâche de fond, ne ralentit pas la réponse
   enTacheDeFond(ecrireBlocages());
   if (comptesBloques.size) enTacheDeFond(signalerComptesBloques());
+  // 🔒 Un mauvais mot de passe est refusé au bout du même temps, que l'adresse soit inscrite ou non : vérifier un vrai
+  // mot de passe prend du temps, et la différence permettait de deviner qui est adhérent.
+  if (avecCode && refus.has(res)) {
+    const reste = Number(Deno.env.get("REFUS_MS") ?? 600) - (performance.now() - debut);
+    if (reste > 0) await sleep(reste);
+  }
   return avecOrigine(req, res);
 });
 
@@ -5922,8 +5938,10 @@ async function traiter(req: Request): Promise<Response> {
     );
     const membre = membreIdx !== -1 ? membres[membreIdx] : undefined;
 
-    // On répond toujours ok:true pour ne pas révéler si l'email existe
-    if (membre) {
+    // 🔒 Ne pas révéler si l'adresse est inscrite : même réponse, tout de suite, et le travail se fait APRÈS.
+    // La base est enregistrée une fois dans les deux cas (son numéro de version est public : il trahirait l'adresse).
+    enTacheDeFond((async () => {
+      if (!membre) { await saveDB(currentData); return; }
       // 🔒 Lien de réinitialisation à usage unique (valable 1 h). L'ancien code reste valable
       // tant que le lien n'est pas utilisé : taper l'email de quelqu'un ne casse plus son accès.
       // Le jeton est posé sur toutes les fiches de cet email (comptes groupés = même code).
@@ -5936,7 +5954,18 @@ async function traiter(req: Request): Promise<Response> {
         }
       }
       currentData.membres = membres;
-      await saveDB(currentData);
+      ajouterHistorique(currentData, {
+        type: "code_forgot",
+        subject: "🔑 Réinitialiser votre code personnel SACCB",
+        body: `Réinitialisation du code suite à un "Code oublié ?" pour ${membre.nom}`,
+        recipients: [email],
+        sentBy: "system",
+      });
+      const { error: erreurBase } = await saveDB(currentData);
+      if (erreurBase) { // le lien ne marcherait pas : pas de mail, et le propriétaire est prévenu
+        signalerProbleme("code-oublie", "⚠️ « Code oublié » en panne", "Un lien « Code oublié » n'a pas pu être créé. Si ça continue, le site a un problème.");
+        return;
+      }
       // 🔒 Pas d'adresse mail dans le lien (vie privée ; et les faux mails font ça, donc les filtres s'en méfient) : le jeton suffit
       const resetUrl = `https://saccb.fr/?reset=${resetToken}`;
       await sendBrevo(brevoKey, {
@@ -5982,17 +6011,8 @@ async function traiter(req: Request): Promise<Response> {
               </div>
             </div>
           `,
-        }).catch(() => {});
-
-      // 📝 Logging dans l'historique des emails (best-effort)
-      await logEmailToHistory(supabaseAdmin, {
-        type: "code_forgot",
-        subject: "🔑 Réinitialiser votre code personnel SACCB",
-        body: `Réinitialisation du code suite à un "Code oublié ?" pour ${membre.nom}`,
-        recipients: [email],
-        sentBy: "system",
-      });
-    }
+        });
+    })().catch((e) => console.error("[code oublié]", e)));
 
     return json({ ok: true });
   }
@@ -7836,6 +7856,9 @@ async function traiter(req: Request): Promise<Response> {
       const fourni = j?.saison === `${d.y1}-${d.y2}`;
       return { manquant: !fourni, info: { fourni, date: fourni ? j?.uploadedAt : undefined, nom: fourni ? j?.name : undefined } };
     };
+    // 🔒 Même réponse que l'adresse soit celle d'un admin, d'un adhérent ou de personne. (Session « admin-… » = compte admin sans
+    // fiche adhérent : elle reste ouverte à l'écran, mais ne donne rien sans le mot de passe et un appareil vérifié.)
+    const sessionInconnue = () => json(membreId === `admin-${email}` ? { ok: true } : { ok: false, reason: "Session expirée ou compte supprimé." });
     if (isAdminCred) {
       // Compte admin : on rattache sa fiche adhérent du même email s'il en a une (payée en priorité)
       // 🔒 Un email admin seul ne suffit pas (il peut être connu) : on ne renvoie les infos
@@ -7848,7 +7871,7 @@ async function traiter(req: Request): Promise<Response> {
         const fiches = membres.filter((m) => String(m.email || "").toLowerCase() === email);
         fiche = fiches.find((m) => m.ok === true) || fiches[0];
       }
-      if (!fiche) return json({ ok: true });
+      if (!fiche) return sessionInconnue();
       await noterVisite(fiche);
       const jf = justifInfo(fiche);
       const jetonFiche = session?.membre === fiche ? session?.nouveauJeton : (!needsRehash(String(fiche.code || "")) ? await creerJetonSession(fiche) : undefined);
@@ -7859,7 +7882,7 @@ async function traiter(req: Request): Promise<Response> {
     const sessionMembre = await membreDeSession(membres, body, ip);
     const membre = sessionMembre?.membre;
 
-    if (!membre) return json({ ok: false, reason: "Session expirée ou compte supprimé." });
+    if (!membre) return sessionInconnue();
     await noterVisite(membre);
     // 💬 Lien WhatsApp uniquement pour les adhérents à jour de paiement
     // 🎓 Étudiant sans justificatif pour la saison en cours → l'espace membre le lui demande

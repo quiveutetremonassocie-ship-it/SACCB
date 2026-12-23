@@ -3,7 +3,7 @@ import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { demarrer, appeler, avancerHorloge, etat, mailsIntercepte } from "./outils/fauxServeur.mjs";
+import { demarrer, appeler, avancerHorloge, etat, mailsIntercepte, ENV } from "./outils/fauxServeur.mjs";
 import { ADMIN, baseDeTest, chiffrer } from "./outils/donnees.mjs";
 import { RACINE } from "./outils/compiler.mjs";
 
@@ -237,6 +237,57 @@ test("nouveaux mots de passe : 8 caractères ; les anciens plus courts marchent 
   assert.equal(renouvelle.json.ok, true, renouvelle.texte);
   const change = await appeler({ action: "change_code", email: "marie.secrete@exemple.fr", oldCode: "CodeMarieXy", newCode: "Petit7c" });
   assert.match(change.json.reason, /8 caractères/);
+});
+
+// ─── Personne ne peut deviner si une adresse est inscrite ───
+
+test("code oublié : même réponse, tout de suite, et même trace publique que l'adresse soit inscrite ou non ; le mail part après", async () => {
+  const retenir = globalThis.EdgeRuntime.waitUntil;
+  const demander = async (email) => {
+    const apres = [], avant = etat.base._rev || 0;
+    globalThis.EdgeRuntime.waitUntil = (p) => apres.push(p);
+    let ouvrir; const porte = new Promise((r) => { ouvrir = r; });
+    etat.externe = async () => { await porte; return null; }; // un service de mail très lent
+    try {
+      const r = await appeler({ action: "forgot_code", email });
+      const auMomentDeLaReponse = mailsIntercepte().length;
+      ouvrir();
+      await Promise.all(apres);
+      return { reponse: r.texte, status: r.status, auMomentDeLaReponse, ecritures: etat.base._rev - avant };
+    } finally { globalThis.EdgeRuntime.waitUntil = retenir; etat.externe = null; }
+  };
+  const inconnue = await demander("personne@exemple.fr");
+  assert.equal(mailsIntercepte().length, 0);
+  const inscrite = await demander("marie.secrete@exemple.fr");
+  assert.deepEqual(inscrite, inconnue);
+  assert.deepEqual([inscrite.reponse, inscrite.ecritures], ['{"ok":true}', 1]);
+  assert.equal(mailsIntercepte().length, 1, "le mail part bien");
+  assert.equal(etat.base.emailHistory.at(-1).type, "code_forgot");
+  const jeton = mailsIntercepte()[0].html.match(/\?reset=([0-9a-f]{64})/)[1];
+  assert.equal((await appeler({ action: "reset_code_token", token: jeton, newCode: "NouveauMdp8" })).json.ok, true, "et son lien marche");
+});
+
+test("mauvais mot de passe : refusé au bout du même temps, adresse inscrite ou non ; une bonne connexion n'attend pas", async () => {
+  const duree = async (email, code) => { const t = performance.now(); const r = await appeler({ action: "verify_membre", email, code }); return [performance.now() - t, r.json]; };
+  ENV.REFUS_MS = "400";
+  try {
+    const [inconnue, a] = await duree("personne@exemple.fr", "faux12345");
+    const [inscrite, b] = await duree("marie.secrete@exemple.fr", "faux12345");
+    assert.deepEqual(a, b);
+    for (const d of [inconnue, inscrite]) assert.ok(d >= 395 && d < 700, String(d));
+    const [bonne, c] = await duree("marie.secrete@exemple.fr", "CodeMarieXy");
+    assert.equal(c.ok, true);
+    assert.ok(bonne < 395, String(bonne));
+  } finally { ENV.REFUS_MS = "0"; }
+  assert.match(source, /REFUS_MS"\) \?\? 600/);
+});
+
+test("vérifier une session ne dit pas quelles adresses sont celles d'un admin", async () => {
+  const voir = async (email, membreId) => (await appeler({ action: "check_session", email, membreId })).texte;
+  for (const id of ["m-invente", (e) => `admin-${e}`]) {
+    const reponses = await Promise.all([PROPRIO.email, ADMIN.email, "marie.secrete@exemple.fr", "personne@exemple.fr"].map((e) => voir(e, typeof id === "string" ? id : id(e))));
+    assert.equal(new Set(reponses).size, 1, reponses.join(" "));
+  }
 });
 
 test("Google Sheets ne reçoit ni mots de passe, ni accès admin, ni journal", () => {
