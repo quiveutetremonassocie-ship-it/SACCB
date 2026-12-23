@@ -195,8 +195,8 @@ test("déroulement : les lignes du modèle pas complétées ne sont pas montrée
 });
 
 test("PDF du tournoi : classement et scores se fabriquent (nom très long, emojis), et « Restaurer depuis le PDF » relit exactement le tournoi", async () => {
-  const Pdf = await import(compiler("src/lib/interclubPdf.ts", "interclubPdf.mjs", (s) => s.replace(`"./interclubLive"`, `"./interclubLive.mjs"`).replace(`"@/lib/premierDuMois"`, `"./premier-du-mois-jourj.mjs"`)));
   compiler("src/lib/premierDuMois.ts", "premier-du-mois-jourj.mjs");
+  const Pdf = await import(compiler("src/lib/interclubPdf.ts", "interclubPdf.mjs", (s) => s.replace(`"./interclubLive"`, `"./interclubLive.mjs"`).replace(`"@/lib/premierDuMois"`, `"./premier-du-mois-jourj.mjs"`)));
   lancer(2);
   const t = leTournoi(), m = lesMatchs()[0];
   t.name = "Grand tournoi de Noël 🎄 du Sainte-Adresse Club Compétition Badminton et de tous ses amis de la côte";
