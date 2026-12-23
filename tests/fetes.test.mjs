@@ -22,7 +22,7 @@ test("éteints au départ : le jour de Noël, rien ne part tant que le bureau n'
   assert.equal((await tache()).json.ok, true);
   assert.deepEqual(mails(), []);
   const vue = (await fetes("voir")).json;
-  assert.equal(vue.mails.length, 5);
+  assert.deepEqual(vue.mails.map((m) => m.id), ["noel", "nouvelan"], "Noël et bonne année, et rien d'autre (choix du bureau)");
   assert.ok(vue.mails.every((m) => m.actif === false));
 });
 
@@ -43,7 +43,7 @@ test("allumé : un seul mail par adresse, aux adhérents à jour qui acceptent l
 test("jamais la nuit, ni un autre jour, ni quand un autre mail est allumé", async () => {
   await fetes("regler", "noel", { actif: true });
   for (const heure of [0, 8, 20, 23]) await tache({ heure });
-  await tache({ fete: "paques" });
+  await tache({ fete: "nouvelan" });
   assert.deepEqual(mails(), []);
 });
 
@@ -87,11 +87,9 @@ test("un écran admin resté ouvert ne peut ni rallumer un mail, ni le faire rep
   assert.ok(!pub.includes("mailsFetes"), "rien de tout ça côté public");
 });
 
-test("dates : Pâques est bien calculé, et chaque mail annonce sa prochaine date", async () => {
-  const src = (await import("node:fs")).readFileSync(new URL("../supabase/functions/public-api/index.ts", import.meta.url), "utf8");
-  const js = src.slice(src.indexOf("function paques("), src.indexOf("type MailFete =")).replace("annee: number): string", "annee)");
-  const paques = new Function(js + "; return paques;")();
-  for (const d of ["2025-04-20", "2026-04-05", "2027-03-28", "2028-04-16", "2030-04-21", "2038-04-25"]) assert.equal(paques(Number(d.slice(0, 4))), d);
+test("dates : 24 décembre et 1er janvier, et chaque mail annonce sa prochaine date", async () => {
   const hier = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
-  for (const m of (await fetes("voir")).json.mails) assert.ok(m.date >= hier, `${m.nom} : ${m.date}`);
+  const { mails: vus } = (await fetes("voir")).json;
+  assert.deepEqual(vus.map((m) => m.date.slice(5)), ["12-24", "01-01"]);
+  for (const m of vus) assert.ok(m.date >= hier, `${m.nom} : ${m.date}`);
 });

@@ -2175,15 +2175,8 @@ function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
 // Écrits comme une lettre du bureau (pas une pub) : un prénom, peu de mots, aucun lien à cliquer sauf « se désabonner ».
 // Gmail les range dans « Promotions » (15 essais le 2026-12-23 : avec ou sans bandeau, en texte simple, par Brevo ou Resend). Seul un mail sans
 // « Joyeux Noël » dans l'objet ET sans lien « se désabonner » arrivait dans la boîte principale : on garde les deux, jamais vu en spam.
-/** Dimanche de Pâques (calcul de Meeus) */
-function paques(annee: number): string {
-  const a = annee % 19, b = Math.floor(annee / 100), c = annee % 100;
-  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
-  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
-  const n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
-  return `${annee}-${String(Math.floor(n / 31)).padStart(2, "0")}-${String((n % 31) + 1).padStart(2, "0")}`;
-}
 type MailFete = { id: string; nom: string; date: (annee: number) => string; emoji: string; objet: string; bandeau: string; couleur: string; titre: string; texte: string[]; fin: string };
+// (Seulement ces deux-là : choix du bureau le 2026-12-23, pour ne pas fatiguer les adhérents.)
 const MAILS_FETES: MailFete[] = [
   {
     id: "noel", nom: "Joyeux Noël", date: (a) => `${a}-12-24`, emoji: "🎄", objet: "joyeux Noël de la part du SACCB", bandeau: "🎄 🎅 🎁", couleur: "#a3202b", titre: "Joyeux Noël !",
@@ -2197,28 +2190,6 @@ const MAILS_FETES: MailFete[] = [
       "Tout le bureau du SACCB vous souhaite une très belle année {annee}. 🥂",
       "La santé d'abord, de bons moments avec vos proches, et de beaux échanges sur le terrain.",
     ], fin: "À très vite à la salle 🏸",
-  },
-  {
-    id: "paques", nom: "Joyeuses Pâques", date: paques, emoji: "🐣", objet: "joyeuses Pâques de la part du SACCB", bandeau: "🐣 🥚 🌷", couleur: "#256b45", titre: "Joyeuses Pâques !",
-    texte: [
-      "Tout le bureau du SACCB vous souhaite de joyeuses Pâques, à vous et à vos proches. 🌷",
-      "Bonne chasse aux œufs ! Ils sont plus faciles à trouver qu'un volant perdu dans les gradins. 🥚",
-    ], fin: "À très vite sur les terrains 🏸",
-  },
-  {
-    id: "ete", nom: "Bel été", date: (a) => `${a}-07-01`, emoji: "☀️", objet: "bel été de la part du SACCB", bandeau: "☀️ 🏖️ 🏸", couleur: "#0b5f86", titre: "Bel été !",
-    texte: [
-      "L'été est là : tout le bureau du SACCB vous souhaite du soleil, du repos et de bons moments. 🏖️",
-      "Merci pour cette saison. Merci aux joueurs, aux bénévoles, et à tous ceux qui donnent un coup de main pour installer et ranger les filets.",
-    ], fin: "À bientôt sur les terrains 🏸",
-  },
-  {
-    id: "rentree", nom: "Bonne rentrée", date: (a) => `${a}-09-01`, emoji: "🎒", objet: "bonne rentrée avec le SACCB", bandeau: "🎒 🍂 🏸", couleur: "#8a3a17", titre: "Bonne rentrée !",
-    texte: [
-      "C'est la rentrée ! Tout le bureau du SACCB vous souhaite une belle reprise, au travail, en cours et sur les terrains. 🍂",
-      "Les horaires et les dates du club sont toujours à jour sur saccb.fr.",
-      "Et si un ami a envie d'essayer le badminton, parlez-lui de nous.",
-    ], fin: "On a hâte de vous revoir 🏸",
   },
 ];
 function mailFete(f: MailFete, prenoms: string[], annee: number, mot = ""): { subject: string; html: string; text: string } {
