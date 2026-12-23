@@ -10,7 +10,7 @@ on:
     - cron: '23,53 7-19 * * *'
   # Et juste après les deux tâches quotidiennes, qui passent presque toujours dans la journée, et après chaque mise en ligne du serveur
   workflow_run:
-    workflows: ["Classement mondial BWF", "Nettoyage membres non payés", "Deploy Supabase Edge Functions"]
+    workflows: ["Classement mondial BWF", "Nettoyage membres non payés"]
     types: [completed]
   workflow_dispatch: # permet de lancer manuellement pour tester
 
