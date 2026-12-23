@@ -5973,7 +5973,9 @@ async function traiter(req: Request): Promise<Response> {
           from: "SACCB <contact@saccb.fr>",
           to: [email],
           resendDabord: true,
-          subject: "🔑 Réinitialiser votre code personnel SACCB",
+          // (L'heure rend chaque objet différent : sinon, à la 2e demande, Gmail range les deux mails ensemble et CACHE le bouton,
+          // parce que le texte est déjà dans le premier. Vu dans une vraie boîte le 2026-12-23.)
+          subject: `🔑 Réinitialiser votre code personnel SACCB (${new Date(Date.now()).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })})`,
           text: `Bonjour ${membre.nom},\n\nVous avez demandé à réinitialiser votre code personnel SACCB.\n\nCliquez sur ce lien pour choisir votre nouveau code (valable 1 heure) :\n${resetUrl}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez simplement cet email : votre code actuel reste valable.\n\nLe bureau du SACCB`,
           html: `
             <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">

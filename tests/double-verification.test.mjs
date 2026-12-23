@@ -279,6 +279,7 @@ test("code oublié : même réponse et même trace publique que l'adresse soit i
   assert.deepEqual([inscrite.reponse, inscrite.ecritures], ['{"ok":true}', 1]);
   assert.equal(mailsIntercepte().length, 1, "le mail part bien");
   assert.match(mailsIntercepte()[0].html, /8 caractères ou plus/);
+  assert.match(mailsIntercepte()[0].subject, /SACCB \(\d{2}:\d{2}\)$/, "objet différent à chaque demande (Gmail cacherait le bouton)");
   assert.equal(etat.base.emailHistory.at(-1).type, "code_forgot");
   const jeton = mailsIntercepte()[0].html.match(/\?reset=([0-9a-f]{64})/)[1];
   assert.equal((await appeler({ action: "reset_code_token", token: jeton, newCode: "NouveauMdp8" })).json.ok, true, "et son lien marche");
