@@ -31,6 +31,7 @@ import OfficialDocsAdmin from "./OfficialDocsAdmin";
 import RulesAdmin from "./RulesAdmin";
 import BureauAdmin from "./BureauAdmin";
 import EmailingAdmin from "./EmailingAdmin";
+import MailsFetes from "./MailsFetes";
 import MessagesAdmin from "./MessagesAdmin";
 import JournalAdmin from "./JournalAdmin";
 import RapportAG from "./RapportAG";
@@ -444,6 +445,7 @@ export default function AdminPanel({
     { id: "admin-emailing", label: "Envoyer un mail", icon: Mail, groupe: "Communication", visible: canSee("emailing"), render: () => (
       <>
         <EmailingAdmin db={db} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} readOnly={!canEdit("emailing")} />
+        {adminEmail && adminCode && <MailsFetes adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("emailing")} />}
       </>
     ) },
     { id: "admin-agenda", label: "Agenda", icon: CalendarDays, groupe: "Communication", visible: canSee("actualites"), render: () => (

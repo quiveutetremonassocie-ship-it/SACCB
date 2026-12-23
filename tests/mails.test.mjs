@@ -73,7 +73,7 @@ test("Resend (secours) : pas de bouton « se désabonner » sur un mail personne
 test("code oublié : par Resend d'abord (Brevo remplacerait le lien par le sien), et par Brevo si Resend est en panne", async () => {
   const services = () => etat.appelsExterieurs.map((a) => new URL(a.url).hostname);
   const demander = () => appeler({ action: "forgot_code", email: ADMIN.email });
-  assert.deepEqual(tous.filter((m) => m.parResend).map((m) => m.nom), ["code oublié"], "les autres mails partent par Brevo");
+  assert.deepEqual(tous.filter((m) => m.parResend).map((m) => m.nom).filter((n) => !n.startsWith("fête : ")), ["code oublié"], "les autres mails partent par Brevo");
   etat.mailsReussis = true;
   await demander();
   assert.deepEqual(services(), ["api.resend.com"]);

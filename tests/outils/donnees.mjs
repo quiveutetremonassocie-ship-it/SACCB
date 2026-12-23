@@ -26,6 +26,7 @@ export function baseDeTest() {
   return {
     _rev: ++version,
     y1: 2026, y2: 2027, insc_open: true, quota: 65,
+    mailsFetes: { noel: { actif: false }, nouvelan: { actif: false } }, // (sinon les autres tests changeraient de résultat le 24 décembre et le 1er janvier)
     adminEmails: [ADMIN.email],
     adminCredentials: [{ email: "bureau.secret@exemple.fr", code: chiffrer("CodeBureau") }],
     membres: [
