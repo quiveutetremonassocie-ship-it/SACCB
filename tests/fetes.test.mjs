@@ -24,7 +24,7 @@ const fiche = (n, plus = {}) => ({ id: "m" + n, nom: "Prenom" + n + " Test", ema
 test("allumés d'office : Noël part sans rien toucher, et pas si le bureau l'a éteint", async () => {
   etat.base.membres = [fiche(1), { ...fiche(7), email: ADMIN.email, code: chiffrer(ADMIN.code), newsOptIn: false }];
   const vue = (await fetes("voir")).json;
-  assert.deepEqual(vue.mails.map((m) => m.id), ["noel", "nouvelan"], "Noël et bonne année, et rien d'autre (choix du bureau)");
+  assert.deepEqual(vue.mails.map((m) => m.id).sort(), ["noel", "nouvelan"], "Noël et bonne année, et rien d'autre (choix du bureau)");
   assert.ok(vue.mails.every((m) => m.actif === true));
   await fetes("regler", "noel", { actif: false });
   assert.equal((await tache()).json.ok, true);
@@ -57,7 +57,8 @@ test("jamais la nuit, ni un autre jour, ni quand un autre mail est allumé", asy
 test("coupure au milieu : la suite part au passage d'après, personne n'en reçoit deux et personne n'est oublié", async () => {
   etat.base.membres = [...etat.base.membres.map((m) => ({ ...m, newsOptIn: false })), ...Array.from({ length: 40 }, (_, i) => fiche(i))];
   await fetes("regler", "noel", { actif: true });
-  const date = (await fetes("voir")).json.mails.find((m) => m.id === "noel").date;
+  const jour = new Date().toLocaleDateString("sv", { timeZone: "Europe/Paris" }), an = Number(jour.slice(0, 4));
+  const date = `${jour <= `${an}-12-25` ? an : an + 1}-12-25`; // (le Noël que tache() prépare)
   etat.base.mailsFetesPartis = { noel: { date, jusqua: "p014@exemple.fr", fini: false } }; // les 15 premiers sont déjà partis
   await tache();
   assert.deepEqual(mails().map((m) => m.a[0]).sort(), Array.from({ length: 25 }, (_, i) => `p${String(i + 15).padStart(3, "0")}@exemple.fr`));
@@ -98,7 +99,8 @@ test("un écran admin resté ouvert ne peut ni rallumer un mail, ni le faire rep
 test("dates : 25 décembre et 1er janvier, et chaque mail annonce sa prochaine date", async () => {
   const hier = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
   const { mails: vus } = (await fetes("voir")).json;
-  assert.deepEqual(vus.map((m) => m.date.slice(5)), ["12-25", "01-01"]);
+  assert.deepEqual(vus.map((m) => m.date.slice(5)).sort(), ["01-01", "12-25"]);
+  assert.ok(vus[0].date < vus[1].date, "le prochain à partir en premier"); // (fin décembre, « Bonne année » passe devant)
   for (const m of vus) assert.ok(m.date >= hier, `${m.nom} : ${m.date}`);
 });
 
