@@ -19,8 +19,8 @@ function lancer(date, { search = "", garde = {}, sansHeureParis = false } = {}) 
     querySelector: () => ({ setAttribute: (k, v) => { meta[k] = v; } }), addEventListener: () => {}, hidden: false,
   };
   const sessionStorage = { getItem: (k) => garde[k] ?? null, setItem: (k, v) => { garde[k] = v; } };
-  vm.runInNewContext(S.SCRIPT_SAISON, { document, sessionStorage, location: { search }, Date: D });
-  return { saison: attributs["data-saison"], fete: attributs["data-fete"] ?? "", chargement: attributs["data-splash"] === "1", ciel: meta.content, garde };
+  vm.runInNewContext(S.SCRIPT_SAISON, { document, sessionStorage, location: { search }, Date: D, setInterval: () => {} });
+  return { saison: attributs["data-saison"], heure: attributs["data-heure"], astre: attributs["data-astre"], fete: attributs["data-fete"] ?? "", chargement: attributs["data-splash"] === "1", ciel: meta.content, garde };
 }
 
 test("la saison suit la date : 20 mars, 21 juin, 22 septembre, 21 décembre", () => {
@@ -32,7 +32,7 @@ test("le script du haut de page donne la même réponse que la fonction, tous le
     const d = new Date(t), m = d.getUTCMonth() + 1, j = d.getUTCDate();
     const r = lancer(t);
     assert.equal(r.saison, S.saisonDuMoisJour(m, j), `${j}/${m}`);
-    assert.equal(r.ciel, S.CIEL[r.saison]);
+    assert.equal(r.heure, "jour"); assert.equal(r.ciel, S.CIEL[r.saison]);
   }
   assert.equal(lancer(Date.UTC(2027, 6, 14, 12), { sansHeureParis: true }).saison, "ete");
 });
@@ -147,4 +147,75 @@ test("admin : les mêmes bâtiments que l'accueil en haut de l'écran, sur tél�
   // iPhone : la bande derrière l'heure reprend la couleur unie du haut de l'admin, donc celle du ciel
   assert.match(css, /\.qs-cap \{[^}]*background: var\(--c1\) linear-gradient/);
   assert.match(panneau, /admin-shell fixed inset-0[^>]*backgroundColor: "var\(--c1\)"/);
+});
+
+test("🌅 lever et coucher du soleil à Sainte-Adresse : à moins de 4 minutes des vraies heures, toute l'année", () => {
+  // Calcul de référence, plus précis (formules de la NOAA)
+  const r = Math.PI / 180, reference = (t) => {
+    const T = (t / 864e5 + 2440587.5 - 2451545) / 36525, L = (280.46646 + T * (36000.76983 + T * 0.0003032)) % 360, M = 357.52911 + T * (35999.05029 - 0.0001537 * T), e = 0.016708634 - T * 0.000042037;
+    const C = Math.sin(M * r) * (1.914602 - T * 0.004817) + Math.sin(2 * M * r) * 0.019993 + Math.sin(3 * M * r) * 0.000289, om = 125.04 - 1934.136 * T, la = L + C - 0.00569 - 0.00478 * Math.sin(om * r);
+    const ob = 23.4392911 - 0.0130042 * T + 0.00256 * Math.cos(om * r), d = Math.asin(Math.sin(ob * r) * Math.sin(la * r)), y = Math.tan((ob * r) / 2) ** 2;
+    const eq = (4 / r) * (y * Math.sin(2 * L * r) - 2 * e * Math.sin(M * r) + 4 * e * y * Math.sin(M * r) * Math.cos(2 * L * r) - 0.5 * y * y * Math.sin(4 * L * r) - 1.25 * e * e * Math.sin(2 * M * r));
+    const h = Math.acos(Math.cos(90.833 * r) / (Math.cos(49.51 * r) * Math.cos(d)) - Math.tan(49.51 * r) * Math.tan(d)) / r, midi = 720 - 4 * 0.07 - eq;
+    return [midi - 4 * h, midi + 4 * h];
+  };
+  for (let t = Date.UTC(2027, 0, 1, 12); t < Date.UTC(2029, 0, 1); t += 864e5) {
+    const s = S.soleil(new Date(t)), [l, c] = reference(t);
+    assert.ok(Math.abs(s.lever - l) < 4 && Math.abs(s.coucher - c) < 4, new Date(t).toISOString().slice(0, 10) + ` ${s.lever - l} ${s.coucher - c}`);
+  }
+});
+
+test("🌅 le ciel suit l'heure : le script et la fonction donnent la même réponse, à toute heure et toute l'année", () => {
+  for (let t = Date.UTC(2027, 0, 1, 0, 7); t < Date.UTC(2028, 0, 2); t += 864e5 * 5 + 36e5) for (let h = 0; h < 24; h++) {
+    const q = t + h * 36e5, r = lancer(q), m = S.momentDuJour(new Date(q));
+    assert.equal(r.heure, m, new Date(q).toISOString());
+    assert.equal(r.ciel, S.CIEL_MOMENT[m] ?? S.CIEL[r.saison]);
+    assert.equal(r.astre, m === "nuit" ? "lune" : m === "jour" && r.saison === "ete" ? "haut" : "bas");
+  }
+  const dire = (...d) => lancer(Date.UTC(...d)).heure;
+  assert.equal(dire(2026, 11, 24, 19, 0), "nuit"); // Noël, 20 h
+  assert.equal(dire(2026, 11, 24, 12, 0), "jour");
+  assert.equal(dire(2026, 11, 24, 15, 50), "soir"); // 16 h 50
+  assert.equal(dire(2026, 11, 24, 8, 10), "matin"); // 9 h 10
+  assert.equal(dire(2027, 5, 21, 19, 45), "soir"); // été, 21 h 45
+  assert.equal(dire(2027, 5, 21, 17, 0), "jour");
+});
+
+test("?heure=… montre un autre moment (gardé dans l'onglet), une valeur inconnue est ignorée", () => {
+  const midi = Date.UTC(2027, 6, 14, 12), r = lancer(midi, { search: "?heure=nuit&saison=hiver" });
+  assert.equal(r.heure, "nuit"); assert.equal(r.saison, "hiver");
+  assert.equal(lancer(midi, { garde: r.garde }).heure, "nuit");
+  assert.equal(lancer(midi, { search: "?heure=auto", garde: { ...r.garde } }).heure, "jour");
+  for (const v of ["x", "constructor", "toString"]) assert.equal(lancer(midi, { search: "?heure=" + v }).heure, "jour", v);
+  assert.equal(lancer(Date.UTC(2027, 6, 14, 23), { search: "?heure=jour" }).heure, "jour");
+});
+
+test("🌅 textes lisibles sur le ciel, à chaque saison et à chaque heure ; la barre de l'heure du téléphone a la couleur du ciel", () => {
+  const lignes = lire("src/app/saisons.css").split("\n").map((l) => l.split("{")).filter((l) => l.length === 2);
+  const lum = (h) => { const x = h.length === 4 ? h.replace(/[0-9a-f]/g, "$&$&") : h; return [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0); };
+  const contraste = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const s of S.SAISONS) for (const m of S.MOMENTS) {
+    const v = {};
+    for (const cible of [`[data-saison="${s}"]`, `[data-heure="${m}"]`, `[data-saison="${s}"][data-heure="${m}"]`]) for (const [sel, corps] of lignes) if (sel.split(",").includes(cible)) for (const [, k, c] of corps.matchAll(/--([a-z0-9]+):(#[0-9a-f]{3,6})/g)) v[k] = c;
+    assert.equal(v.c1, S.CIEL_MOMENT[m] ?? S.CIEL[s], `${s} ${m} : barre de l'heure`);
+    for (const k of ["c1", "c2"]) assert.ok(contraste(v.ht, v[k]) >= 4.5, `${s} ${m} ${k}`);
+    assert.ok(contraste(v.ht, v.c3) >= 3 && contraste(v.ht, v.v1) >= 3 && contraste(v.btn, v.btnt) >= 4.5, `${s} ${m}`);
+  }
+});
+
+test("💡 Le saviez-vous ? : une anecdote par jour, toutes avec leur source et leur dessin", async () => {
+  const A = await import(compiler("src/lib/anecdotes.ts", "anecdotes.mjs")), vue = lire("src/components/decor/VueAnecdote.tsx");
+  assert.ok(A.ANECDOTES.length >= 12);
+  assert.equal(new Set(A.ANECDOTES.map((a) => a.titre)).size, A.ANECDOTES.length);
+  A.ANECDOTES.forEach((a, i) => {
+    assert.match(a.source, /^\[[123]\]( \[[123]\])*$/, a.titre);
+    assert.ok(a.texte.length <= 190 && a.titre.length <= 42, a.titre);
+    assert.ok(vue.includes(`\n  ${a.dessin}: `), a.dessin);
+    assert.notEqual(a.dessin, A.ANECDOTES[(i + 1) % A.ANECDOTES.length].dessin, "deux fois le même dessin de suite : " + a.titre);
+  });
+  // Change à minuit, heure de Paris
+  const n = (...d) => A.anecdoteDuJour(new Date(Date.UTC(...d)));
+  assert.equal(n(2026, 11, 24, 22, 59), n(2026, 11, 24, 3)); assert.equal(n(2026, 11, 24, 23, 1), (n(2026, 11, 24, 3) + 1) % A.ANECDOTES.length);
+  assert.equal(A.insecable("Son nom : « le cap »"), "Son nom\u00a0: «\u00a0le cap\u00a0»");
+  assert.ok(lire("src/components/Presentation.tsx").includes("<Anecdote />"));
 });

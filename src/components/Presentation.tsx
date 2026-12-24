@@ -1,4 +1,5 @@
 "use client";
+import Anecdote from "./Anecdote";
 
 const POINTS = [
   { titre: "Convivialité", texte: "On vient pour jouer, rire et partager un bon moment entre amis." },
@@ -25,6 +26,7 @@ export default function Presentation({ membresCount = 0 }: { membresCount?: numb
             </div>
           ))}
         </dl>
+        <Anecdote />
       </div>
     </section>
   );

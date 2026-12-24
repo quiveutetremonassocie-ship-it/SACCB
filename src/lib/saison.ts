@@ -58,16 +58,36 @@ export function decorEtSuite(maintenant: Date): { nom: string; suite: string } {
   return { nom, suite: "" };
 }
 
-/** Haut de l'écran du téléphone (barre de l'heure) : même couleur que le ciel */
-export const CIEL: Record<Saison, string> = { printemps: "#9fd8f4", ete: "#42b2ee", automne: "#e58a56", hiver: "#0d1f45" };
+/** 🌅 Moment de la journée : le ciel du site suit le vrai soleil de Sainte-Adresse */
+export type Moment = "nuit" | "matin" | "jour" | "soir";
+export const MOMENTS: Moment[] = ["nuit", "matin", "jour", "soir"];
+
+/** Lever et coucher du soleil à Sainte-Adresse (49,5° nord, 0,07° est), en minutes UTC depuis minuit. À 4 minutes près au plus. */
+export function soleil(date: Date): { lever: number; coucher: number } {
+  const n = Math.floor((date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 1)) / 864e5) + 1, r = Math.PI / 180;
+  const b = (2 * Math.PI * (n - 81)) / 364, midi = 719.7 - (9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b));
+  const d = -Math.asin(0.39779 * Math.cos(r * (0.98565 * (n + 10) + 1.914 * Math.sin(0.98565 * r * (n - 2))))), f = 49.51 * r;
+  const demi = (4 * Math.acos((Math.sin(-0.833 * r) - Math.sin(f) * Math.sin(d)) / (Math.cos(f) * Math.cos(d)))) / r;
+  return { lever: midi - demi, coucher: midi + demi };
+}
+
+/** « matin » : de 35 min avant à 40 min après le lever ; « soir » : de 50 min avant à 35 min après le coucher */
+export function momentDuJour(date: Date): Moment {
+  const { lever, coucher } = soleil(date), t = (date.getTime() % 864e5) / 6e4;
+  return t < lever - 35 || t >= coucher + 35 ? "nuit" : t < lever + 40 ? "matin" : t < coucher - 50 ? "jour" : "soir";
+}
+
+/** Haut de l'écran du téléphone (barre de l'heure) : même couleur que le ciel (--c1 dans src/app/saisons.css) */
+export const CIEL: Record<Saison, string> = { printemps: "#9fd8f4", ete: "#42b2ee", automne: "#e58a56", hiver: "#8fc4ee" };
+export const CIEL_MOMENT: Partial<Record<Moment, string>> = { nuit: "#0d1f45", matin: "#a9c8f0", soir: "#c99ad8" };
 
 /**
  * Script placé tout en haut de la page : il pose la saison AVANT l'affichage (aucun changement de couleur visible).
  * Pour regarder une autre saison : ajouter ?saison=ete à l'adresse (gardé jusqu'à la fermeture de l'onglet, ?saison=auto pour revenir).
- * Marche aussi avec une fête : ?saison=noel, halloween, paques… Le script prépare aussi la page de chargement (une fois par visite).
+ * Marche aussi avec une fête : ?saison=noel, halloween, paques… et avec l'heure : ?heure=nuit, matin, jour, soir (?heure=auto pour revenir). Le script prépare aussi la page de chargement (une fois par visite).
  */
 export const SCRIPT_SAISON = `(function(){
-var H=document.documentElement,C=${JSON.stringify(CIEL)},F=${JSON.stringify(FETES)},S=${JSON.stringify(SAISON_DE_LA_FETE)};
+var H=document.documentElement,C=${JSON.stringify(CIEL)},F=${JSON.stringify(FETES)},S=${JSON.stringify(SAISON_DE_LA_FETE)},M=${JSON.stringify(CIEL_MOMENT)};
 function a(o,k){return Object.prototype.hasOwnProperty.call(o,k)}
 function jour(){var m,j,n;
 try{var p=new Date().toLocaleDateString('en-US',{timeZone:'Europe/Paris'}).split('/');m=+p[0];j=+p[1];n=+p[2]}catch(e){}
@@ -78,16 +98,23 @@ function fete(t){var k=t.k,i,y=t.n,g=y%19,b=y/100|0,c=y%100,h=(19*g+b-(b/4|0)-((
 var P=Date.UTC(y,(m/31|0)-1,m%31+1),e=Math.round((Date.UTC(y,(k/100|0)-1,k%100)-P)/864e5);
 if(e>=-1&&e<=1)return 'paques';if(e===-47)return 'mardigras';
 for(i=0;i<F.length;i++)if(k>=F[i][1]&&k<=F[i][2])return F[i][0];return ''}
-function choisie(){try{var v=(location.search.match(/[?&]saison=([a-z]+)/)||[])[1];
-if(v)sessionStorage.setItem('saccb_saison',v);
-v=sessionStorage.getItem('saccb_saison');return v&&(a(S,v)||a(C,v))?v:''}catch(e){return ''}}
-function poser(){var v=choisie(),t=jour(),f=v?(a(S,v)?v:''):fete(t),s=v?(S[f]||v):saison(t.k),m;
+function choisie(q,ok){try{var v=(location.search.match(new RegExp('[?&]'+q+'=([a-z]+)'))||[])[1];
+if(v)sessionStorage.setItem('saccb_'+q,v);
+v=sessionStorage.getItem('saccb_'+q);return v&&ok(v)?v:''}catch(e){return ''}}
+function moment(){var x=new Date(),e=x.getTime(),n=Math.floor((e-Date.UTC(x.getUTCFullYear(),0,1))/864e5)+1,P=Math.PI,r=P/180,b=2*P*(n-81)/364,
+i=719.7-(9.87*Math.sin(2*b)-7.53*Math.cos(b)-1.5*Math.sin(b)),d=-Math.asin(.39779*Math.cos(r*(.98565*(n+10)+1.914*Math.sin(.98565*r*(n-2))))),f=49.51*r,
+h=4*Math.acos((Math.sin(-.833*r)-Math.sin(f)*Math.sin(d))/(Math.cos(f)*Math.cos(d)))/r,t=e%864e5/6e4;
+return t<i-h-35||t>=i+h+35?'nuit':t<i-h+40?'matin':t<i+h-50?'jour':'soir'}
+function poser(){var v=choisie('saison',function(x){return a(S,x)||a(C,x)}),g=choisie('heure',function(x){return a(M,x)||x==='jour'})||moment(),t=jour(),f=v?(a(S,v)?v:''):fete(t),s=v?(S[f]||v):saison(t.k),m;
 if(f)H.setAttribute('data-fete',f);else H.removeAttribute('data-fete');
 if(H.getAttribute('data-saison')!==s)H.setAttribute('data-saison',s);
-m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',C[s])}
+if(H.getAttribute('data-heure')!==g)H.setAttribute('data-heure',g);
+H.setAttribute('data-astre',g==='nuit'?'lune':g==='jour'&&s==='ete'?'haut':'bas');
+m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',M[g]||C[s])}
 poser();try{if(!sessionStorage.getItem('saccb_splash_done'))H.setAttribute('data-splash','1')}catch(e){}
 document.addEventListener('DOMContentLoaded',poser);
-document.addEventListener('visibilitychange',function(){if(!document.hidden)poser()})})();`;
+document.addEventListener('visibilitychange',function(){if(!document.hidden)poser()});
+setInterval(poser,3e5)})();`;
 
 /** Fin de la page de chargement (script posé juste après elle, au début de la page) */
 export const SCRIPT_CHARGEMENT = `(function(){var H=document.documentElement;if(!H.getAttribute('data-splash'))return;
