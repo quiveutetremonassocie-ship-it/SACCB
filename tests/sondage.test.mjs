@@ -173,6 +173,9 @@ test("à l'écran : à la place des horaires, et l'interrupteur est dans « Sond
   const lire = (f) => fs.readFileSync(path.join(RACINE, f), "utf8");
   const hero = lire("src/components/AccueilHero.tsx");
   assert.ok(hero.includes("{sondage}") && hero.includes("!sondage && n > 0"));
+  const s = lire("src/components/SondageSemaine.tsx");
+  assert.ok(s.includes("useState(false)") && s.includes('{noms && s.noms && <p className="qui">'), "les prénoms restent cachés tant qu'on n'a pas cliqué");
+  assert.ok(s.includes('"Cacher les prénoms" : "Voir qui vient"'), "un bouton montre qui vient");
   assert.ok(lire("src/components/admin/EngagementAdmin.tsx").includes("<SondageSemaineAdmin"));
   assert.ok(lire("src/app/politique-confidentialite/page.tsx").includes("sondage de la semaine"));
 });

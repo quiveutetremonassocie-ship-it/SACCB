@@ -103,6 +103,8 @@
 .qs-sondage .bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; margin-top: 4px; font-size: 17px; }
 .qs-sondage .bas > * { margin: 0 12px; }
 .qs-sondage .lien { min-height: 44px; font-weight: 700; text-decoration: underline; text-underline-offset: 5px; }
+.qs-sondage .bas .voir { min-height: 48px; margin: 8px 12px 6px; padding: 8px 28px; border: 2px solid var(--ink); border-radius: 26px; font-weight: 700; }
+.qs-sondage .bas .voir:hover { background: var(--clair); }
 .qs-apres-sondage { position: relative; z-index: 3; text-align: center; padding: 20px 20px 34px; }
 @media (max-width: 700px) {
   .qs-sondage { width: calc(100% - 20px); margin-top: 0; padding: 16px 10px 6px; border-radius: 26px; }
@@ -113,6 +115,7 @@
   .qs-sondage ul { display: block; margin-top: 12px; }
   .qs-sondage li { padding: 0 0 7px; }
   .qs-sondage .jour { min-height: 58px; }
+  .qs-sondage .bas .voir { width: 100%; margin: 4px 6px 8px; }
 }
 
 /* Titre des autres pages */
@@ -132,6 +135,8 @@
 @media (max-width: 900px) {
   .qs-hero { min-height: 850px; }
   .qs-decor .mer { height: 25%; }
+  /* Avec le sondage, la page s'allonge selon le nombre de prénoms : le ciel garde sa hauteur, c'est la mer qui descend */
+  .avec-sondage .qs-decor .mer { height: calc(100% - 638px); }
   .qs-decor .pluie i:nth-child(2n) { display: none; }
   .qs-decor .falaise { width: 44vw; max-width: 270px; }
   .qs-decor .plage { width: 41vw; max-width: 250px; }
@@ -179,6 +184,7 @@
   .qs-decor .moue { top: -515px; }
   .qs-decor .mer .ville, .qs-decor .mer .plage { max-width: 200px; }
   .qs-decor .mer .falaise { max-width: 210px; }
+  .avec-sondage .qs-decor .mer { height: calc(100% - 660px); }
   .qs-decor .estacade { right: 32vw; right: min(32vw, 156px); }
 }
 @media (max-width: 350px) {

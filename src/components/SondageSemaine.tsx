@@ -57,6 +57,7 @@ export default function SondageSemaine({ sondage, session, onSondage, onConnexio
               {peutRepondre && !s.passee
                 ? <button type="button" className="jour" aria-pressed={s.moi} aria-busy={envoi === s.id} onClick={() => repondre(s.id, !s.moi, jour)}>{ligne}</button>
                 : <div className="jour">{ligne}</div>}
+              {/* Qui sera là : au clic sur « Voir qui vient » (le serveur n'envoie les noms qu'aux adhérents à jour) */}
               {noms && s.noms && <p className="qui">{s.noms.length ? s.noms.map((n) => courts.get(n.trim()) ?? n).join(", ") : "Personne pour le moment"}</p>}
             </li>
           );
@@ -66,9 +67,9 @@ export default function SondageSemaine({ sondage, session, onSondage, onConnexio
       <div className="bas">
         {peutRepondre ? <span>Touche les jours où tu viens.</span>
           : session ? <span>Pour répondre, ton adhésion doit être à jour.</span>
-          : <button type="button" className="lien" onClick={onConnexion}>Me connecter pour répondre</button>}
+          : <button type="button" className="lien" onClick={onConnexion}>Répondre et voir qui vient</button>}
         {seances.some((s) => s.noms?.length) && (
-          <button type="button" className="lien" aria-expanded={noms} onClick={() => setNoms(!noms)}>{noms ? "Cacher les noms" : "Voir qui vient"}</button>
+          <button type="button" className="voir" aria-expanded={noms} onClick={() => setNoms(!noms)}>{noms ? "Cacher les prénoms" : "Voir qui vient"}</button>
         )}
       </div>
     </div>
