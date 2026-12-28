@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { UserCircle2, X, KeyRound } from "lucide-react";
 import { verifyMembre, publicForgotCode, memberChangeCode } from "@/lib/db";
-import { MemberSession, setMemberSession, sessionDurationMs } from "@/lib/useMemberSession";
+import { MemberSession, setMemberSession, sessionDurationMs, garderCleOnglet } from "@/lib/useMemberSession";
 
 type View = "login" | "forgot" | "changeCode";
 
@@ -14,7 +14,7 @@ export default function MemberLoginModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSuccess: (session: MemberSession, adminCode?: string) => void;
+  onSuccess: (session: MemberSession) => void;
 }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -32,7 +32,7 @@ export default function MemberLoginModal({
   const [forgotMsg, setForgotMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Session en attente d'être finalisée (après reset)
-  const [pendingSession, setPendingSession] = useState<{ session: Omit<MemberSession, "expiry">; adminCode?: string } | null>(null);
+  const [pendingSession, setPendingSession] = useState<{ session: Omit<MemberSession, "expiry"> } | null>(null);
 
   // Changement de code post-reset
   const [newCode, setNewCode] = useState("");
@@ -105,25 +105,22 @@ export default function MemberLoginModal({
       email: r.membre.email,
       paid: r.paid !== false,
       isAdmin: r.isAdmin === true,
-      adminCode: r.isAdmin ? code : undefined,
+      memberCode: r.cle, // 🗝️ une clé donnée par le serveur : le mot de passe n'est jamais gardé
       newsOptIn: r.membre.newsOptIn !== false,
       jeton: r.jeton,
     };
-    const adminCode = r.isAdmin ? code : undefined;
 
     // 🔑 Code provisoire donné par le bureau → il faut choisir le sien avant d'entrer
     if (r.codeJustReset === true && !r.isAdmin) {
-      setPendingSession({ session, adminCode });
+      setPendingSession({ session });
       setView("changeCode");
       return;
     }
 
     // Sinon connexion normale
-    const finalSession = !session.isAdmin ? { ...session, memberCode: code } : session;
-    setMemberSession(finalSession);
-    // Code gardé le temps de l'onglet (admins compris : un admin est aussi adhérent)
-    sessionStorage.setItem("saccb_member_code", code);
-    onSuccess({ ...finalSession, expiry: Date.now() + sessionDurationMs(session.isAdmin === true) }, adminCode);
+    setMemberSession(session);
+    garderCleOnglet(r.cle);
+    onSuccess({ ...session, expiry: Date.now() + sessionDurationMs(session.isAdmin === true) });
     resetAll();
   }
 
@@ -161,18 +158,14 @@ export default function MemberLoginModal({
       setChangeError(r.reason || "Erreur lors du changement de code.");
       return;
     }
-    // Met à jour le code en sessionStorage avec le nouveau
     setCode(newCode);
-    if (pendingSession && !pendingSession.session.isAdmin) {
-      sessionStorage.setItem("saccb_member_code", newCode);
-    }
+    garderCleOnglet(r.cle);
     // Et on finalise la connexion
     if (!pendingSession) return;
-    // 🎫 Nouveau mot de passe = nouveau jeton (l'ancien ne marche plus)
-    const avecJeton = { ...pendingSession.session, jeton: r.jeton ?? pendingSession.session.jeton };
-    const finalSession = !avecJeton.isAdmin ? { ...avecJeton, memberCode: newCode } : avecJeton;
+    // 🎫 Nouveau mot de passe = nouveau jeton et nouvelle clé (les anciens ne marchent plus)
+    const finalSession = { ...pendingSession.session, jeton: r.jeton ?? pendingSession.session.jeton, memberCode: r.cle };
     setMemberSession(finalSession);
-    onSuccess({ ...finalSession, expiry: Date.now() + sessionDurationMs(pendingSession.session.isAdmin === true) }, pendingSession.adminCode);
+    onSuccess({ ...finalSession, expiry: Date.now() + sessionDurationMs(pendingSession.session.isAdmin === true) });
     resetAll();
   }
 

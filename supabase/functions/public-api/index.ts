@@ -145,8 +145,12 @@ function rangerEchecs(email: string): void {
   enTacheDeFond(rangementEchecs);
 }
 
+const SANS_COMPTEUR = "cle-de-session";
+/** Compteur d'essais du compte ; une clé de session (signée, impossible à deviner) n'en a pas besoin et n'est pas bloquée par un inconnu */
+const compteurDe = (email: string, code: unknown) => estCleSession(code) ? SANS_COMPTEUR : email.toLowerCase().trim();
 const comptesBloques = new Set<string>(); // comptes qui viennent d'être bloqués (🔔 annoncé au propriétaire si c'est un admin)
 function recordLoginFailure(email: string): void {
+  if (email === SANS_COMPTEUR) return;
   const now = Date.now();
   const e = accountLockMap.get(email);
   if (!e || now - e.firstFail > 900_000) {
@@ -207,8 +211,9 @@ async function appareilVerifie(d: Record<string, unknown>, email: string, token:
 }
 /** 🔒 Compteur d'essais ratés à regarder : celui du compte, ou celui de l'appareil s'il a déjà donné le code du mail à cet admin.
  *  Sans ça, un inconnu qui tape 5 faux mots de passe avec l'adresse d'un admin lui fermerait l'administration, autant de fois qu'il veut. */
-async function cleVerrou(d: Record<string, unknown> | undefined, email: string, body: Record<string, unknown>): Promise<string> {
+async function cleVerrou(d: Record<string, unknown> | undefined, email: string, body: Record<string, unknown>, codeVerifie: string): Promise<string> {
   const e = email.toLowerCase().trim(), preuve = String(body.trustToken || "").trim();
+  if (estCleSession(codeVerifie)) return SANS_COMPTEUR; // (le code vérifié, pas « body.code » : on ne glisse pas une clé à côté d'un essai)
   return d && preuve && await appareilVerifie(d, e, preuve) ? `appareil:${(await sha256Hex(preuve)).slice(0, 24)}` : e;
 }
 /** Double vérification coupée, ou appareil qui a déjà donné le code du mail */
@@ -583,7 +588,7 @@ async function sha256Hex(text: string): Promise<string> {
 // 🔒 Format actuel : "p2$<itérations>$<salt32>$<hash64>" — PBKDF2-SHA256, lent volontairement
 // pour qu'un code volé ne puisse pas être retrouvé par essais rapides. Les anciens formats
 // ("h$…" SHA-256 simple, ou en clair) restent acceptés et sont convertis à la connexion.
-const PBKDF2_ITERATIONS = 100_000;
+const PBKDF2_ITERATIONS = Number(Deno.env.get("PBKDF2_ITERATIONS") || 300_000); // (tests : moins, pour aller vite)
 async function pbkdf2Hex(plain: string, salt: string, iterations: number): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(plain), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations }, key, 256);
@@ -591,6 +596,7 @@ async function pbkdf2Hex(plain: string, salt: string, iterations: number): Promi
 }
 
 async function hashCode(plain: string): Promise<string> {
+  if (estCleSession(plain)) throw new Error("clé de session reçue à la place d'un mot de passe"); // (jamais enregistrée comme mot de passe)
   const salt = crypto.randomUUID().replace(/-/g, "");
   const hash = await pbkdf2Hex(plain, salt, PBKDF2_ITERATIONS);
   return `p2$${PBKDF2_ITERATIONS}$${salt}$${hash}`;
@@ -604,12 +610,49 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 
 // true si le code stocké n'est pas au format le plus robuste (à re-chiffrer à la connexion)
-function needsRehash(stored: string | undefined | null): boolean {
-  return !(typeof stored === "string" && stored.startsWith(`p2$${PBKDF2_ITERATIONS}$`));
+// (« auPlusFort » : comptes admin. Un adhérent garde son chiffrement jusqu'à son prochain mot de passe : le refaire déconnecterait ses autres appareils)
+function needsRehash(stored: string | undefined | null, auPlusFort = false): boolean {
+  return !(typeof stored === "string" && stored.startsWith(auPlusFort ? `p2$${PBKDF2_ITERATIONS}$` : "p2$"));
 }
+
+// 🗝️ CLÉ DE SESSION : ce que le navigateur garde à la place du mot de passe (qui, lui, n'est écrit nulle part sur l'appareil).
+// Donnée à la connexion : « s1.<fin>.<empreintes>.<signature> ». Elle remplace le mot de passe pour les actions d'ADHÉRENT seulement :
+// aucune action admin ne l'accepte (cleRefusee), elle ne permet pas de changer le mot de passe, et elle ne vaut plus rien dès que
+// celui-ci change (empreinte de ce que la base garde). Signée par le serveur : impossible à fabriquer.
+const FORME_CLE_SESSION = /^s1\.([0-9a-z]{5,8})\.((?:[\w-]{12}){1,8})\.([\w-]{32})$/;
+const estCleSession = (code: unknown): code is string => typeof code === "string" && FORME_CLE_SESSION.test(code);
+async function empreintePourCle(stocke: string): Promise<string> {
+  return base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("cle:" + stocke)))).slice(0, 12);
+}
+async function creerCleSession(stockes: string[]): Promise<string | undefined> {
+  const empreintes = [...new Set(await Promise.all(stockes.map(empreintePourCle)))].slice(0, 8);
+  if (empreintes.length === 0) return undefined;
+  const corps = `s1.${Math.ceil((Date.now() + DUREE_JETON_SESSION_MS) / 60_000).toString(36)}.${empreintes.join("")}`;
+  return `${corps}.${(await signatureSession("cle:" + corps)).slice(0, 32)}`;
+}
+async function cleSessionValable(stocke: string, cle: string): Promise<boolean> {
+  const [, fin, empreintes, signature] = cle.match(FORME_CLE_SESSION) ?? [];
+  if (!fin || parseInt(fin, 36) * 60_000 < Date.now()) return false;
+  if (!constantTimeEqual(signature, (await signatureSession("cle:" + cle.slice(0, cle.lastIndexOf(".")))).slice(0, 32))) return false;
+  const attendue = await empreintePourCle(stocke);
+  return (empreintes.match(/.{12}/g) ?? []).some((e) => constantTimeEqual(e, attendue));
+}
+/** Clé pour cet email : tout ce que ce mot de passe ouvre (sa fiche, celles de la famille avec le même mot de passe, son compte admin) */
+async function cleDeSession(d: Record<string, unknown>, email: string, motDePasse: string): Promise<string | undefined> {
+  if (estCleSession(motDePasse)) return undefined; // une clé n'en fabrique pas une autre
+  const e = email.toLowerCase().trim(), stockes: string[] = [];
+  for (const x of [...listeDe(d, "membres"), ...listeDe(d, "adminCredentials")]) {
+    if (String(x.email || "").toLowerCase() === e && isHashedCode(String(x.code || "")) && await verifyCode(String(x.code), motDePasse)) stockes.push(String(x.code));
+  }
+  return creerCleSession(stockes);
+}
+/** 🔒 Une clé de session n'ouvre jamais l'administration : il faut le mot de passe lui-même */
+const cleRefusee = (code: unknown): Response | null => estCleSession(code)
+  ? json({ ok: false, reason: "Reconnecte-toi à l'administration avec ton mot de passe." }, 401) : null;
 
 async function verifyCode(stored: string | undefined | null, input: string): Promise<boolean> {
   if (!stored || !input) return false;
+  if (estCleSession(input)) return cleSessionValable(stored, input);
   if (stored.startsWith("p2$")) {
     const parts = stored.split("$");
     if (parts.length !== 4) return false;
@@ -1574,7 +1617,7 @@ async function findAdminCredByCredentials(
   creds: { email: string; code: string; readOnly?: boolean; permissions?: string[] }[],
   email: string,
   code: string,
-  verrou = email.toLowerCase().trim() // (voir cleVerrou)
+  verrou = compteurDe(email, code) // (voir cleVerrou)
 ): Promise<{ email: string; code: string; readOnly?: boolean; permissions?: string[] } | undefined> {
   const lowerEmail = email.toLowerCase();
   if (isAccountLocked(verrou).locked) return undefined; // 🔒 trop de codes faux : même le bon est refusé
@@ -1598,6 +1641,7 @@ async function migrateCodeIfNeeded(
     const { data } = await db.loadDB();
     if (!data) return undefined;
     const fresh = data.data as Record<string, unknown>;
+    if (estCleSession(target.plainCode)) return undefined;
     const hashed = await hashCode(target.plainCode);
     if (target.type === "membre") {
       const m = ((fresh.membres || []) as Record<string, unknown>[]).find((x) => x.id === target.id);
@@ -1608,7 +1652,7 @@ async function migrateCodeIfNeeded(
       }
     } else {
       const c = ((fresh.adminCredentials || []) as { email: string; code: string }[]).find((x) => String(x.email || "").toLowerCase() === target.email.toLowerCase());
-      if (c && needsRehash(c.code)) {
+      if (c && needsRehash(c.code, true)) {
         c.code = hashed;
         const { error } = await db.saveDB(fresh);
         return error ? undefined : hashed;
@@ -1961,8 +2005,10 @@ async function checkAdminAuth(
   const email = String(body.adminEmail || body.email || "").toLowerCase().trim();
   const code = String(body.adminCode || body.code || "").trim();
   if (!email || !code) return json({ ok: false, reason: "Authentification admin requise." }, 401);
+  const refusCle = cleRefusee(code);
+  if (refusCle) return refusCle;
   const ip = String(body.__ip || "unknown");
-  const verrouEssais = await cleVerrou(d, email, body);
+  const verrouEssais = await cleVerrou(d, email, body, code);
   const bloque = adminBloque(verrouEssais, ip);
   if (bloque) return bloque;
 
@@ -2900,7 +2946,7 @@ async function resolveTshirtMembre(
   code: string,
   membreId: string,
 ): Promise<Record<string, unknown> | null> {
-  if (isAccountLocked(email).locked) return null; // 🔒 trop de codes faux
+  if (isAccountLocked(compteurDe(email, code)).locked) return null; // 🔒 trop de codes faux
   const membres = (d.membres || []) as Record<string, unknown>[];
   const membre = await findMembreByCredentials(membres, email, code, membreId);
   if (membre && String(membre.id) === membreId) return membre;
@@ -2908,7 +2954,7 @@ async function resolveTshirtMembre(
   // Session admin (ancienne) + code personnel d'adhérent du même email → sa fiche adhérent
   if (legacyAdminId && membre) return membre;
   const adminCredentials = (d.adminCredentials || []) as { email: string; code: string }[];
-  if (!(await findAdminCredByCredentials(adminCredentials, email, code))) { if (!membre) recordLoginFailure(email); return null; }
+  if (!(await findAdminCredByCredentials(adminCredentials, email, code))) { if (!membre) recordLoginFailure(compteurDe(email, code)); return null; }
   const sameEmail = membres.filter((m) => String(m.email || "").toLowerCase().trim() === email);
   // Code admin : ancienne session → sa fiche (payée en priorité) ; nouvelle session → la fiche visée
   if (legacyAdminId) return sameEmail.find((m) => m.ok === true) || sameEmail[0] || null;
@@ -3627,7 +3673,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
   // 👥 Plusieurs personnes avec le même mail et le même mot de passe : c'est celle de la session (body.membreId) qui compte.
   const findMembreOuAdmin = async (membres: Record<string, unknown>[], email: string, code: string, membreId = String(body.membreId || "")): Promise<Record<string, unknown> | undefined> => {
     const e = String(email || "").toLowerCase().trim();
-    const verrou = await cleVerrou(dbAccess.snapshot() as Record<string, unknown> | undefined, e, body);
+    const verrou = await cleVerrou(dbAccess.snapshot() as Record<string, unknown> | undefined, e, body, code);
     if (!e || isAccountLocked(verrou).locked) return undefined;
     const m = await findMembreByCredentials(membres, email, code, membreId);
     if (m) return m;
@@ -4460,6 +4506,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const trustToken = String(body.trustToken || "").trim();
 
     if (!email || !code) return json({ ok: false, reason: "Email et code requis." }, 400);
+    if (estCleSession(code)) return json({ ok: false, reason: "Entre ton mot de passe." }, 400);
 
     const { data, error } = await loadDB();
 
@@ -4467,7 +4514,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     const currentData = data.data as Record<string, unknown>;
     // 🔒 Compte bloqué après 5 tentatives ratées ?
-    const verrouEssais = await cleVerrou(currentData, email, body);
+    const verrouEssais = await cleVerrou(currentData, email, body, code);
     const lockStatus = isAccountLocked(verrouEssais);
     if (lockStatus.locked) {
       return json({ ok: false, reason: `Compte temporairement bloqué après plusieurs tentatives. Réessayez dans ${lockStatus.minutesLeft} min ou contactez l'association.` }, 429);
@@ -4553,8 +4600,9 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       if (gate) return gate;
       clearLoginFailures(verrouEssais); // 🔒 seulement après le code du mail : sinon ses essais ratés repartiraient de zéro à chaque fois
       // Migration douce du code en clair → hashé
-      if (needsRehash(adminCred.code)) { // ancien format → PBKDF2
-        await migrateCodeIfNeeded(supabaseAdmin, currentData, { type: "adminCred", email, plainCode: code });
+      if (needsRehash(adminCred.code, true)) { // ancien format → PBKDF2
+        const nouveauCode = await migrateCodeIfNeeded(supabaseAdmin, currentData, { type: "adminCred", email, plainCode: code });
+        if (nouveauCode) adminCred.code = nouveauCode; // 🗝️ même code chiffré qu'en base (la clé de session en dépend)
       }
       // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte (après le code mail s'il est demandé)
       if (email === JOURNAL_PROPRIETAIRE) await prevenirConnexionProprietaire(currentData, ip, req.headers.get("user-agent") || "", String(body.telConfiance || ""));
@@ -4578,6 +4626,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
           ? { id: String(fiche.id), nom: String(fiche.nom || email), type: fiche.type === "Etudiant" ? "Etudiant" : "Adulte", email, newsOptIn: fiche.newsOptIn !== false }
           : { id: "admin-" + email, nom: email, type: "Adulte", email },
         trustToken: issuedTrustToken ?? undefined,
+        cle: await cleDeSession(currentData, email, code), // 🗝️ gardée par le navigateur à la place du mot de passe
         jeton: fiche && !needsRehash(String(fiche.code || "")) ? await creerJetonSession(fiche) : undefined,
       });
     }
@@ -4652,6 +4701,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         renewalSkippedFor: membre.renewalSkippedFor ? String(membre.renewalSkippedFor) : undefined,
       },
       trustToken: issuedTrustToken ?? undefined,
+      cle: await cleDeSession(currentData, email, code), // 🗝️ gardée par le navigateur à la place du mot de passe
       jeton: needsRehash(String(membre.code || "")) ? undefined : await creerJetonSession(membre), // (code pas encore re-chiffré : jeton à la prochaine vérification)
     });
   }
@@ -4687,12 +4737,14 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
   if (action === "admin_fetch") {
     const email = sanitize(String(body.email || "")).toLowerCase();
     const code = sanitize(String(body.code || ""));
+    const refusCle = cleRefusee(code);
+    if (refusCle) return refusCle;
     if (!email || !code) return json({ ok: false, reason: "Identifiants manquants." }, 400);
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
 
     const d = data.data as Record<string, unknown>;
-    const verrouEssais = await cleVerrou(d, email, body);
+    const verrouEssais = await cleVerrou(d, email, body, code);
     const bloque = adminBloque(verrouEssais, ip);
     if (bloque) return bloque;
     const membres = (d.membres || []) as Record<string, unknown>[];
@@ -4999,13 +5051,15 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
   if (action === "admin_save") {
     const email = sanitize(String(body.email || "")).toLowerCase();
     const code = sanitize(String(body.code || ""));
+    const refusCle = cleRefusee(code);
+    if (refusCle) return refusCle;
     let newData = body.data as Record<string, unknown>;
     if (!email || !code || !newData) return json({ ok: false, reason: "Données manquantes." }, 400);
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
 
     const d = data.data as Record<string, unknown>;
-    const verrouEssais = await cleVerrou(d, email, body);
+    const verrouEssais = await cleVerrou(d, email, body, code);
     const bloque = adminBloque(verrouEssais, ip);
     if (bloque) return bloque;
     d.faqItems = questionsAide(d); // la même liste que celle envoyée à l'admin
@@ -5216,6 +5270,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (!code || code.length < 4) {
       return json({ ok: false, reason: "Le mot de passe doit contenir au moins 4 caractères." }, 400);
     }
+    if (estCleSession(code)) return json({ ok: false, reason: "Choisissez un mot de passe." }, 400);
     if (codeTropFacile(code, email)) return json({ ok: false, reason: MSG_CODE_FACILE }, 400);
 
     const { data, error } = await loadDB();
@@ -6841,7 +6896,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const membreId = String(body.membreId || "");
     const type = body.type === "Etudiant" ? "Etudiant" : body.type === "Adulte" ? "Adulte" : body.type === "AdulteRemise" ? "AdulteRemise" : "";
     if (!email || !code || !type) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 400);
-    if (isAccountLocked(email).locked) return json({ ok: false, reason: "Compte temporairement bloqué après plusieurs tentatives. Réessaie plus tard." }, 429);
+    if (isAccountLocked(compteurDe(email, code)).locked) return json({ ok: false, reason: "Compte temporairement bloqué après plusieurs tentatives. Réessaie plus tard." }, 429);
 
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
@@ -6937,7 +6992,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const code = sanitize(String(body.code || ""));
     const membreId = String(body.membreId || "");
     if (!email || !code) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 400);
-    if (isAccountLocked(email).locked) return json({ ok: false, reason: "Compte temporairement bloqué après plusieurs tentatives. Réessaie plus tard." }, 429);
+    if (isAccountLocked(compteurDe(email, code)).locked) return json({ ok: false, reason: "Compte temporairement bloqué après plusieurs tentatives. Réessaie plus tard." }, 429);
 
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
@@ -7015,6 +7070,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const newCode = sanitize(String(body.newCode || ""));
 
     if (!email || !oldCode || !newCode) return json({ ok: false, reason: "Champs manquants." }, 400);
+    if (estCleSession(oldCode) || estCleSession(newCode)) return json({ ok: false, reason: "Tape ton mot de passe actuel." }, 400);
     if (newCode.length < CODE_MIN) return json({ ok: false, reason: `Le mot de passe doit contenir au moins ${CODE_MIN} caractères.` }, 400);
     if (codeTropFacile(newCode, String(body.email || ""))) return json({ ok: false, reason: MSG_CODE_FACILE }, 400);
 
@@ -7060,7 +7116,22 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (updateError) return json({ ok: false, reason: "Erreur serveur." }, 500);
 
     // 🎫 Nouveau mot de passe = nouveau jeton (les anciens, sur les autres appareils, ne marchent plus)
-    return json({ ok: true, jeton: membre && membres.includes(membre) ? await creerJetonSession(membre) : undefined });
+    return json({ ok: true, cle: await cleDeSession(currentData, email, newCode), jeton: membre && membres.includes(membre) ? await creerJetonSession(membre) : undefined });
+  }
+
+  // ─── ACTION: 🗝️ Un appareil connecté avant le 29/12/2026 gardait le mot de passe : il le rend et reçoit une clé de session ───
+  if (action === "echanger_code") {
+    const email = sanitize(String(body.email || "")).toLowerCase(), code = sanitize(String(body.code || ""));
+    if (!email || !code || estCleSession(code)) return json({ ok: false, reason: "Paramètres manquants." }, 400);
+    if (isRegistrationRateLimited(`echange:${ip}`, 200)) return json({ ok: false, attendre: true, reason: "Trop d'essais. Réessaie plus tard." }, 429);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, attendre: true, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    if (isAccountLocked(compteurDe(email, code)).locked) return json({ ok: false, attendre: true, reason: "Compte temporairement bloqué. Réessaie plus tard." }, 429);
+    if (!(await findMembreOuAdmin(listeDe(d, "membres"), email, code)) && !(await findAdminCredByCredentials(listeDe(d, "adminCredentials") as { email: string; code: string }[], email, code))) {
+      return json({ ok: false, reason: "Mot de passe changé depuis." });
+    }
+    return json({ ok: true, cle: await cleDeSession(d, email, code) }); // (absente si le mot de passe n'est pas encore re-chiffré : prochaine connexion)
   }
 
   // ─── ACTION: Envoyer l'email de confirmation à un membre (virement validé par admin) ───
@@ -8419,6 +8490,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
   if (action === "upload_image") {
     const email = sanitize(String(body.email || "")).toLowerCase();
     const code = sanitize(String(body.code || ""));
+    const refusCle = cleRefusee(code);
+    if (refusCle) return refusCle;
     const fileData = String(body.fileData || ""); // base64 (avec ou sans préfixe data:...)
     const fileName = String(body.fileName || "file").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 200);
     const contentType = String(body.contentType || "image/jpeg").slice(0, 100);
@@ -8441,7 +8514,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const adminEmailsImg = parseAdminEmails(dImg.adminEmails as unknown[] || []).map((e) => e.email);
     const adminCredentialsImg = ((dImg.adminCredentials || []) as { email: string; code: string }[]);
 
-    const validAdminCredImg = await findAdminCredByCredentials(adminCredentialsImg, email, code, await cleVerrou(dImg, email, body));
+    const validAdminCredImg = await findAdminCredByCredentials(adminCredentialsImg, email, code, await cleVerrou(dImg, email, body, code));
     const validMembreImg = await findMembreOuAdmin(membresImg, email, code);
 
     if (!validAdminCredImg && !validMembreImg) return json({ ok: false, reason: "Identifiants incorrects." }, 401);
@@ -9126,8 +9199,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const m = [...membres, ...demandesInscription(d)].find((x) => String(x.id) === membreId && String(x.email || "").toLowerCase() === email);
     // Code d'adhérent de la fiche, ou code admin du même email (admin qui est aussi étudiant)
     const adminCreds = (d.adminCredentials || []) as { email: string; code: string }[];
-    const autorise = !!m && !isAccountLocked(email).locked && ((await verifyCode(m.code as string, code)) || !!(await findAdminCredByCredentials(adminCreds, email, code)));
-    if (m && !autorise) recordLoginFailure(email);
+    const autorise = !!m && !isAccountLocked(compteurDe(email, code)).locked && ((await verifyCode(m.code as string, code)) || !!(await findAdminCredByCredentials(adminCreds, email, code)));
+    if (m && !autorise) recordLoginFailure(compteurDe(email, code));
     if (!m || !autorise) return json({ ok: false, reason: "Identifiants incorrects." }, 403);
 
     let bytes: Uint8Array;

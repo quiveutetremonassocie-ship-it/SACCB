@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ShieldCheck, Eye, EyeOff, ArrowLeft, RefreshCw, LogOut, Users } from "lucide-react";
 import { DB } from "@/lib/types";
 import { emptyDB, fetchAdminDBByMember, saveDBByMember, clearTrustToken, fetchPublicDB } from "@/lib/db";
-import { getMemberSession, MemberSession, setMemberSession, clearMemberSession, sessionDurationMs, CLE_ADMIN_EN_ATTENTE, ADMIN_EN_ATTENTE_MAX_MS } from "@/lib/useMemberSession";
-import { verifyMembre } from "@/lib/db";
+import { getMemberSession, MemberSession, setMemberSession, clearMemberSession, sessionDurationMs, garderCleOnglet, CLE_ADMIN_EN_ATTENTE, ADMIN_EN_ATTENTE_MAX_MS } from "@/lib/useMemberSession";
+import { rendreMotDePasse, verifyMembre } from "@/lib/db";
 import AdminPanel from "@/components/admin/AdminPanel";
 import { suiviVersionsAdmin } from "@/lib/versionsAdmin";
 import Link from "next/link";
@@ -49,6 +49,7 @@ export default function AdminPage() {
   // 🔄 Au chargement : tenter d'utiliser la session existante + vérifier mode présentation
   useEffect(() => {
     cleanupOldAdminCodeCache();
+    rendreMotDePasse(); // 🗝️ mot de passe gardé par une ancienne version du site : remplacé par une clé
     const session = getMemberSession();
 
     if (session?.isAdmin) {
@@ -236,13 +237,14 @@ export default function AdminPage() {
       email: r.membre.email,
       paid: r.paid !== false,
       isAdmin: true,
+      jeton: r.jeton,
+      memberCode: r.cle, // 🗝️ clé d'adhérent (n'ouvre jamais l'admin)
       expiry: Date.now() + sessionDurationMs(true),
     };
     setMemberSession(sess);
     // 🔒 PAS de cache du code admin — il reste UNIQUEMENT en mémoire
     memberAdminCode.current = code.trim();
-    // Gardé le temps de l'onglet : en revenant sur le site, l'admin voit aussi les contenus adhérents
-    sessionStorage.setItem("saccb_member_code", code.trim());
+    garderCleOnglet(r.cle); // en revenant sur le site, l'admin voit aussi les contenus adhérents
     setMemberSessionState(sess);
 
     const data = await fetchAdminDBByMember(sess.email, code.trim());

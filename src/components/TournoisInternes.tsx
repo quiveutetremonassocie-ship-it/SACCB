@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trophy, Loader2, Radio, Check, Users, CalendarDays, Lock, KeyRound } from "lucide-react";
-import { membreInterne, MembreInterneReponse, TournoiInterneVue } from "@/lib/db";
+import { cleContreMotDePasse, membreInterne, MembreInterneReponse, TournoiInterneVue } from "@/lib/db";
+import { remplacerMotDePasseGarde } from "@/lib/useMemberSession";
 import { LiveMatch, joueursCourts, nomsCourtsUniques, equipesCourtes } from "@/lib/types";
 import { LiveBoard } from "./live/LiveBoard";
 import ReglementTournoi from "./live/ReglementTournoi";
@@ -80,8 +81,9 @@ export default function TournoisInternes({
           if (!c) return;
           setBusy(true);
           const r = await membreInterne("membre_interne", email, c);
+          const cle = r.ok ? (await cleContreMotDePasse(email, c)).cle : undefined; // 🗝️ le mot de passe tapé n'est pas gardé
           setBusy(false);
-          if (r.ok) { setMsg(null); setCode(c); try { sessionStorage.setItem("saccb_member_code", c); } catch { /* ignore */ } setRep(r); }
+          if (r.ok) { setMsg(null); setCode(cle || c); if (cle) remplacerMotDePasseGarde(email, cle); setRep(r); }
           else setMsg({ ok: false, text: r.reason || "Code incorrect." });
         }}
         className="mb-5 rounded-2xl border border-slate-200 p-4"

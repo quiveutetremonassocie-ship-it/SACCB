@@ -1,7 +1,7 @@
 import { supabaseClient, SUPA_URL, SUPA_KEY, EDGE_FUNCTION_URL } from "./supabase";
 import { DB, SeasonArchive, inscritsAvecNoms } from "./types";
 import { aReessayer } from "./interclubPage";
-import { jetonSession, enregistrerJetonSession, ficheSession } from "./useMemberSession";
+import { jetonSession, enregistrerJetonSession, ficheSession, estCleSession, getMemberSession, remplacerMotDePasseGarde, CLE_ONGLET, type MemberSession } from "./useMemberSession";
 
 export const emptyDB = (): DB => ({
   membres: [],
@@ -645,7 +645,7 @@ export async function verifyMembre(
   code: string,
   code2fa?: string,
   resend2FA?: boolean
-): Promise<{ ok: boolean; paid?: boolean; isAdmin?: boolean; adminVerrouille?: boolean; verrouAdmin?: boolean; codeJustReset?: boolean; requires2FA?: boolean; trustToken?: string; jeton?: string; membre?: { id: string; nom: string; type: string; email: string; newsOptIn?: boolean }; reason?: string }> {
+): Promise<{ ok: boolean; paid?: boolean; isAdmin?: boolean; adminVerrouille?: boolean; verrouAdmin?: boolean; codeJustReset?: boolean; requires2FA?: boolean; trustToken?: string; jeton?: string; cle?: string; membre?: { id: string; nom: string; type: string; email: string; newsOptIn?: boolean }; reason?: string }> {
   const normalizedEmail = email.toLowerCase().trim();
   const trustToken = getTrustToken(normalizedEmail);
   const tel = telDeConfianceIci();
@@ -824,12 +824,38 @@ export async function publicResetCodeWithToken(email: string, token: string, new
   }
 }
 
+// ─── 🗝️ Clé de session à la place du mot de passe (le navigateur ne garde jamais le mot de passe lui-même) ───
+export async function cleContreMotDePasse(email: string, code: string): Promise<{ ok: boolean; attendre?: boolean; cle?: string }> {
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: corpsDemande({ action: "echanger_code", email: email.toLowerCase().trim(), code }),
+    });
+    const r = await res.json();
+    // (serveur occupé, action inconnue… : on garde comme avant et on réessaiera)
+    return typeof r?.ok === "boolean" ? r : { ok: false, attendre: true };
+  } catch {
+    return { ok: false, attendre: true };
+  }
+}
+/** Appareil connecté avec une ancienne version du site : le mot de passe gardé est remplacé par une clé, sans rien demander */
+export async function rendreMotDePasse(): Promise<MemberSession | null> {
+  const s = getMemberSession();
+  let garde = s?.memberCode || s?.adminCode || "";
+  try { garde = garde || sessionStorage.getItem(CLE_ONGLET) || ""; } catch { /* ignore */ }
+  if (!s || !garde || (estCleSession(garde) && !s.adminCode)) return null;
+  if (estCleSession(garde)) return remplacerMotDePasseGarde(s.email, garde);
+  const r = await cleContreMotDePasse(s.email, garde);
+  return r.attendre ? null : remplacerMotDePasseGarde(s.email, r.ok ? r.cle : undefined);
+}
+
 // ─── Changer le code personnel d'un membre ───
 export async function memberChangeCode(
   email: string,
   oldCode: string,
   newCode: string
-): Promise<{ ok: boolean; reason?: string; jeton?: string }> {
+): Promise<{ ok: boolean; reason?: string; jeton?: string; cle?: string }> {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },

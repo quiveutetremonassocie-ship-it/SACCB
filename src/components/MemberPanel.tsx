@@ -10,7 +10,7 @@ import OfficialDocsModal from "./modals/OfficialDocsModal";
 import { PRIX } from "@/lib/types";
 import type { ClubConfig, Membre, ReunionReport, OfficialDoc } from "@/lib/types";
 import { useState, useMemo, useEffect } from "react";
-import { MemberSession, clearMemberSession, setMemberSession, getMemberSession } from "@/lib/useMemberSession";
+import { MemberSession, clearMemberSession, setMemberSession, getMemberSession, garderCleOnglet } from "@/lib/useMemberSession";
 import { memberChangeCode, memberContact, accepterConditions, memberSetType, memberUpdateNewsOptIn, memberToggleRenewalSkip, publicUploadJustificatif } from "@/lib/db";
 import { Tournoi, InscritTournoi, SeasonArchive, joueursCourts, lireResultat } from "@/lib/types";
 import { dateISO } from "@/lib/agenda";
@@ -494,10 +494,14 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
     const r = await memberChangeCode(session.email, oldCode, newCode);
     setCodeLoading(false);
     if (r.ok) {
-      // 🎫 Nouveau mot de passe = nouveau jeton de session (l'ancien ne marche plus) ; le code gardé est mis à jour
+      // 🎫 Nouveau mot de passe = nouveau jeton et nouvelle clé de session (les anciens ne marchent plus)
       const enCours = getMemberSession();
-      if (enCours) setMemberSession({ ...enCours, jeton: r.jeton ?? enCours.jeton, memberCode: enCours.memberCode ? newCode : undefined });
-      try { if (sessionStorage.getItem("saccb_member_code")) sessionStorage.setItem("saccb_member_code", newCode); } catch { /* ignore */ }
+      if (enCours) {
+        const suivante = { ...enCours, jeton: r.jeton ?? enCours.jeton, adminCode: undefined, memberCode: r.cle };
+        setMemberSession(suivante);
+        onSessionChange?.(suivante); // (sinon la page garderait l'ancienne clé jusqu'au prochain chargement)
+      }
+      garderCleOnglet(r.cle);
       setCodeMsg({ ok: true, text: "Code modifié avec succès !" });
       setOldCode(""); setNewCode(""); setConfirmCode("");
       setTimeout(() => setShowCodeForm(false), 1500);

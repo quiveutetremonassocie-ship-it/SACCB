@@ -22,12 +22,9 @@ export type MemberSession = {
   jeton?: string; // 🎫 jeton de session signé par le serveur (remplace email + identifiant pour se faire reconnaître)
   paid?: boolean; // false = adhésion non renouvelée pour la saison en cours
   isAdmin?: boolean; // true = accès au panneau admin
-  adminCode?: string; // code admin stocké dans la session (évite une clé localStorage séparée)
-  // 🔑 Code personnel du membre, persistant en localStorage. Permet d'accéder aux
-  // ressources protégées (actus privées, FAQ, etc.) depuis n'importe quel onglet/page.
-  // Note : c'est le même niveau de sensibilité que la session elle-même, qui contient
-  // déjà email + membreId. Le code étant déjà nécessaire pour ces actions, le stocker
-  // ici avec la session a le même profil de sécurité.
+  adminCode?: string; // (sessions d'avant le 29/12/2026 seulement, échangé contre une clé : voir rendreMotDePasse dans db.ts)
+  // 🗝️ Clé de session donnée par le serveur (« s1.… »), PAS le mot de passe : elle ouvre l'espace adhérent (actus réservées, FAQ,
+  // t-shirt…) depuis n'importe quel onglet, jamais l'administration, et ne vaut plus rien si le mot de passe change.
   memberCode?: string;
   newsOptIn?: boolean; // préférence news de l’association
   // 🔕 Ids des tournois pour lesquels le membre a coché "pas intéressé(e)"
@@ -57,9 +54,13 @@ export function setMemberSession(
 ): void {
   // 🎫 Une mise à jour (statut payé, nom…) faite avec une copie plus ancienne de la session ne doit pas perdre le jeton
   const avant = getMemberSession();
-  const jeton = membre.jeton ?? (avant && avant.email.toLowerCase() === membre.email.toLowerCase() ? avant.jeton : undefined);
+  const meme = avant && avant.email.toLowerCase() === membre.email.toLowerCase() ? avant : null;
+  const jeton = membre.jeton ?? meme?.jeton;
   const session: MemberSession = {
     ...membre,
+    // 🗝️ … ni remettre un mot de passe : seule une clé peut être rangée ici, sinon on garde ce que l'appareil a déjà
+    memberCode: estCleSession(membre.memberCode) ? membre.memberCode : meme?.memberCode,
+    adminCode: meme?.adminCode,
     ...(jeton ? { jeton } : {}),
     expiry: Date.now() + sessionDurationMs(membre.isAdmin === true),
   };
@@ -84,6 +85,23 @@ export function enregistrerJetonSession(email: string, jeton: unknown): void {
   const s = getMemberSession();
   if (!s || s.email.toLowerCase().trim() !== email.toLowerCase().trim()) return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, jeton }));
+}
+
+/** 🗝️ Clé de session (et non un mot de passe) ? */
+export const estCleSession = (code?: string | null): boolean => !!code && /^s1\.[0-9a-z]{5,8}\.(?:[\w-]{12}){1,8}\.[\w-]{32}$/.test(code);
+/** La même clé, le temps de l'onglet */
+export const CLE_ONGLET = "saccb_member_code";
+export function garderCleOnglet(cle?: string): void {
+  try { if (cle) sessionStorage.setItem(CLE_ONGLET, cle); else sessionStorage.removeItem(CLE_ONGLET); } catch { /* ignore */ }
+}
+/** Remplace le mot de passe gardé par une ancienne version du site, sans changer la durée de la session */
+export function remplacerMotDePasseGarde(email: string, cle?: string): MemberSession | null {
+  const s = getMemberSession();
+  if (!s || s.email.toLowerCase().trim() !== email.toLowerCase().trim()) return null;
+  const neuve: MemberSession = { ...s, adminCode: undefined, memberCode: estCleSession(cle) ? cle : undefined };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(neuve));
+  garderCleOnglet(cle);
+  return neuve;
 }
 
 /** 📴 Modifications de l'admin faites hors connexion, pas encore envoyées (copie de la base : effacée à la déconnexion) */

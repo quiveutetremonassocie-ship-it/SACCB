@@ -18,6 +18,7 @@ export const ENV = {
   FIN_ANCIENNES_SESSIONS: "2999-01-01T00:00:00Z",
   REFUS_MS: "0", // (la durée fixe d'un refus a son propre test)
   ATTENTE_CODE_OUBLIE_MS: "0",
+  PBKDF2_ITERATIONS: "5000", // (chiffrement des mots de passe : 300 000 tours en vrai, moins ici pour aller vite)
 };
 
 export const etat = {

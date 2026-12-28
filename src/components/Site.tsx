@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { DB, QUOTA_DEFAULT, getEffectiveConfig, getEffectiveHoraires, getEffectivePrix } from "@/lib/types";
-import { emptyDB, fetchAdminDBByMember, fetchPublicDB, saveDBByMember, checkMemberSession, fetchPrivateActualites, trackView, membreInterne, type ProfilCompte, type AgendaAdherent, type QuestionAdherent } from "@/lib/db";
+import { emptyDB, fetchAdminDBByMember, fetchPublicDB, saveDBByMember, checkMemberSession, rendreMotDePasse, fetchPrivateActualites, trackView, membreInterne, type ProfilCompte, type AgendaAdherent, type QuestionAdherent } from "@/lib/db";
 import { supabaseClient } from "@/lib/supabase";
 import ResetCodeLinkModal from "./modals/ResetCodeLinkModal";
 import { getMemberSession, clearMemberSession, setMemberSession as persistMemberSession, MemberSession } from "@/lib/useMemberSession";
@@ -235,6 +235,10 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
 
     // Afficher d'abord la session (UX instantanée), puis vérifier en arrière-plan
     setMemberSession(session);
+    // 🗝️ Connecté avec une ancienne version du site : le mot de passe gardé sur l'appareil est remplacé par une clé
+    rendreMotDePasse().then((neuve) => {
+      if (neuve) setMemberSession((s) => (s && s.email === neuve.email ? { ...s, adminCode: undefined, memberCode: neuve.memberCode } : s));
+    });
 
     if (session.isAdmin) {
       // 🔒 NOUVEAU : on n'auto-ouvre PLUS l'admin au boot.
@@ -388,7 +392,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     }
   };
 
-  const onMemberLoginSuccess = async (session: MemberSession, adminCode?: string) => {
+  const onMemberLoginSuccess = async (session: MemberSession) => {
     setMemberSession(session);
     setMemberLoginOpen(false);
 
@@ -398,8 +402,6 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     setMemberPanelOpen(true);
     // On vide aussi tout cache éventuel
     localStorage.removeItem("saccb_admin_code");
-    // adminCode est ignoré ici volontairement
-    void adminCode;
   };
 
   // 👥 Autre personne du même compte : tout l'espace se recharge pour elle (rien de la précédente ne reste)
