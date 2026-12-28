@@ -99,7 +99,7 @@ export const FAQ_ORIGINE: QuestionAide[] = [
     id: "faq-assurance",
     category: "Entraînements",
     question: "Suis-je assuré si je me blesse ?",
-    answer: "L'assurance du club couvre les dommages causés par un joueur à un autre. Elle ne couvre pas tes propres blessures.\n\nPour ça, il faut une assurance personnelle (par exemple une garantie des accidents de la vie). Elle n'est pas obligatoire, mais sans elle, les frais de tes blessures restent à ta charge.\n\nLe contrat du club peut être consulté sur demande auprès du président.",
+    answer: "L'assurance du club couvre les dommages causés par un joueur à un autre. Elle ne couvre pas tes propres blessures.\n\nLe contrat du club peut être consulté sur demande auprès du président.",
   },
   {
     id: "faq-seed-7",
