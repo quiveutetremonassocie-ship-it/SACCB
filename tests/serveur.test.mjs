@@ -1733,27 +1733,20 @@ test("jeton : changer son adresse mail garde le même mot de passe et donne un n
   assert.equal(re.json.ok, true, "même mot de passe avec la nouvelle adresse");
 });
 
-test("jeton : transition — une ancienne session reçoit son jeton ; après la date de fin, email + identifiant ne suffisent plus", async () => {
-  await connexionPaul(); // (code re-chiffré au format actuel)
-  const ancienne = await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "m-paul" });
-  assert.equal(ancienne.json.ok, true);
-  assert.equal(typeof ancienne.json.jeton, "string", "l'ancienne session est mise à niveau toute seule");
-  const { ENV } = await import("./outils/fauxServeur.mjs");
-  const avant = ENV.FIN_ANCIENNES_SESSIONS;
-  ENV.FIN_ANCIENNES_SESSIONS = "2020-01-01T00:00:00Z";
-  try {
-    assert.equal((await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "m-paul" })).json.ok, false);
-    etat.base.membres.find((m) => m.id === "m-paul").ok = true;
-    assert.equal((await appeler({ action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "m-paul" })).json.__vue, "visiteur");
-    assert.equal((await appeler({ action: "check_session", email: "paul.attente@exemple.fr", membreId: "m-paul", jeton: ancienne.json.jeton })).json.ok, true, "avec le jeton : toujours connecté");
-  } finally { ENV.FIN_ANCIENNES_SESSIONS = avant; }
-});
-
-test("jeton : deviner l'identifiant de fiche — après 30 essais ratés depuis la même adresse, même le bon est refusé", async () => {
-  const ip = "10.99.99.99";
-  for (let i = 0; i < 30; i++) await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: String(1700000000000 + i) }, ip);
-  assert.equal((await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: "m-marie" }, ip)).json.ok, false);
-  assert.equal((await appeler({ action: "check_session", email: "marie.secrete@exemple.fr", membreId: "m-marie" })).json.ok, true, "les autres adresses ne sont pas gênées");
+test("jeton : l'adresse et l'identifiant de fiche ne suffisent plus (un autre adhérent peut les connaître) ; la clé de session, si", async () => {
+  const c = await connexionPaul(), paul = etat.base.membres.find((m) => m.id === "m-paul");
+  paul.ok = true;
+  const moi = { email: "paul.attente@exemple.fr", membreId: "m-paul", sansJeton: true };
+  for (const code of [undefined, "CodePaul", "s1.zzzzzz.AAAAAAAAAAAA." + "A".repeat(32), c.cle.slice(0, -2) + (c.cle.endsWith("AA") ? "BB" : "AA")]) {
+    assert.equal((await appeler({ action: "check_session", ...moi, code })).json.ok, false, String(code));
+    assert.equal((await appeler({ action: "fetch_public", ...moi, code })).json.__vue, "visiteur", String(code));
+    assert.equal((await appeler({ action: "accepter_conditions", ...moi, code, conditionsAcceptees: true })).json.ok, false, String(code));
+    assert.notEqual((await appeler({ action: "changer_profil", ...moi, code, vers: "m-paul" })).json.ok, true, String(code));
+  }
+  assert.equal((await appeler({ action: "check_session", ...moi, membreId: "m-marie", email: "marie.secrete@exemple.fr", code: c.cle })).json.ok, false, "la clé de Paul n'ouvre pas la fiche de Marie");
+  const r = await appeler({ action: "check_session", ...moi, code: c.cle });
+  assert.equal(r.json.ok, true, "la clé de session de l'appareil suffit");
+  assert.equal((await appeler({ action: "check_session", ...moi, jeton: r.json.jeton })).json.ok, true, "et l'appareil reçoit son jeton");
 });
 
 // ─── 💾 Copie gardée sur le serveur avant un changement de saison / une réinitialisation ───

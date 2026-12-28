@@ -234,7 +234,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     // Afficher d'abord la session (UX instantanée), puis vérifier en arrière-plan
     setMemberSession(session);
     // 🗝️ Connecté avec une ancienne version du site : le mot de passe gardé sur l'appareil est remplacé par une clé
-    rendreMotDePasse().then((neuve) => {
+    const cleRangee = rendreMotDePasse().then((neuve) => {
       if (neuve) setMemberSession((s) => (s && s.email === neuve.email ? { ...s, adminCode: undefined, memberCode: neuve.memberCode } : s));
     });
 
@@ -246,7 +246,8 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     } else {
       // Membre normal : vérifier en arrière-plan que le compte existe toujours en DB
       // Et synchroniser le statut paid (peut avoir changé si nouvelle saison ou validation admin)
-      checkMemberSession(session.email, session.membreId).then((res) => {
+      // (pas encore de jeton : on attend la clé, c'est elle qui fait reconnaître l'appareil)
+      (session.jeton ? Promise.resolve() : cleRangee).then(() => checkMemberSession(session.email, session.membreId)).then((res) => {
         if (!res.valid) {
           clearMemberSession();
           setMemberSession(null);

@@ -1,3 +1,4 @@
+import { createHash, createHmac } from "node:crypto";
 // 🧪 Fait tourner le vrai code du serveur (supabase/functions/public-api/index.ts) dans Node,
 // avec une FAUSSE base de données en mémoire et AUCUNE connexion vers l'extérieur :
 // - les lectures/écritures de la base sont servies par `base` ci-dessous (jamais la vraie base) ;
@@ -14,8 +15,6 @@ export const ENV = {
   CRON_SECRET: "secret-taches-test",
   HELLOASSO_WEBHOOK_SECRET: "secret-helloasso-test",
   BREVO_INBOUND_SECRET: "secret-inbound-test",
-  // 🎫 Fin de la transition des anciennes sessions repoussée pour les tests (un test précis la met dans le passé)
-  FIN_ANCIENNES_SESSIONS: "2999-01-01T00:00:00Z",
   REFUS_MS: "0", // (la durée fixe d'un refus a son propre test)
   ATTENTE_CODE_OUBLIE_MS: "0",
   PBKDF2_ITERATIONS: "5000", // (chiffrement des mots de passe : 300 000 tours en vrai, moins ici pour aller vite)
@@ -176,7 +175,22 @@ function baseChangeeALaMain() {
 }
 
 /** Envoie une requête au serveur comme le ferait le site ; chaque appel a sa propre adresse IP sauf si `ip` est donnée */
+/** 🎫 Jeton de session d'une fiche de la fausse base, signé comme le vrai serveur (la session d'un adhérent déjà connecté) */
+export function jetonDe(email, membreId) {
+  const m = (etat.base?.membres || []).find((x) => String(x.id) === String(membreId) && String(x.email || "").toLowerCase() === String(email).toLowerCase());
+  if (!m) return undefined;
+  const v = createHash("sha256").update("code:" + String(m.code || "")).digest("hex").slice(0, 16);
+  const corps = Buffer.from(JSON.stringify({ i: String(m.id), e: String(m.email || "").toLowerCase(), v, x: Date.now() + 61 * 86400_000 })).toString("base64url");
+  return corps + "." + createHmac("sha256", "session-adherent:" + ENV.SUPABASE_SERVICE_ROLE_KEY).update(corps).digest("base64url");
+}
+// Les actions que le site envoie toujours avec le jeton de l'appareil : les tests l'ajoutent tout seuls (sauf `sansJeton: true`)
+const AVEC_JETON = new Set(["check_session", "fetch_public", "accepter_conditions", "sondage_repondre", "tournoi_partenaire", "tournoi_attente", "tournoi_retrait", "changer_profil"]);
+
 export async function appeler(corps, ip, entetes = {}) {
+  if (AVEC_JETON.has(corps?.action) && corps.email && corps.membreId && !("jeton" in corps) && corps.sansJeton !== true) {
+    const jeton = jetonDe(corps.email, corps.membreId);
+    if (jeton) corps = { ...corps, jeton };
+  }
   if (corps?.action === "fetch_public" && !corps.email && etat.base) baseChangeeALaMain();
   const req = new Request("http://serveur.test/", {
     method: "POST",

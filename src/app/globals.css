@@ -19,6 +19,9 @@
 
 * { box-sizing: border-box; }
 
+/* Une icône à côté d'un texte long ne s'écrase jamais */
+svg.lucide { flex-shrink: 0; }
+
 html {
   scroll-behavior: smooth;
   /* 🛡️ Bloque le scroll horizontal sans casser le scroll vertical mobile */

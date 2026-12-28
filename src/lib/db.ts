@@ -14,6 +14,12 @@ export const emptyDB = (): DB => ({
   insc_open: true,
 });
 
+/** Appareil connecté avant les jetons : sa clé de session le fait reconnaître (le serveur lui donne alors un jeton) */
+const cleSiSansJeton = (email: string): string | undefined => {
+  const s = getMemberSession();
+  return s && !s.jeton && s.email.toLowerCase().trim() === email.toLowerCase().trim() && estCleSession(s.memberCode) ? s.memberCode : undefined;
+};
+
 // ─── Données publiques (via Edge Function sécurisée) ───
 /** Données du site. Avec un adhérent connecté (`lecteur`), le serveur ajoute ce qui lui est réservé
  *  (noms des binômes, covoiturages, sondages, questions AG, comptes-rendus) ; sinon, seulement des nombres. */
@@ -22,7 +28,7 @@ export async function fetchPublicDB(lecteur?: { email: string; membreId: string;
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
     body: corpsDemande(lecteur?.email
-      ? { action: "fetch_public", email: lecteur.email.toLowerCase().trim(), membreId: lecteur.membreId, code: lecteur.code || undefined, jeton: jetonSession(lecteur.email) }
+      ? { action: "fetch_public", email: lecteur.email.toLowerCase().trim(), membreId: lecteur.membreId, code: lecteur.code || cleSiSansJeton(lecteur.email), jeton: jetonSession(lecteur.email) }
       : { action: "fetch_public" }),
   });
   // Serveur occupé ou en panne : une erreur, jamais des valeurs par défaut (« aucun tournoi », « inscriptions ouvertes »)
@@ -721,7 +727,7 @@ export async function checkMemberSession(email: string, membreId: string, code?:
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      body: corpsDemande({ action: "check_session", email: email.toLowerCase().trim(), membreId, code: code || undefined, jeton: jetonSession(email) }),
+      body: corpsDemande({ action: "check_session", email: email.toLowerCase().trim(), membreId, code: code || cleSiSansJeton(email), jeton: jetonSession(email) }),
     });
     const data = await res.json();
     if (data.ok === true) enregistrerJetonSession(email, data.jeton);

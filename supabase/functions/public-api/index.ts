@@ -914,9 +914,8 @@ async function loadWelcomeAttachments(
 // Signé par le serveur (HMAC) : impossible à deviner ou à fabriquer, contrairement à l'ancien couple
 // email + identifiant de fiche (l'identifiant = l'heure d'inscription). Il ne marche plus si le mot de
 // passe de l'adhérent change (empreinte du code dedans). Même durée que la session du site (60 jours).
-// Transition : jusqu'au 10/02/2027, une ancienne session sans jeton est encore acceptée et reçoit son jeton.
+// (Jusqu'au 28/12/2026, l'ancien couple était encore accepté : supprimé, un autre adhérent pouvait s'en servir.)
 const DUREE_JETON_SESSION_MS = 61 * 24 * 60 * 60 * 1000;
-const finAnciennesSessions = () => Date.parse(Deno.env.get("FIN_ANCIENNES_SESSIONS") || "2027-02-10T00:00:00Z");
 function base64Url(octets: Uint8Array): string {
   let bin = "";
   for (const b of octets) bin += String.fromCharCode(b);
@@ -952,30 +951,19 @@ async function lireJetonSession(jeton: unknown, membres: Record<string, unknown>
   if (!m || (await empreinteCodeSession(m)) !== p.v) return null;
   return m;
 }
-// 🛡️ Anciennes sessions (email + identifiant) : trop d'essais ratés depuis une même adresse IP → refusées une heure
-const essaisSessionRates = new Map<string, { n: number; depuis: number }>();
-function tropEssaisSession(ip: string): boolean {
-  const e = essaisSessionRates.get(ip);
-  return !!e && Date.now() - e.depuis < 3_600_000 && e.n >= 30;
-}
-function noterEssaiSessionRate(ip: string) {
-  const e = essaisSessionRates.get(ip);
-  if (!e || Date.now() - e.depuis >= 3_600_000) essaisSessionRates.set(ip, { n: 1, depuis: Date.now() });
-  else e.n++;
-  if (essaisSessionRates.size > 5000) essaisSessionRates.clear();
-}
-/** Adhérent reconnu par sa session : jeton signé, ou (pendant la transition) ancienne session email + identifiant de fiche. */
-async function membreDeSession(membres: Record<string, unknown>[], body: Record<string, unknown>, ip: string): Promise<{ membre: Record<string, unknown>; nouveauJeton?: string } | null> {
+/** Adhérent reconnu par sa session : jeton signé, ou (appareil qui n'a pas encore de jeton) clé de session de cette fiche.
+ *  🔒 L'adresse et l'identifiant de fiche ne prouvent rien : d'autres adhérents peuvent les connaître (liste d'un tournoi interne). */
+async function membreDeSession(membres: Record<string, unknown>[], body: Record<string, unknown>): Promise<{ membre: Record<string, unknown>; nouveauJeton?: string } | null> {
   const email = String(body.email || "").toLowerCase().trim();
   if (body.jeton) {
     const m = await lireJetonSession(body.jeton, membres);
     return m && (!email || String(m.email || "").toLowerCase() === email) ? { membre: m } : null;
   }
   const id = String(body.membreId || "");
-  if (!email || !id || Date.now() >= finAnciennesSessions() || tropEssaisSession(ip)) return null;
+  if (!email || !id || !estCleSession(body.code)) return null;
   const m = membres.find((x) => String(x.email || "").toLowerCase() === email && String(x.id || "") === id);
-  if (!m) { noterEssaiSessionRate(ip); return null; }
-  return { membre: m, nouveauJeton: needsRehash(String(m.code || "")) ? undefined : await creerJetonSession(m) };
+  if (!m || !(await verifyCode(String(m.code || ""), body.code))) return null;
+  return { membre: m, nouveauJeton: await creerJetonSession(m) };
 }
 
 // 🔕 DÉSINSCRIPTION DES NOUVELLES DU CLUB (lien dans les mails + bouton « Se désabonner » de Gmail / Yahoo)
@@ -4138,14 +4126,14 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     // 🔒 Ce que le site n'affiche qu'aux adhérents connectés (noms des binômes, covoiturages avec
     // lieu et téléphone, sondages, questions AG, comptes-rendus) n'est envoyé qu'à eux.
     // Le visiteur reçoit seulement des nombres (places prises, « réservé aux adhérents »).
-    // Adhérent reconnu = même vérification que check_session (jeton de session, ou ancienne session pendant la transition)
+    // Adhérent reconnu = même vérification que check_session (jeton de session)
     // ET adhésion de la saison validée (un ancien adhérent qui n'a pas renouvelé = visiteur),
     // ou admin avec son code. Mode présentation : le bureau a choisi de tout montrer.
     const emailLecteur = sanitize(String(body.email || "")).toLowerCase();
     let adherent = d.presentationMode === true;
     let moi: Record<string, unknown> | undefined;
     if (!adherent && emailLecteur) {
-      const lecteur = await membreDeSession((d.membres || []) as Record<string, unknown>[], body, ip);
+      const lecteur = await membreDeSession((d.membres || []) as Record<string, unknown>[], body);
       moi = lecteur?.membre;
       adherent = lecteur?.membre.ok === true;
       const codeLecteur = sanitize(String(body.code || ""));
@@ -4627,7 +4615,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
           : { id: "admin-" + email, nom: email, type: "Adulte", email },
         trustToken: issuedTrustToken ?? undefined,
         cle: await cleDeSession(currentData, email, code), // 🗝️ gardée par le navigateur à la place du mot de passe
-        jeton: fiche && !needsRehash(String(fiche.code || "")) ? await creerJetonSession(fiche) : undefined,
+        jeton: fiche ? await creerJetonSession(fiche) : undefined,
       });
     }
 
@@ -4702,7 +4690,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       },
       trustToken: issuedTrustToken ?? undefined,
       cle: await cleDeSession(currentData, email, code), // 🗝️ gardée par le navigateur à la place du mot de passe
-      jeton: needsRehash(String(membre.code || "")) ? undefined : await creerJetonSession(membre), // (code pas encore re-chiffré : jeton à la prochaine vérification)
+      jeton: await creerJetonSession(membre),
     });
   }
 
@@ -5684,7 +5672,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
     const d = data.data as Record<string, unknown>;
-    const moi = (await membreDeSession(listeDe(d, "membres"), body, ip))?.membre;
+    const moi = (await membreDeSession(listeDe(d, "membres"), body))?.membre;
     if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
     if (moi.ok !== true) return json({ ok: false, reason: "Ton adhésion doit être validée." }, 403);
     const t = listeDe(d, "config_tournois").find((x) => x.id === String(body.tournoiId || ""));
@@ -5740,7 +5728,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
     const d = data.data as Record<string, unknown>;
-    const moi = (await membreDeSession(listeDe(d, "membres"), body, ip))?.membre;
+    const moi = (await membreDeSession(listeDe(d, "membres"), body))?.membre;
     if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
     if (moi.ok !== true) return json({ ok: false, reason: "Ton adhésion doit être validée pour répondre." }, 403);
     const seance = vueSondage(d, moi, false)?.seances.find((s) => s.id === String(body.seance || ""));
@@ -5819,7 +5807,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
     const d = data.data as Record<string, unknown>;
     const membres = listeDe(d, "membres");
-    const moi = (await membreDeSession(membres, body, ip))?.membre;
+    const moi = (await membreDeSession(membres, body))?.membre;
     if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
     const email = String(moi.email || "").toLowerCase();
     const cible = membres.find((m) => String(m.id) === String(body.vers || "") && String(m.email || "").toLowerCase() === email);
@@ -5841,7 +5829,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         tournoisIgnored: Array.isArray(cible.tournoisIgnored) ? cible.tournoisIgnored : [],
         renewalSkippedFor: cible.renewalSkippedFor ? String(cible.renewalSkippedFor) : undefined,
       },
-      jeton: needsRehash(String(cible.code || "")) ? undefined : await creerJetonSession(cible),
+      jeton: await creerJetonSession(cible),
     });
   }
 
@@ -5852,7 +5840,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
     const d = data.data as Record<string, unknown>;
     const membres = listeDe(d, "membres");
-    const moi = (await membreDeSession(membres, body, ip))?.membre;
+    const moi = (await membreDeSession(membres, body))?.membre;
     if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
     const binome = listeDe(d, "inscrits_tournoi").find((i) => String(i.id) === String(body.inscritId || ""));
     const t = binome && listeDe(d, "config_tournois").find((x) => x.id === binome.tournoiId);
@@ -8374,7 +8362,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const { data, error } = await loadDB();
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
     const d = data.data as Record<string, unknown>;
-    const m = (await membreDeSession((d.membres || []) as Record<string, unknown>[], body, ip))?.membre;
+    const m = (await membreDeSession((d.membres || []) as Record<string, unknown>[], body))?.membre;
     if (!m) return json({ ok: false, reason: "Session expirée, reconnecte-toi." });
     if (conditionsDeLaSaison(d, m)) return json({ ok: true, inchange: true }); // déjà fait : on garde la première date
     noterConditions(d, m, "espace");
@@ -8443,7 +8431,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       // Compte admin : on rattache sa fiche adhérent du même email s'il en a une (payée en priorité)
       // 🔒 Un email admin seul ne suffit pas (il peut être connu) : on ne renvoie les infos
       // (lien WhatsApp, fiche) que si l'identifiant de session est celui de sa fiche adhérent.
-      const session = await membreDeSession(membres, body, ip);
+      const session = await membreDeSession(membres, body);
       let fiche = session && String(session.membre.email || "").toLowerCase() === email ? session.membre : undefined;
       // Ancienne session admin (id « admin-… ») : avec le bon code admin, on retrouve la fiche par email
       const sessionCode = sanitize(String(body.code || ""));
@@ -8454,12 +8442,12 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       if (!fiche) return sessionInconnue();
       await noterVisite(fiche);
       const jf = justifInfo(fiche);
-      const jetonFiche = session?.membre === fiche ? session?.nouveauJeton : (!needsRehash(String(fiche.code || "")) ? await creerJetonSession(fiche) : undefined);
+      const jetonFiche = session?.membre === fiche ? session?.nouveauJeton : await creerJetonSession(fiche);
       return json({ ok: true, profils: profilsDe(fiche), whatsappLink, adherent: adherentInfo(fiche), justificatifManquant: jf.manquant, justificatif: jf.info, agenda, membreNoms, questions: questionsOuvertes ? vueQuestionsAdherent(d, String(fiche.id || "")) : undefined, jeton: jetonFiche });
     }
 
-    // Vérifier la session : jeton signé (ou ancienne session email + id pendant la transition)
-    const sessionMembre = await membreDeSession(membres, body, ip);
+    // Vérifier la session : jeton signé (ou clé de session)
+    const sessionMembre = await membreDeSession(membres, body);
     const membre = sessionMembre?.membre;
 
     if (!membre) return sessionInconnue();
