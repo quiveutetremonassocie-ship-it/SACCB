@@ -1,142 +1,30 @@
-# SACCB — Site Officiel (Next.js)
+# SACCB — saccb.fr
 
-Refonte complète du site du club de badminton de Sainte-Adresse en **Next.js 16 / Tailwind CSS / Supabase**, avec un design moderne (glassmorphism, animations Framer Motion, image de fond badminton). Toutes les fonctionnalités d'origine sont conservées et l'on y ajoute :
+Site de l'association de badminton de Sainte-Adresse : pages publiques, espace adhérent, administration.
 
-- 📎 **Upload de pièces jointes (PDF / images)** sur les factures dans la comptabilité
-- 👁️ Visualisation et téléchargement des justificatifs depuis le panel admin
-- 💸 Tarif étudiant mis à jour : **30 €**
-- 🎨 Refonte UI/UX complète
+## Comment c'est fait
 
----
+- **Le site** (`src/`) : Next.js, construit en pages fixes (`out/`) et servi par GitHub Pages.
+- **Le serveur** (`supabase/functions/public-api/`) : une seule fonction Supabase. Tout passe par elle : la base et les fichiers ne sont accessibles à personne d'autre.
+- **Les tests** (`tests/`) : fausses données, aucun mail envoyé.
 
-## 1. Installation locale
+## Travailler dessus
 
 ```bash
-cd saccb-next
-npm install
+npm ci
+npm test
 npm run dev
 ```
 
-Ouvre [http://localhost:3000](http://localhost:3000).
+Les adresses du serveur se mettent dans `.env.local` (jamais dans le dépôt).
 
-## 2. Configuration Supabase (à faire UNE seule fois)
+## Mise en ligne
 
-L'URL et la clé anon Supabase sont déjà câblées dans `src/lib/supabase.ts` (mêmes que l'ancien site).
+Chaque envoi sur `main` lance les tests, puis met en ligne le site et, si besoin, le serveur (`.github/workflows/`). Un test raté bloque la mise en ligne.
 
-### 2.1. Créer le bucket Storage pour les factures
+## À ne pas faire
 
-Dans le dashboard Supabase de ton projet :
+- Ne pas recréer de règles d'accès direct (« policies ») dans Supabase, ni pour la base ni pour les fichiers : elles ont été supprimées exprès (`supabase/migrations/`).
+- Ne pas ajouter de script à la main dans une page construite : chaque page n'accepte que les siens (`scripts/csp.mjs`).
 
-1. Va dans **Storage** → **New bucket**
-2. Nom du bucket : **`factures`**
-3. **Décoche** "Public bucket" (on utilise des URLs signées sécurisées)
-4. Clique sur **Create**
-
-### 2.2. Politiques RLS pour le bucket
-
-Dans **Storage → Policies**, sur le bucket `factures`, ajoute :
-
-```sql
--- Lecture (admins authentifiés)
-CREATE POLICY "Admins can read factures"
-ON storage.objects FOR SELECT
-TO authenticated
-USING (bucket_id = 'factures');
-
--- Upload (admins authentifiés)
-CREATE POLICY "Admins can upload factures"
-ON storage.objects FOR INSERT
-TO authenticated
-WITH CHECK (bucket_id = 'factures');
-
--- Suppression (admins authentifiés)
-CREATE POLICY "Admins can delete factures"
-ON storage.objects FOR DELETE
-TO authenticated
-USING (bucket_id = 'factures');
-```
-
-Tu peux les créer depuis l'interface "New policy → For full customization".
-
-> ⚠️ Si tu sautes cette étape, l'upload des fichiers échouera côté admin. Le reste du site continuera de fonctionner.
-
-## 3. Déploiement GitHub Pages + saccb.fr
-
-Le projet est configuré en **export statique** (`output: 'export'` dans `next.config.js`), compatible 100 % avec GitHub Pages.
-
-### Étapes
-
-1. Crée un nouveau dépôt GitHub (par ex. `saccb-site`).
-2. Pousse le dossier `saccb-next/` à la racine du dépôt.
-3. Sur GitHub : **Settings → Pages → Source → GitHub Actions**.
-4. Le workflow `.github/workflows/deploy.yml` se déclenche automatiquement à chaque `git push` sur `main`.
-5. Pour le domaine : **Settings → Pages → Custom domain → `saccb.fr`** (le fichier `public/CNAME` est déjà en place).
-6. Chez ton registrar de domaine, ajoute les enregistrements DNS GitHub Pages :
-
-```
-A     @   185.199.108.153
-A     @   185.199.109.153
-A     @   185.199.110.153
-A     @   185.199.111.153
-CNAME www <ton-utilisateur>.github.io
-```
-
-7. Coche "Enforce HTTPS" dans Settings → Pages.
-
-## 4. Structure
-
-```
-saccb-next/
-├── .github/workflows/deploy.yml   # CI/CD GitHub Pages
-├── public/
-│   ├── CNAME                       # saccb.fr
-│   └── .nojekyll
-├── src/
-│   ├── app/
-│   │   ├── layout.tsx
-│   │   ├── page.tsx
-│   │   └── globals.css             # fond badminton + thème
-│   ├── components/
-│   │   ├── Site.tsx                # racine côté client
-│   │   ├── Navbar.tsx
-│   │   ├── Hero.tsx
-│   │   ├── Presentation.tsx
-│   │   ├── Tournois.tsx
-│   │   ├── Inscription.tsx
-│   │   ├── Footer.tsx
-│   │   ├── modals/                 # login + reset password
-│   │   └── admin/                  # AdminPanel + sous-modules
-│   └── lib/
-│       ├── supabase.ts
-│       ├── db.ts
-│       └── types.ts
-└── README.md
-```
-
-## 5. Fonctionnalités
-
-- 🏠 **Hero** plein écran avec image badminton, titre animé, call-to-actions
-- 👥 **Présentation** (horaires, tarifs, lieu)
-- 🏆 **Tournois publics** avec inscription de binômes
-- ✅ **Inscription saison** avec quota live et badge animé + confettis
-- 🔐 **Espace Admin** Supabase Auth :
-  - 💰 Comptabilité : recettes, dépenses, solde, **upload PDF/JPG/PNG sur les factures**, visualisation et téléchargement des fichiers
-  - 📅 Paramètres saison (ouverture/fermeture inscriptions, dates)
-  - 📊 Stats adhésions
-  - 🏆 Gestion tournois et binômes
-  - 👥 Gestion adhérents (recherche, paiement, reçu PDF imprimable, émargement)
-  - 💾 Export CSV, copie d'emails, liste d'émargement imprimable
-
-## 6. Modifications apportées vs. ancien site
-
-| Avant | Après |
-|---|---|
-| Tarif étudiant 25 € | **30 €** ✅ |
-| Pas de pièces jointes sur factures | **Upload PDF/JPG/PNG → Storage Supabase** ✅ |
-| HTML monolithique 800 lignes | Next.js + composants modulaires |
-| Style sombre basique | Glassmorphism + animations + fond badminton |
-| Hébergement statique | GitHub Pages auto-déployé sur saccb.fr |
-
----
-
-Bon jeu sur le terrain 🏸
+Le détail du fonctionnement est tenu à jour dans `src/lib/ficheSite.ts`.

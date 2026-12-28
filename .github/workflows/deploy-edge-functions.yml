@@ -12,20 +12,31 @@ on:
 permissions:
   contents: read
 
+# 🔒 Les paquets extérieurs (npm) ne tournent que dans « tests », une machine qui n'a pas la clé de mise en ligne du serveur
 jobs:
-  deploy:
+  tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
 
       # Tests automatiques (fausses données, aucun mail envoyé) : la fonction n'est pas déployée s'ils échouent
       - name: Tests
-        run: npm ci && npm test
+        run: npm ci --ignore-scripts && npm test
+
+  deploy:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1, figé : une version piratée ne pourrait pas s'installer toute seule
@@ -44,8 +55,12 @@ jobs:
             --no-verify-jwt \
             --yes
 
+  prevenir:
+    needs: [tests, deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
       - name: En cas d'échec, notification au propriétaire du site
-        if: failure()
         run: |
           curl -s --max-time 30 -X POST \
             -H "Content-Type: application/json" \
