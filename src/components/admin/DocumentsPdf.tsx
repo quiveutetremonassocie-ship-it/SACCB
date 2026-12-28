@@ -29,6 +29,7 @@ export type ActionsDocuments = {
   qrHelloAsso?: () => void;
   questionsAg?: () => void;
   rapportAg?: () => Promise<void>;
+  affluence?: () => Promise<void>;
   bilan?: () => void;
   tableurAdherents?: () => void;
   tshirts?: () => Promise<void>;
@@ -72,6 +73,12 @@ export function listeDocuments(db: DB, peutVoir: (section: string) => boolean, a
           contenu: "Un PDF prêt à présenter, rempli tout seul avec les chiffres de la saison : adhérents, tournois, palmarès, bilan financier. Pour choisir les parties, passe par « Y aller ».",
           ou: "Statistiques → Rapport d'AG", etat: `Saison ${db.y1}-${db.y2}`, cible: "admin-analytics",
           boutons: bouton("PDF", a.rapportAg),
+        },
+        peutVoir("engagement") && {
+          id: "ag-affluence", titre: "Affluence des séances",
+          contenu: "Combien de personnes viennent le lundi, le jeudi, le samedi… d'après les réponses au sondage de la semaine : un graphique par jour et le tableau semaine par semaine, à imprimer. Des nombres seulement, pas de noms.",
+          ou: "Sondages & AG → Sondage de la semaine → « PDF à imprimer »", cible: "admin-engagement",
+          boutons: bouton("PDF", a.affluence),
         },
         peutVoir("comptabilite") && {
           id: "ag-bilan", titre: "Bilan comptable",

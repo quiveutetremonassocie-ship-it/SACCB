@@ -2720,11 +2720,13 @@ const TSHIRT_SIZES_DEFAULT = ["XS", "S", "M", "L", "XL"];
 // ─── 🏸 Sondage de la semaine (« Qui vient jouer ? ») : allumé ou éteint par le bureau (Sondages & AG) ───
 // Rien à lancer : la semaine affichée se calcule à chaque lecture (nouveau sondage le dimanche à 9 h, heure de Paris), les jours
 // et les heures viennent des horaires du club (Paramètres saison). d.votesSemaine = [{ id: "AAAA-MM-JJ|idAdhérent" }] ;
-// après 5 semaines les réponses deviennent un simple nombre par jour (d.presencesSemaine), sans les noms.
+// après 5 semaines les réponses deviennent un simple nombre par jour (d.presencesSemaine), sans les noms. Un soir proposé où
+// personne ne répond y est noté 0 : le graphique « Affluence de la saison » montre aussi les soirs vides.
 const JOURS_SEMAINE = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 const HORAIRES_DEFAUT = [{ jour: "Lundi", heure: "18h30" }, { jour: "Jeudi", heure: "18h30" }, { jour: "Samedi", heure: "17h30" }]; // (comme DEFAULT_HORAIRES du site)
 const SONDAGE_QUESTION = "Des motivés pour venir taper le volant ? 🏸";
 const SONDAGE_GARDE_JOURS = 35;
+const SONDAGE_MEMOIRE_JOURS = 800; // jours annulés et séances en plus : gardés deux saisons, pour le graphique
 const jourPlus = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 const numeroJour = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
 function reglageSondage(d: Record<string, unknown>) {
@@ -2792,12 +2794,21 @@ function vueSondage(d: Record<string, unknown>, moi: Record<string, unknown> | u
     }),
   };
 }
+/** Séances déjà passées, avec leur nombre de réponses (sans les noms). Pas celles que le bureau a annulées ou retirées. */
+function affluenceSondage(d: Record<string, unknown>) {
+  const r = reglageSondage(d), auj = aujourdhuiParis(new Date(Date.now())), enPlus = new Set(r.ajouts.map((x) => seanceEnPlus(x).id));
+  const nombres = { ...(isPlainObject(d.presencesSemaine) ? d.presencesSemaine : {}) } as Record<string, number>;
+  for (const v of listeDe(d, "votesSemaine")) { const s = String(v.id).split("|")[0]; nombres[s] = (nombres[s] || 0) + 1; }
+  return Object.entries(nombres).map(([id, nb]) => ({ id, date: id.slice(0, 10), nb: Number(nb) || 0 }))
+    .filter((x) => x.date < auj && (x.id.includes("-a") ? enPlus.has(x.id) : !r.fermes.includes(x.date)))
+    .sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, 500);
+}
 /** Vieilles réponses : on garde seulement le nombre de personnes par séance */
 function rangerVotesSemaine(d: Record<string, unknown>) {
-  const limite = jourPlus(aujourdhuiParis(new Date(Date.now())), -SONDAGE_GARDE_JOURS);
+  const auj = aujourdhuiParis(new Date(Date.now())), limite = jourPlus(auj, -SONDAGE_GARDE_JOURS);
   const votes = listeDe(d, "votesSemaine"), vieux = votes.filter((v) => String(v.id) < limite);
-  if (vieux.length === 0) return;
   const nombres = { ...(isPlainObject(d.presencesSemaine) ? d.presencesSemaine : {}) } as Record<string, number>;
+  for (const s of seancesSemaine(d)) if (s.date >= auj) nombres[s.id] ??= 0; // les séances proposées en ce moment
   for (const v of vieux) { const seance = String(v.id).split("|")[0]; nombres[seance] = (nombres[seance] || 0) + 1; }
   d.presencesSemaine = nombres;
   d.votesSemaine = votes.filter((v) => !vieux.includes(v));
@@ -5741,7 +5752,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (body.op === "regler") {
       const avant = reglageSondage(d), auj = aujourdhuiParis(new Date(Date.now()));
       const nombre = (v: unknown, max: number, sinon: number) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= max ? Number(v) : sinon;
-      let fermes = avant.fermes.filter((x) => x >= jourPlus(auj, -7));
+      let fermes = avant.fermes.filter((x) => x >= jourPlus(auj, -SONDAGE_MEMOIRE_JOURS));
       if (/^\d{4}-\d{2}-\d{2}$/.test(String(body.date || ""))) fermes = [...fermes.filter((x) => x !== body.date), ...(body.ferme === true ? [String(body.date)] : [])];
       const apres = {
         actif: typeof body.actif === "boolean" ? body.actif : avant.actif,
@@ -5755,7 +5766,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     // Une séance en plus, pour une seule date ; et la retirer (les réponses restent : remise au même moment, elle les retrouve)
     if (body.op === "ajouter" || body.op === "enlever") {
       const avant = reglageSondage(d), auj = aujourdhuiParis(new Date(Date.now()));
-      let ajouts = avant.ajouts.filter((x) => x.date >= jourPlus(auj, -7)), ligne = "";
+      let ajouts = avant.ajouts.filter((x) => x.date >= jourPlus(auj, -SONDAGE_MEMOIRE_JOURS)), ligne = "";
       if (body.op === "ajouter") {
         const date = String(body.date || ""), heure = String(body.horaire || "");
         if (!vraiJour(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(heure)) return json({ ok: false, reason: "Choisis un jour et une heure." });
@@ -5765,7 +5776,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         const meme = seancesSemaine(d, date, 23).find((s) => s.date === date && s.heure === nouvelle.heure);
         if (meme && !meme.ajout && avant.fermes.includes(date)) return json({ ok: false, reason: "Cette séance est déjà dans la liste : touche « Remettre »." });
         if (meme || ajouts.some((x) => x.date === date && x.heure === heure)) return json({ ok: false, reason: "Il y a déjà une séance ce jour-là à cette heure." });
-        if (ajouts.length >= 20) return json({ ok: false, reason: "Il y a déjà 20 séances ajoutées. Retires-en une d'abord." });
+        if (ajouts.filter((x) => x.date >= auj).length >= 20) return json({ ok: false, reason: "Il y a déjà 20 séances ajoutées. Retires-en une d'abord." });
         ajouts = [...ajouts, { date, heure }];
         ligne = `séance ajoutée, ${dateLongueFr(date)} à ${nouvelle.heure}`;
       } else {
@@ -5779,14 +5790,11 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
       }
     }
-    const passees = { ...(isPlainObject(d.presencesSemaine) ? d.presencesSemaine : {}) } as Record<string, number>;
-    for (const v of listeDe(d, "votesSemaine")) { const s = String(v.id).split("|")[0]; passees[s] = (passees[s] || 0) + 1; }
-    const debut = seancesSemaine(d)[0]?.date ?? "";
     const { fermes: _f, ajouts, ...reglage } = reglageSondage(d);
     const seances = vueSondage(d, undefined, true, true)!.seances, auj = aujourdhuiParis(new Date(Date.now()));
     return json({ ok: true, ...reglage, seances,
       plusTard: ajouts.map(seanceEnPlus).filter((x) => x.date >= auj && !seances.some((s) => s.id === x.id)).sort((a, b) => (a.id < b.id ? -1 : 1)),
-      passees: Object.entries(passees).filter(([s]) => s < debut).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 12).map(([s, nb]) => ({ id: s, date: s.slice(0, 10), nb })) });
+      passees: affluenceSondage(d) });
   }
 
   // ─── ACTION: 👥 Passer à une autre personne du même compte (même mail, même mot de passe) ───

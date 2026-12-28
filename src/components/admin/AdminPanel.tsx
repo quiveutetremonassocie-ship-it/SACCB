@@ -10,7 +10,7 @@ import { Accessoires } from "../decor/Logo";
 // FileText réutilisé pour Documents officiels (déjà importé ci-dessus)
 import { DB, Membre, getMontantMembre, questionsAGATraiter, questionsBureauATraiter, sommePastilles } from "@/lib/types";
 import { contenuSauvegarde } from "@/lib/fichierSauvegarde";
-import { adminEspace, adminExportBackup, adminImportBackup, adminRestaurerFichier, adminSendBackupEmail, togglePresentationMode } from "@/lib/db";
+import { adminEspace, adminExportBackup, adminImportBackup, adminRestaurerFichier, adminSendBackupEmail, adminSondageSemaine, togglePresentationMode } from "@/lib/db";
 import { getMemberSession } from "@/lib/useMemberSession";
 import Accounting from "./Accounting";
 import SeasonSettings from "./SeasonSettings";
@@ -347,6 +347,13 @@ export default function AdminPanel({
       const { telechargerRapportAg } = await import("@/lib/rapportAg");
       await telechargerRapportAg(db, { tournois: true, palmares: true, finances: true, detailDepenses: false }); // mêmes cases que la page Statistiques au départ
     },
+    affluence: adminEmail && adminCode ? async () => {
+      const r = await adminSondageSemaine(adminEmail, adminCode, "voir");
+      if (!r.ok) throw new Error(r.reason || "pas de connexion, réessaie dans un instant");
+      if (r.passees.length === 0) { alert("Pas encore de séance passée avec le sondage de la semaine : le PDF sera prêt après la première."); return; }
+      const [{ pdfAffluence }, { saisonsAffluence }] = await Promise.all([import("@/lib/pdfAffluence"), import("@/lib/affluence")]);
+      await pdfAffluence(r.passees, saisonsAffluence(r.passees)[0]);
+    } : undefined,
     bilan: () => ouvrirBilanFinancier(db),
     tableurAdherents: () => telechargerTableurAdherents(db.membres),
     tshirts: () => telechargerCommandeTshirts(db),

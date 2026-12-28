@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { adminSondageSemaine, type SondageSemaineAdmin as Donnees } from "@/lib/db";
 import { nomsCourtsUniques } from "@/lib/types";
 import { jourDeSeance, listeDeNoms } from "../SondageSemaine";
+import AffluenceSaison from "./AffluenceSaison";
 
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 
@@ -116,7 +117,7 @@ export default function SondageSemaineAdmin({ adminEmail, adminCode, readOnly }:
           ))}
 
           <details className="mt-3">
-            <summary className="cursor-pointer min-h-[44px] flex items-center font-semibold text-fort underline underline-offset-4">Réglages et semaines passées</summary>
+            <summary className="cursor-pointer min-h-[44px] flex items-center font-semibold text-fort underline underline-offset-4">Réglages</summary>
             <label className="block font-semibold text-encre" htmlFor="question-sondage">La question</label>
             <div className="flex flex-wrap gap-2 mt-1">
               <input id="question-sondage" className="input flex-1 min-w-[200px]" maxLength={120} value={question} disabled={readOnly} onChange={(e) => setQuestion(e.target.value)} />
@@ -135,14 +136,12 @@ export default function SondageSemaineAdmin({ adminEmail, adminCode, readOnly }:
               </label>
             </div>
             <p className="text-sm text-slate-600 mt-3">Les jours et les heures viennent de Paramètres saison → horaires.</p>
-            {s.passees.length > 0 && (
-              <ul className="mt-3 text-encre">
-                {s.passees.map((x) => <li key={x.id}>{jourDeSeance(x.date)} : <b>{x.nb}</b></li>)}
-              </ul>
-            )}
           </details>
         </>
       )}
+      {!!s && (s.passees.length > 0
+        ? <AffluenceSaison seances={s.passees} />
+        : s.actif && <p className="mt-2 text-sm text-slate-600">📊 Le graphique de l&apos;affluence arrivera ici après la première séance.</p>)}
     </section>
   );
 }

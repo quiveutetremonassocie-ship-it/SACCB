@@ -52,7 +52,7 @@ const baseDocs = (extra = {}) => ({ y1: 2026, y2: 2027, membres: [{ ok: true }, 
 
 test("Documents & PDF : chaque document mène à une vraie page de l'admin, avec son chemin", () => {
   const groupes = D.listeDocuments(baseDocs({ adminJournal: [] }), tout);
-  const cibles = new Set(["admin-engagement-ag", "admin-engagement-reports", "admin-analytics", "admin-comptabilite", "admin-sauvegarde", "admin-membres", "admin-interclubs", "admin-tshirts", "admin-helloasso", "admin-rules", "admin-journal"]);
+  const cibles = new Set(["admin-engagement", "admin-engagement-ag", "admin-engagement-reports", "admin-analytics", "admin-comptabilite", "admin-sauvegarde", "admin-membres", "admin-interclubs", "admin-tshirts", "admin-helloasso", "admin-rules", "admin-journal"]);
   for (const d of groupes.flatMap((g) => g.docs)) {
     assert.ok(cibles.has(d.cible), `${d.id} → ${d.cible}`);
     assert.ok(d.ou.length > 3 && d.contenu.length > 10, d.id);
@@ -293,6 +293,27 @@ test("admin hors connexion : la copie de la base gardée sur l'appareil est effa
   const page = fs.readFileSync(new URL("../src/app/admin/page.tsx", import.meta.url), "utf8");
   assert.ok(page.includes("age <= ADMIN_EN_ATTENTE_MAX_MS"), "copie trop ancienne effacée au chargement");
   assert.ok(page.indexOf("Si tu te déconnectes maintenant, elles seront perdues") < page.indexOf("clearMemberSession();", page.indexOf("function handleFullLogout")), "prévenu avant de perdre des modifications pas envoyées");
+});
+
+// ─── 📊 Affluence des séances : les calculs de l'écran et du PDF ───
+const AF = await import(compiler("src/lib/affluence.ts", "affluence.mjs"));
+test("affluence : saison d'août à juillet, moyenne par jour, jour le plus plein seulement s'il y a assez de séances ; un vrai PDF, même pour une saison entière", async () => {
+  const s = (date, nb, plus = "") => ({ id: date + plus, date, nb });
+  const deux = [s("2026-07-30", 9), s("2026-09-07", 10), s("2026-09-10", 4), s("2026-09-14", 14), s("2026-09-17", 0), s("2026-09-16", 6, "-a2000")];
+  assert.deepEqual(AF.saisonsAffluence(deux), [2026, 2025]);
+  const x = AF.affluence(deux, 2026);
+  assert.deepEqual(x.lignes.map((l) => [l.nom, l.moy, l.l.length]), [["Lundi", 12, 2], ["Mercredi", 6, 1], ["Jeudi", 2, 2]]);
+  assert.equal(x.extremes, null, "deux séances : trop tôt pour dire quel jour est le plus plein");
+  assert.equal(AF.affluence(deux, 2020), null);
+  for (const [jour, lundi] of [["2026-12-28", "2026-12-28"], ["2027-01-03", "2026-12-28"], ["2027-01-04", "2027-01-04"], ["2027-03-28", "2027-03-22"]]) assert.equal(AF.lundiDe(AF.semaineDe(jour)).toISOString().slice(0, 10), lundi, jour);
+  const an = [];
+  for (let j = Date.parse("2026-09-07T12:00:00Z"); j < Date.parse("2027-07-05T12:00:00Z"); j += 86_400_000) { const d = new Date(j), n = d.getUTCDay(); if ([1, 4, 6].includes(n)) an.push(s(d.toISOString().slice(0, 10), n === 1 ? 14 : n === 4 ? 8 : 3)); }
+  const e = AF.affluence(an, 2026);
+  assert.deepEqual(e.extremes, { plein: "lundi", calme: "samedi" });
+  assert.ok(e.mois.every((m, i) => i === 0 || m.i - e.mois[i - 1].i >= e.nbSemaines / 7), "les noms des mois ne se touchent pas");
+  compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (c) => c.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`));
+  const { pdfAffluence } = await import(compiler("src/lib/pdfAffluence.ts", "pdf-affluence.mjs", (c) => c.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/pdfDocuments"`, `from "./pdf-documents.mjs"`).replace(`from "@/lib/affluence"`, `from "./affluence.mjs"`)));
+  for (const [l, a] of [[deux, 2026], [deux, 2025], [an, 2026]]) { const b = Buffer.from(await pdfAffluence(l, a, { retour: true })); assert.equal(b.subarray(0, 5).toString(), "%PDF-"); assert.ok(b.length > 1500); if (process.env.VOIR_PDF) fs.writeFileSync(`${process.env.VOIR_PDF}-${a}-${l.length}.pdf`, b); }
 });
 
 // ─── 📄 Tous les documents en vrai PDF (l'iPhone n'ouvrait pas les pages à imprimer ni les fichiers Excel) ───

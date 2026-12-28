@@ -198,8 +198,27 @@ test("après cinq semaines, il ne reste que le nombre de personnes, et rien n'es
   await a("2027-02-02T12:00:00+01:00", async () => {
     await repondre("Lea", "2027-02-04");
     assert.deepEqual(etat.base.votesSemaine.map((v) => v.id), ["2027-01-21|m-Lea", "2027-02-04|m-Lea"]);
-    assert.deepEqual(etat.base.presencesSemaine, { "2026-12-28": 2 });
-    assert.deepEqual((await admin()).passees, [{ id: "2027-01-21", date: "2027-01-21", nb: 1 }, { id: "2026-12-28", date: "2026-12-28", nb: 2 }]);
+    assert.equal(etat.base.presencesSemaine["2026-12-28"], 2);
+    assert.ok(!JSON.stringify(etat.base.presencesSemaine).includes("m-"), "plus aucun nom dans les vieilles réponses");
+    // Les soirs proposés où personne n'a répondu comptent 0 ; une semaine sans aucune réponse n'est pas inventée
+    assert.deepEqual((await admin()).passees.map((x) => [x.date, x.nb]), [["2027-01-23", 0], ["2027-01-21", 1], ["2027-01-02", 0], ["2026-12-31", 0], ["2026-12-28", 2]]);
+  });
+});
+
+test("affluence : un soir annulé ou une séance retirée n'y est pas, même des mois après ; une séance en plus y est", async () => {
+  await a(LUNDI, async () => {
+    await admin("ajouter", { date: "2026-12-30", horaire: "20:00" }); await admin("ajouter", { date: "2027-01-01", horaire: "10:00" });
+    for (const s of ["2026-12-28", "2026-12-31", "2027-01-02", "2026-12-30-a2000", "2027-01-01-a1000"]) await repondre("Lea", s);
+    assert.deepEqual((await admin()).passees, [], "rien avant la fin de la première séance");
+    await admin("regler", { date: "2026-12-31", ferme: true });
+    await admin("enlever", { id: "2027-01-01-a1000" });
+  });
+  const attendu = [["2027-01-02", 1], ["2026-12-30-a2000", 1], ["2026-12-28", 1]];
+  await a("2027-01-03T12:00:00+01:00", async () => assert.deepEqual((await admin()).passees.map((x) => [x.id, x.nb]), attendu));
+  await a("2027-06-01T12:00:00+02:00", async () => {
+    await repondre("Tom", "2027-06-03"); await admin("regler", { question: "Qui vient ?" }); await admin("ajouter", { date: "2027-06-09", horaire: "20:00" });
+    assert.deepEqual((await admin()).passees.map((x) => [x.id, x.nb]), attendu);
+    assert.ok(!JSON.stringify((await appeler({ action: "fetch_public" })).json).includes("passees"), "le graphique reste dans l'admin");
   });
 });
 
