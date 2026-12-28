@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Buffer } from "node:buffer"; // conversion base64 native (rapide) pour la sauvegarde des fichiers
 import { dessinerBonPdf } from "./bonPdf.ts";
 import { habillerMail } from "./decorMail.ts";
+import { FAQ_ORIGINE, questionsAide } from "./faqOrigine.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -4116,117 +4117,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       officialDocsOpen: d.officialDocsOpen === true,
       officialDocs: Array.isArray(d.officialDocs) ? d.officialDocs : [],
       faqOpen: d.faqOpen === true,
-      // Si aucune FAQ n'a encore été configurée, on renvoie un seed par défaut
-      // (3 questions essentielles). L'admin peut tout modifier ensuite.
-      faqItems: Array.isArray(d.faqItems) && d.faqItems.length > 0
-        ? d.faqItems
-        : [
-            {
-              id: "faq-seed-1",
-              category: "Mon compte",
-              order: 0,
-              question: "J'ai oublié mon code de connexion, que faire ?",
-              answer: "Pas de panique ! Sur la page de connexion (« Espace adhérent » en haut à droite), clique sur le lien « Code oublié ? » juste sous le formulaire. Tu recevras un email avec un lien valable 1 heure : clique dessus et choisis ton nouveau code. Si tu ne vois rien, regarde dans les spams.",
-            },
-            {
-              id: "faq-seed-2",
-              category: "Mon compte",
-              order: 1,
-              question: "Comment changer mon code personnel ?",
-              answer: "Connecte-toi à ton espace adhérent, ouvre « Mon compte », puis clique sur « Changer mon code personnel ». Tu devras saisir ton ancien code et choisir le nouveau (8 caractères minimum).",
-            },
-            {
-              id: "faq-seed-3",
-              category: "Mon compte",
-              order: 2,
-              question: "Comment télécharger mon justificatif d'adhésion ?",
-              answer: "Si tu as déjà payé ta cotisation, tu peux télécharger ton justificatif depuis ton espace adhérent. Clique sur le bouton « Mon justificatif d'adhésion », puis sur « Télécharger le PDF ».\n\nC'est pratique pour les impôts ou pour te faire rembourser par ton employeur.",
-            },
-            {
-              id: "faq-seed-4",
-              category: "Inscription",
-              order: 3,
-              question: "Comment payer mon adhésion en ligne ?",
-              answer: "Sur la page Inscription, choisis « Payer en ligne » : tu seras redirigé vers HelloAsso, notre partenaire qui encaisse les cotisations.\n\n⚠️ Attention : à la fin du paiement, HelloAsso propose une « contribution au fonctionnement » cochée par défaut. Cette contribution leur revient (pas au SACCB). Si tu veux juste payer ton adhésion, pense à mettre cette contribution à 0 €.\n\nLe tarif SACCB est fixe : 50 € pour un adulte, 30 € pour un étudiant.",
-            },
-            {
-              id: "faq-seed-5",
-              category: "Inscription",
-              order: 4,
-              question: "Je préfère payer par virement, comment faire ?",
-              answer: "Lors de ton inscription, choisis « Virement bancaire ». Le bureau regarde d'abord ton inscription. Une fois acceptée, tu reçois un email avec le RIB de l'association pour faire ton virement.\n\nDès que le virement est reçu, tu reçois un email de confirmation et tu as accès à ton espace adhérent avec le mot de passe choisi à l'inscription.",
-            },
-            {
-              id: "faq-seed-6",
-              category: "Inscription",
-              order: 5,
-              question: "Combien coûte l'adhésion ?",
-              answer: "Le tarif est fixe :\n• 50 € pour un Adulte\n• 30 € pour un Étudiant\n\nPas un centime de plus. Si tu paies en ligne via HelloAsso, attention à bien mettre leur contribution facultative à 0 € avant de valider.",
-            },
-            {
-              id: "faq-seed-15",
-              category: "Inscription",
-              order: 5.5,
-              question: "Puis-je être remboursé de ma cotisation ?",
-              answer: "Non. Une fois payée, la cotisation n'est pas remboursée, y compris en cas de départ volontaire en cours de saison. Cette règle figure dans le règlement intérieur et dans les CGV (article 5).",
-            },
-            {
-              id: "faq-seed-7",
-              category: "Tournois",
-              order: 6,
-              question: "Comment m'inscrire à un tournoi ?",
-              answer: "Très simple, en 3 étapes :\n\n1. Connecte-toi à ton espace adhérent (bouton « Espace adhérent » en haut à droite)\n2. Va sur la page Tournois\n3. Sur le tournoi qui t'intéresse, clique sur « S'inscrire » et choisis ton/ta partenaire dans la liste\n\nTu peux aussi cliquer sur « Ajouter à mon agenda » pour avoir un rappel sur ton téléphone le jour J.\n\n💡 Un empêchement ? Préviens vite un membre du bureau pour qu'il te retire du tournoi. Pour les tournois du club (entre nous), tu peux te désinscrire toi-même dans « Mes tournois ».",
-            },
-            {
-              id: "faq-seed-8",
-              category: "Tournois",
-              order: 7,
-              question: "Je peux changer de binôme après m'être inscrit ?",
-              answer: "Oui, avant le tournoi : contacte un membre du bureau, il fait le changement pour toi.\n\nPour les tournois du club (entre nous), tant que les inscriptions sont ouvertes, tu peux te désinscrire puis te réinscrire avec un autre partenaire dans « Mes tournois ».",
-            },
-            {
-              id: "faq-seed-9",
-              category: "Tournois",
-              order: 8,
-              question: "Où voir mes résultats et statistiques personnelles ?",
-              answer: "Tout est dans ton espace adhérent ! Tu y verras :\n• Tes statistiques perso (nombre de tournois joués, podiums, équipiers différents)\n• L'historique de tes tournois passés avec tes résultats\n• Le classement des binômes de la saison\n\nClique sur « Tournois passés » pour voir le détail de chaque saison.",
-            },
-            {
-              id: "faq-seed-10",
-              category: "Application",
-              order: 9,
-              question: "Comment installer le site comme une appli sur mon téléphone ?",
-              answer: "Le site SACCB peut s'installer comme une vraie application sur ton téléphone (icône sur l'écran d'accueil, plein écran, etc.) !\n\n🍎 Sur iPhone (Safari) :\n1. Ouvre saccb.fr dans Safari (pas Chrome)\n2. Appuie sur le bouton Partager (carré avec flèche)\n3. Fais défiler et touche « Sur l'écran d'accueil »\n4. Touche « Ajouter » en haut à droite ✅\n\n🤖 Sur Android (Chrome) :\n1. Ouvre saccb.fr dans Chrome\n2. Appuie sur le menu ⋮ (3 points) en haut à droite\n3. Touche « Installer l'application »\n4. Confirme ✅\n\nL'icône SACCB sera sur ton écran d'accueil et l'appli se mettra à jour automatiquement.",
-            },
-            {
-              id: "faq-seed-11",
-              category: "Communication",
-              order: 10,
-              question: "Comment voter aux sondages et poser une question pour l'AG ?",
-              answer: "Connecte-toi à ton espace adhérent, puis va dans la section « Sondages & AG » sur la page d'accueil ou via ton espace.\n\nTu peux :\n• Voter aux sondages en cours en un clic\n• Poser tes propres questions/idées pour la prochaine assemblée générale\n• Lire les comptes-rendus des réunions précédentes\n• Générer ta procuration si tu ne peux pas être présent(e) à l'AG",
-            },
-            {
-              id: "faq-seed-12",
-              category: "Communication",
-              order: 11,
-              question: "J'ai une question ou une idée, comment vous contacter ?",
-              answer: "Le plus simple : utilise le formulaire sur la page Contact (lien dans le menu en haut). On reçoit ton message direct et on te répond rapidement.\n\nTu peux aussi parler directement avec un membre du bureau lors d'un entraînement, ou via le groupe WhatsApp si tu en fais partie.",
-            },
-            {
-              id: "faq-seed-13",
-              category: "Communication",
-              order: 12,
-              question: "Comment me désinscrire de la newsletter ?",
-              answer: "Connecte-toi à ton espace adhérent, ouvre « Mon compte », puis désactive « News de l'association ». Tu peux aussi cliquer sur le lien de désabonnement en bas de nos mails d'information.\n\nTu continueras à recevoir les emails essentiels (confirmation de paiement, rappels de cotisation, etc.) mais plus les communications optionnelles.",
-            },
-            {
-              id: "faq-seed-14",
-              category: "Inscription",
-              order: 13,
-              question: "Pourquoi dois-je contacter le bureau avant de payer ?",
-              answer: "C'est juste une question d'organisation des créneaux : on aime bien faire connaissance avec les nouveaux adhérents et s'assurer qu'on a la place pour t'accueillir avant que tu engages des frais. C'est une étape rapide qui évite les mauvaises surprises.\n\nUtilise la page Contact ou viens nous voir à l'entraînement.",
-            },
-          ],
+      faqItems: questionsAide(d), // ❓ celles du bureau, sinon celles du site (faqOrigine.ts)
     });
   }
 
@@ -4391,7 +4282,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const entry = pending.find((p) => p.id === pendingId);
     if (!entry) return json({ ok: false, reason: "Question introuvable." }, 404);
 
-    const faqItems = (d.faqItems || []) as Record<string, unknown>[];
+    const faqItems = questionsAide(d); // sans ça, la première réponse du bureau effaçait toutes les autres questions
     faqItems.push({
       id: `faq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       question: entry.question,
@@ -4793,6 +4684,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const { adminJournal: _journal, securiteBlocages: _blocages, ...dSansJournal } = sansAppareils(d);
     const normalizedData = {
       ...dSansJournal,
+      faqItems: questionsAide(d), // l'admin voit les mêmes questions que le site
       // 🕵️ Le journal des actions admin n'est envoyé qu'au propriétaire du site
       ...(email === JOURNAL_PROPRIETAIRE ? { adminJournal: d.adminJournal ?? [], securiteBlocages: d.securiteBlocages ?? [] } : {}),
       // 🔑 Clé du PC : seulement ses dates, et seulement pour le propriétaire
@@ -5060,6 +4952,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
 
     const d = data.data as Record<string, unknown>;
+    d.faqItems = questionsAide(d); // la même liste que celle envoyée à l'admin
     const membres = (d.membres || []) as Record<string, unknown>[];
     const adminEmailEntries = parseAdminEmails(d.adminEmails as unknown[] || []);
     const adminEmails = adminEmailEntries.map((e) => e.email);
@@ -5178,6 +5071,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     // 🚫 Expéditeurs bloqués : format vérifié côté serveur (jamais un domaine de messagerie très répandu)
     if (newData.contactBloques !== undefined) newData.contactBloques = nettoyerContactBloques(newData.contactBloques);
 
+    if (sameValue(newData.faqItems, FAQ_ORIGINE)) { delete newData.faqItems; delete d.faqItems; } // questions du site inchangées : on ne les recopie pas dans la base
     // 🕵️ Journal : ce que cet admin vient de changer (le journal lui-même n'est jamais modifiable par le client)
     const changements = resumeChangements(d, newData);
     newData.adminJournal = noterJournal(d.adminJournal, email, ip, changements, donneesAnnulation(d, newData));

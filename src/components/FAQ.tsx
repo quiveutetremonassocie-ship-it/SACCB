@@ -9,6 +9,9 @@ import { memberAskFaqQuestion } from "@/lib/db";
 import { Vague } from "./decor/Paysage";
 import GuideTelephone, { QUESTION_TELEPHONE, texteDorigine } from "./GuideTelephone";
 
+/** « ? », « : », « » » restent collés au mot : jamais seuls à la ligne sur un petit téléphone */
+const colle = (t: string) => t.replace(/ ([?!:;»€])/g, "\u00a0$1").replace(/« /g, "«\u00a0");
+
 export default function FAQ({
   items,
   mode = "preview",
@@ -129,7 +132,7 @@ export default function FAQ({
                     className="w-full text-left px-6 py-4 min-h-[60px] flex items-center gap-3"
                   >
                     <p className="flex-1 text-lg md:text-xl font-semibold leading-snug">
-                      {item.question}
+                      {colle(item.question)}
                     </p>
                     {isOpen ? <ChevronUp className="w-6 h-6 text-fort shrink-0" /> : <ChevronDown className="w-6 h-6 text-fort shrink-0" />}
                   </button>
@@ -137,7 +140,7 @@ export default function FAQ({
                     <div className="px-6 pb-6">
                       {item.id === QUESTION_TELEPHONE && mode === "full" && texteDorigine(item.answer)
                         ? <GuideTelephone />
-                        : <p className="text-lg leading-relaxed whitespace-pre-wrap">{item.answer}</p>}
+                        : <p className="text-lg leading-relaxed whitespace-pre-wrap">{colle(item.answer)}</p>}
                       {item.category && (
                         <span className="inline-block mt-3 text-base font-semibold bg-clair rounded-full px-4 py-1">
                           {item.category}

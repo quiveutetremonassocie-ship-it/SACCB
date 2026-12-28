@@ -179,7 +179,7 @@ export default function FaqAdmin({
                     : "bg-slate-200 text-slate-600 hover:bg-slate-300"
                 }`}
               >
-                {open ? "✓ FAQ visible" : "✗ FAQ masquée"}
+                {open ? "✓ Aussi sur l'accueil" : "✗ Pas sur l'accueil"}
               </button>
             </>
           )}
@@ -189,7 +189,7 @@ export default function FaqAdmin({
       {!open && items.length > 0 && (
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4">
           <p className="text-xs text-slate-600">
-            ℹ️ La FAQ est <strong>masquée</strong> côté public. Clique sur le bouton ci-dessus pour la rendre visible (section sur la home + page /faq).
+            ℹ️ Les questions sont toujours visibles sur la page Aide. Le bouton ci-dessus en montre aussi quelques-unes sur la page d&apos;accueil.
           </p>
         </div>
       )}

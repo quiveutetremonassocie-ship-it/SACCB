@@ -102,7 +102,7 @@ test("remboursement : CGV, FAQ et règlement disent la même chose, et le règle
   assert.ok(!/titre exceptionnel|force majeure/.test(cgv), "plus de remboursement exceptionnel");
   assert.match(cgv, /exclure, sans remboursement,/);
   assert.ok(!/valeurs du l/.test(cgv), "faute corrigée");
-  assert.match(lire("supabase/functions/public-api/index.ts"), /Puis-je être remboursé de ma cotisation \?[\s\S]{0,40}answer: "Non\. Une fois payée, la cotisation n'est pas remboursée/);
+  assert.match(lire("supabase/functions/public-api/faqOrigine.ts"), /Puis-je être remboursé de ma cotisation \?[\s\S]{0,40}answer: "Non\. Une fois payée, la cotisation n'est pas remboursée/);
   assert.ok(!/isLoggedIn|onLoginRequest/.test(lire("src/components/Rules.tsx")), "règlement lisible avant de s'inscrire");
 });
 
@@ -176,7 +176,7 @@ test("politique de confidentialité : mesure Brevo, demandes et adresses de réo
 
 test("📱 guide « Mettre SACCB sur mon téléphone » : à la place du texte d'origine de l'Aide, jamais à la place d'une réponse réécrite par le bureau", () => {
   const lis = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-  const serveur = lis("supabase/functions/public-api/index.ts"), guide = lis("src/components/GuideTelephone.tsx"), aide = lis("src/components/FAQ.tsx");
+  const serveur = lis("supabase/functions/public-api/faqOrigine.ts"), guide = lis("src/components/GuideTelephone.tsx"), aide = lis("src/components/FAQ.tsx");
   const id = guide.match(/QUESTION_TELEPHONE = "([^"]+)"/)[1], debut = guide.match(/startsWith\("([^"]+)"\)/)[1];
   const question = serveur.slice(serveur.indexOf(`id: "${id}"`), serveur.indexOf(`id: "${id}"`) + 400);
   assert.ok(question.includes(`answer: "${debut}`), "le guide reconnaît bien la réponse d'origine");
