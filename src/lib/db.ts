@@ -623,6 +623,15 @@ export function clearTrustToken(email?: string): void {
   } catch {}
 }
 
+// 📱 Téléphone de confiance du propriétaire : la preuve reste dans ce téléphone. Elle n'ouvre rien, elle évite juste un mail à chaque connexion.
+const CLE_TEL = "saccb_tel_confiance";
+export function telDeConfianceIci(): { email: string; id: string; preuve: string } | null {
+  try { const t = JSON.parse(localStorage.getItem(CLE_TEL) || "null"); return t?.preuve ? t : null; } catch { return null; }
+}
+export function garderTelDeConfiance(t: { email: string; id: string; preuve: string } | null): boolean {
+  try { if (t) localStorage.setItem(CLE_TEL, JSON.stringify(t)); else localStorage.removeItem(CLE_TEL); return true; } catch { return false; }
+}
+
 /** Corps d'une demande au serveur. Si cet appareil a passé la double vérification avec ce compte, sa preuve est jointe :
  *  le serveur l'exige pour TOUTE action admin (le mot de passe seul ne suffit pas). */
 export function corpsDemande(demande: object): string {
@@ -639,10 +648,11 @@ export async function verifyMembre(
 ): Promise<{ ok: boolean; paid?: boolean; isAdmin?: boolean; adminVerrouille?: boolean; verrouAdmin?: boolean; codeJustReset?: boolean; requires2FA?: boolean; trustToken?: string; jeton?: string; membre?: { id: string; nom: string; type: string; email: string; newsOptIn?: boolean }; reason?: string }> {
   const normalizedEmail = email.toLowerCase().trim();
   const trustToken = getTrustToken(normalizedEmail);
+  const tel = telDeConfianceIci();
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: corpsDemande({ action: "verify_membre", email: normalizedEmail, code, code2fa: code2fa || "", resend2FA: resend2FA === true, trustToken }),
+    body: corpsDemande({ action: "verify_membre", email: normalizedEmail, code, code2fa: code2fa || "", resend2FA: resend2FA === true, trustToken, ...(tel?.email === normalizedEmail ? { telConfiance: tel.preuve } : {}) }),
   });
   const result = await res.json();
   // Si le serveur renvoie un trust token (frais après 2FA), on le stocke
@@ -1505,6 +1515,9 @@ export async function adminVerrouAdmin(email: string, code: string, actif: boole
 /** 🔑 Clé du PC de sauvegarde : en créer une (montrée une seule fois) ou la supprimer */
 export const adminClePC = (email: string, code: string, op: "creer" | "supprimer") =>
   appelServeur<{ cle?: string }>({ action: "admin_cle_pc", email, code, op });
+
+export const adminTelConfiance = (email: string, code: string, op: "demander" | "valider" | "enlever", codeMail?: string) =>
+  appelServeur<{ preuve?: string; tel?: { id: string; nom: string; depuis: string } }>({ action: "admin_tel_confiance", email, code, op, codeMail });
 
 export async function adminJournalAnnuler(email: string, code: string, at: string): Promise<{ ok: boolean; gardes?: number; reason?: string }> {
   try {

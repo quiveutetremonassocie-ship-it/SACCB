@@ -224,9 +224,16 @@ async function oublierAppareils(d: Record<string, unknown>, email: string, garde
   const empreinte = garder ? await sha256Hex(garder) : "";
   d.tfaTrusted = getTrustList(d).filter((t) => t.email !== email.toLowerCase().trim() || (!!garder && (t.empreinte === empreinte || t.token === garder)));
 }
+// 📱 TÉLÉPHONE DE CONFIANCE du propriétaire (un seul) : reconnu par une preuve gardée dans le téléphone, la base n'en a que l'empreinte.
+// Il n'ouvre AUCUN accès (mot de passe et code par mail restent demandés) : il évite seulement le mail à chaque connexion, un par mois suffit.
+// Le choisir ou en changer demande un code reçu par mail ; l'enlever n'en demande pas, ça ne fait que remettre les alertes.
+type TelConfiance = { id: string; empreinte: string; nom: string; depuis: string; mailLe: string; connexions: number };
+const MOIS_CONFIANCE_MS = 30 * 86_400_000;
+const telConfianceDe = (d: Record<string, unknown>): TelConfiance | null => isPlainObject(d.telConfiance) && d.telConfiance.empreinte ? d.telConfiance as TelConfiance : null;
+const nomAppareil = (ua: string) => /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "téléphone Android" : "appareil";
 /** La base sans ce qui sert à reconnaître les appareils et le PC de sauvegarde (jamais dans l'admin ni dans une sauvegarde) */
 function sansAppareils(d: Record<string, unknown>): Record<string, unknown> {
-  const { alertesConnexion: _alertes, twoFAPending: _codes, tfaTrusted: _appareils, clePC: _cle, ...reste } = d;
+  const { alertesConnexion: _alertes, telConfiance: _tel, twoFAPending: _codes, tfaTrusted: _appareils, clePC: _cle, ...reste } = d;
   return reste;
 }
 /** 6 chiffres tirés par le générateur sûr du système (Math.random se devine) */
@@ -1877,7 +1884,7 @@ function veillerSauvegardePC() {
 // 🔔 Alerte au propriétaire à chaque connexion admin réussie sur SON compte (envoyée à lui seul).
 // Pas d'enregistrement dans l'historique des mails (visible par les autres admins) : ses heures de connexion restent privées.
 // Best-effort : une panne d'envoi ne doit jamais empêcher la connexion.
-async function alerteConnexionProprietaire(ip: string, userAgent: string): Promise<boolean> {
+async function alerteConnexionProprietaire(ip: string, userAgent: string, tel?: TelConfiance): Promise<boolean> {
   const brevoKey = Deno.env.get("BREVO_API_KEY");
   if (!brevoKey) return false;
   const quand = new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "full", timeStyle: "short" });
@@ -1885,14 +1892,18 @@ async function alerteConnexionProprietaire(ip: string, userAgent: string): Promi
   const appareil = String(userAgent || "inconnu").slice(0, 140);
   const adresse = ipMasquee(ip);
   const conduite = "Si ce n'est pas toi :\n1. Ouvre l'administration → Journal → clique sur « Verrouiller l'administration maintenant » (tu gardes l'accès, les autres sont coupés).\n2. Change ton code admin.\n3. Change le mot de passe de ta boîte mail.";
+  // (📱 téléphone de confiance : le mail du mois, avec le nombre de connexions)
+  const phrase = tel
+    ? `Le mail du mois : ton ${tel.nom} de confiance s'est connecté ${tel.connexions} fois à ton compte administrateur SACCB depuis le ${dateFr(new Date(tel.mailLe))}. Voici la dernière connexion.`
+    : "Quelqu'un vient de se connecter à ton compte administrateur SACCB.";
   try {
     const envoi = await sendBrevo(brevoKey, {
       from: "SACCB <contact@saccb.fr>",
       to: [JOURNAL_PROPRIETAIRE],
-      subject: `🔔 Connexion à ton compte admin SACCB (${heure})`,
-      text: `Quelqu'un vient de se connecter à ton compte administrateur SACCB.\n\nQuand : ${quand}\nAdresse (partielle) : ${adresse}\nAppareil : ${appareil}\n\nSi c'est toi, tu n'as rien à faire.\n\n${conduite}\nhttps://saccb.fr/admin/`,
+      subject: tel ? `📱 Ton ${tel.nom} de confiance : le mail du mois` : `🔔 Connexion à ton compte admin SACCB (${heure})`,
+      text: `${phrase}\n\nQuand : ${quand}\nAdresse (partielle) : ${adresse}\nAppareil : ${appareil}\n\nSi c'est toi, tu n'as rien à faire.\n\n${conduite}\nhttps://saccb.fr/admin/`,
       html: `<div style="font-family: Arial, sans-serif; max-width: 560px; color: #1f2937; line-height: 1.6; font-size: 15px;">
-        <p><strong>🔔 Quelqu'un vient de se connecter à ton compte administrateur SACCB.</strong></p>
+        <p><strong>${tel ? "📱" : "🔔"} ${escapeHtml(phrase)}</strong></p>
         <table style="border-collapse: collapse; font-size: 14px;">
           <tr><td style="padding: 4px 12px 4px 0; color: #64748b;">Quand</td><td>${escapeHtml(quand)}</td></tr>
           <tr><td style="padding: 4px 12px 4px 0; color: #64748b;">Adresse (partielle)</td><td>${escapeHtml(adresse)}</td></tr>
@@ -1916,7 +1927,14 @@ async function alerteConnexionProprietaire(ip: string, userAgent: string): Promi
 // 🔕 Il se reconnecte dans les 5 minutes, du même appareil et au même endroit : pas de nouveau mail (demande de Gabin, 28/12/2026).
 // Tout autre appareil ou autre adresse prévient tout de suite, et le journal garde toutes les connexions.
 const SILENCE_CONNEXION_MS = 5 * 60_000;
-async function prevenirConnexionProprietaire(d: Record<string, unknown>, ip: string, userAgent: string): Promise<void> {
+async function prevenirConnexionProprietaire(d: Record<string, unknown>, ip: string, userAgent: string, preuve: string): Promise<void> {
+  const tel = telConfianceDe(d);
+  if (tel && preuve && preuve.length < 200 && constantTimeEqual(tel.empreinte, await sha256Hex(preuve))) {
+    const vu = { ...tel, connexions: tel.connexions + 1 };
+    const unMois = Date.now() - Date.parse(tel.mailLe) >= MOIS_CONFIANCE_MS;
+    d.telConfiance = unMois && await alerteConnexionProprietaire(ip, userAgent, vu) ? { ...vu, connexions: 0, mailLe: new Date(Date.now()).toISOString() } : vu;
+    return;
+  }
   const recentes = (Array.isArray(d.alertesConnexion) ? d.alertesConnexion : []).filter(isPlainObject)
     .filter((x) => { const age = Date.now() - Date.parse(String(x.at)); return age >= 0 && age < SILENCE_CONNEXION_MS; });
   const empreinte = await sha256Hex((ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip) + "|" + userAgent);
@@ -1990,7 +2008,7 @@ function sectionInterdite(d: Record<string, unknown>, email: string, section: st
   return s === undefined || s.includes(section) ? null : json({ ok: false, reason: "Ton compte admin n'a pas accès à cette partie." }, 403);
 }
 // 🔒 Tenu par le serveur seul : un admin ne peut ni l'effacer ni l'inventer, et une vieille sauvegarde ne le remplace pas
-const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "mailsFetes", "mailsFetesPartis", "sondageSemaine", "votesSemaine", "presencesSemaine", "alertesConnexion", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
+const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "mailsFetes", "mailsFetesPartis", "sondageSemaine", "votesSemaine", "presencesSemaine", "alertesConnexion", "telConfiance", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
 const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
 // Données sensibles et section d'admin requise pour les modifier
 const SECTION_DE_LA_CLE: Record<string, string> = {
@@ -4581,7 +4599,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         await migrateCodeIfNeeded(supabaseAdmin, currentData, { type: "adminCred", email, plainCode: code });
       }
       // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte (après le code mail s'il est demandé)
-      if (email === JOURNAL_PROPRIETAIRE) await prevenirConnexionProprietaire(currentData, ip, req.headers.get("user-agent") || "");
+      if (email === JOURNAL_PROPRIETAIRE) await prevenirConnexionProprietaire(currentData, ip, req.headers.get("user-agent") || "", String(body.telConfiance || ""));
       // 🔐 Log de connexion admin (audit trail, 50 dernières conservées)
       try {
         const log = ((currentData.adminLoginLog || []) as { email: string; date: string; ip?: string }[]);
@@ -4651,7 +4669,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       } catch { /* best-effort */ }
     }
     // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte à l'administration
-    if (isAdmin && email === JOURNAL_PROPRIETAIRE) await prevenirConnexionProprietaire(currentData, ip, req.headers.get("user-agent") || "");
+    if (isAdmin && email === JOURNAL_PROPRIETAIRE) await prevenirConnexionProprietaire(currentData, ip, req.headers.get("user-agent") || "", String(body.telConfiance || ""));
     if (isAdmin) alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, email);
 
     if (isAdmin) {
@@ -4768,6 +4786,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       ...(email === JOURNAL_PROPRIETAIRE ? { adminJournal: d.adminJournal ?? [], securiteBlocages: d.securiteBlocages ?? [] } : {}),
       // 🔑 Clé du PC : seulement ses dates, et seulement pour le propriétaire
       ...(email === JOURNAL_PROPRIETAIRE ? { clePC: { creee: !!clePCDe(d).empreinte, creeLe: clePCDe(d).creeLe, utiliseeLe: clePCDe(d).utiliseeLe } } : {}),
+      // 📱 Téléphone de confiance : lequel et depuis quand, pour le propriétaire seul (jamais son empreinte)
+      ...(email === JOURNAL_PROPRIETAIRE && telConfianceDe(d) ? { telConfiance: (({ id, nom, depuis }) => ({ id, nom, depuis }))(telConfianceDe(d)!) } : {}),
       adminEmails: adminEmailEntries,
       ...(d.demandesInscription ? { demandesInscription: demandesInscription(d).map(({ code: _code, ...x }) => x) } : {}),
       membres: maskedMembres,
@@ -4830,6 +4850,58 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     d.adminJournal = noterJournal(d.adminJournal, qui, ip, [cle ? "🔑 Clé du PC de sauvegarde créée" : "🔑 Clé du PC de sauvegarde supprimée"]);
     if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
     return json({ ok: true, cle: cle || undefined });
+  }
+
+  // ─── ACTION: 📱 Téléphone de confiance (propriétaire seul) : demander le code par mail, le valider, ou enlever le téléphone ───
+  if (action === "admin_tel_confiance") {
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = String(body.adminEmail || body.email || "").toLowerCase().trim();
+    if (qui !== JOURNAL_PROPRIETAIRE) return json({ ok: false, reason: "Réservé au propriétaire du site." }, 403);
+    const cle = `tel|${qui}`; // (rangé avec les codes de connexion, mais sous un autre nom : l'un ne marche jamais à la place de l'autre)
+    const noter = (ligne: string) => { d.adminJournal = noterJournal(d.adminJournal, qui, ip, [`📱 Téléphone de confiance ${ligne}`]); };
+    if (body.op === "demander") {
+      if (isRegistrationRateLimited(cle, 10)) return json({ ok: false, reason: "Trop de codes demandés. Réessaie plus tard." }, 429);
+      const brevoKey = Deno.env.get("BREVO_API_KEY");
+      if (!brevoKey) return json({ ok: false, reason: "Le code ne peut pas être envoyé (service mail non configuré)." }, 503);
+      const nouveau = code6Chiffres(), nom = nomAppareil(req.headers.get("user-agent") || ""), cetAppareil = `${nom.startsWith("t") ? "ce" : "cet"} ${nom}`;
+      set2FAEntry(d, cle, await hashCode(nouveau));
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur. Réessaie dans un instant." }, 500);
+      const envoi = await sendBrevo(brevoKey, {
+        from: "SACCB <contact@saccb.fr>", to: [JOURNAL_PROPRIETAIRE],
+        subject: `Code pour ton téléphone de confiance : ${nouveau}`,
+        text: `Ton code : ${nouveau}\nValable 10 minutes.\n\nIl sert à choisir ${cetAppareil} comme téléphone de confiance : il ne t'enverra plus qu'un mail de connexion par mois.\n\nCe n'est pas toi ? Ne donne ce code à personne et change ton mot de passe admin : quelqu'un est entré dans ton administration.`,
+        html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px"><h2 style="color:#1e3a5f">📱 Téléphone de confiance</h2><p>Ton code :</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#1e3a5f;text-align:center;margin:16px 0">${nouveau}</p><p>Valable 10 minutes. Il sert à choisir ${escapeHtml(cetAppareil)} comme téléphone de confiance : il ne t'enverra plus qu'un mail de connexion par mois.</p><p style="font-size:14px;color:#64748b">Ce n'est pas toi ? Ne donne ce code à personne et change ton mot de passe admin : quelqu'un est entré dans ton administration.</p></div>`,
+      });
+      return envoi.ok ? json({ ok: true }) : json({ ok: false, reason: "Le mail avec le code n'est pas parti. Réessaie dans une minute." });
+    }
+    if (body.op === "valider") {
+      const attendu = find2FAEntry(d, cle);
+      if (!attendu) return json({ ok: false, reason: "Ce code n'est plus valable. Demandes-en un nouveau." });
+      if (!await verifyCode(attendu.codeHash, String(body.codeMail || "").replace(/\D/g, "").slice(0, 6))) {
+        attendu.essais = (attendu.essais ?? 0) + 1; // (5 essais, comme pour la connexion)
+        delete2FAEntry(d, cle);
+        if (attendu.essais < 5) d.twoFAPending = [...get2FAList(d), attendu];
+        await saveDB(d);
+        return json({ ok: false, reason: attendu.essais < 5 ? "Ce n'est pas le bon code." : "Trop d'essais. Demande un nouveau code." });
+      }
+      delete2FAEntry(d, cle);
+      const preuve = b64u(crypto.getRandomValues(new Uint8Array(32))), maintenant = new Date(Date.now()).toISOString();
+      const tel: TelConfiance = { id: crypto.randomUUID().slice(0, 8), empreinte: await sha256Hex(preuve), nom: nomAppareil(req.headers.get("user-agent") || ""), depuis: maintenant, mailLe: maintenant, connexions: 0 };
+      noter(`${telConfianceDe(d) ? "changé" : "choisi"} : ${tel.nom}`);
+      d.telConfiance = tel;
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur. Réessaie dans un instant." }, 500);
+      return json({ ok: true, preuve, tel: { id: tel.id, nom: tel.nom, depuis: tel.depuis } });
+    }
+    if (body.op === "enlever") {
+      if (telConfianceDe(d)) { delete d.telConfiance; noter("enlevé"); }
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+      return json({ ok: true });
+    }
+    return json({ ok: false, reason: "Opération inconnue." }, 400);
   }
 
   if (action === "admin_export_backup") {

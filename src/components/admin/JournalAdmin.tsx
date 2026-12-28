@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { DB } from "@/lib/types";
+import TelConfiance from "./TelConfiance";
 import { adminClePC, adminEspace, adminEspaceAnalyse, adminEspaceCompresser, adminEspaceSupprimer, adminJournalAnnuler, adminVerrouAdmin, AnalyseEspace, EspaceServeur } from "@/lib/db";
 import { SUPA_URL } from "@/lib/supabase";
 import { premierDuMois } from "@/lib/premierDuMois";
@@ -430,6 +431,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
   return (
     <div className="space-y-4">
       <VerrouUrgence db={db} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} />
+      <TelConfiance tel={db.telConfiance} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} />
       <div className={`rounded-xl px-4 py-3 text-sm border ${heures <= 26 ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-300 text-red-800"}`}>
         💾 <strong>Dernière sauvegarde de ton PC :</strong>{" "}
         {derniere ? derniere.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" }) : "aucune depuis la mise en place du journal"}

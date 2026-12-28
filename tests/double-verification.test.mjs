@@ -372,3 +372,88 @@ test("vérifier une session ne dit pas quelles adresses sont celles d'un admin",
 test("Google Sheets ne reçoit ni mots de passe, ni accès admin, ni journal", () => {
   assert.equal((source.match(/fetch\(sheetsWebhook(Sync)?, \{/g) || []).length, (source.match(/JSON\.stringify\(pourSheets\(/g) || []).length);
 });
+
+// ─── 📱 Téléphone de confiance (propriétaire) ───
+const IPHONE = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" };
+const codeTel = () => mailsIntercepte().map((m) => String(m.subject).match(/téléphone de confiance : (\d{6})/)?.[1]).filter(Boolean).at(-1);
+const tel = (preuve, op, plus = {}, qui = PROPRIO) => appeler({ action: "admin_tel_confiance", email: qui.email, code: qui.code, trustToken: preuve, op, ...plus }, undefined, IPHONE);
+/** Se connecte, et dit quels mails de connexion sont partis */
+async function mailsDeConnexion(trustToken, telConfiance, entetes = IPHONE) {
+  etat.appelsExterieurs = [];
+  const r = await appeler({ action: "verify_membre", email: PROPRIO.email, code: PROPRIO.code, trustToken, telConfiance }, undefined, entetes);
+  assert.equal(r.json.ok, true, r.texte);
+  return mailsIntercepte().map((m) => String(m.subject)).filter((x) => /Connexion à ton compte|mail du mois/.test(x));
+}
+
+test("téléphone de confiance : choisi avec un code reçu par mail, puis un seul mail par mois ; les autres appareils préviennent toujours", async () => {
+  let preuve = await verifier(PROPRIO);
+  assert.equal((await mailsDeConnexion(preuve)).length, 1, "avant : un mail à chaque connexion");
+  assert.equal((await tel(preuve, "demander")).json.ok, true);
+  const envoye = mailsIntercepte().at(-1);
+  assert.ok(JSON.stringify(envoye).includes(PROPRIO.email) && !JSON.stringify(envoye).includes(ADMIN.email));
+  const code = codeTel();
+  assert.ok(!JSON.stringify(etat.base).includes(code), "le code n'est jamais écrit dans la base");
+  const fait = (await tel(preuve, "valider", { codeMail: code })).json;
+  assert.equal(fait.tel.nom, "iPhone");
+  assert.ok(!JSON.stringify(etat.base).includes(fait.preuve), "la base ne garde que l'empreinte");
+  assert.equal((await tel(preuve, "valider", { codeMail: code })).json.ok, false, "le code ne sert qu'une fois");
+  assert.ok(etat.base.adminJournal[0].actions[0].includes("Téléphone de confiance choisi : iPhone"));
+
+  for (let i = 0; i < 4; i++) { avancerHorloge(3 * J); assert.deepEqual(await mailsDeConnexion(preuve, fait.preuve), [], "aucun mail depuis ce téléphone"); }
+  assert.equal((await mailsDeConnexion(preuve, "x".repeat(43), {})).length, 1, "une fausse preuve ne fait pas taire le mail");
+  assert.equal((await mailsDeConnexion(preuve, undefined, { "user-agent": "Ordinateur" })).length, 1, "un autre appareil prévient tout de suite");
+  avancerHorloge(17 * J);
+  preuve = await verifier(PROPRIO); // (la double vérification, elle, revient toutes les deux semaines comme avant)
+  avancerHorloge(2 * J);
+  assert.deepEqual(await mailsDeConnexion(preuve, fait.preuve), ["📱 Ton iPhone de confiance : le mail du mois"]);
+  assert.match(JSON.stringify(mailsIntercepte()), /s'est connecté 5 fois/);
+  assert.deepEqual(await mailsDeConnexion(preuve, fait.preuve), [], "puis plus rien pendant un mois");
+  assert.ok(etat.base.adminLoginLog.length >= 8, "le journal garde toutes les connexions");
+});
+
+test("téléphone de confiance : il n'ouvre aucun accès, reste privé, et se change ou s'enlève", async () => {
+  const preuve = await verifier(PROPRIO);
+  // Le mauvais code : cinq essais, puis il en faut un nouveau
+  await tel(preuve, "demander");
+  const bon = codeTel(), faux = bon === "111111" ? "222222" : "111111";
+  for (let i = 0; i < 5; i++) assert.equal((await tel(preuve, "valider", { codeMail: faux })).json.ok, false);
+  assert.equal((await tel(preuve, "valider", { codeMail: bon })).json.ok, false, "après cinq essais, même le bon ne marche plus");
+  // Dix minutes, pas plus ; et un code de connexion ne marche pas à la place
+  await tel(preuve, "demander");
+  const vieux = codeTel(); avancerHorloge(11 * 60_000);
+  assert.equal((await tel(preuve, "valider", { codeMail: vieux })).json.ok, false);
+  await appeler({ action: "admin_tel_confiance", email: PROPRIO.email, code: PROPRIO.code, trustToken: preuve, op: "demander" }, undefined, { "user-agent": "Mozilla/5.0 (Linux; Android 15)" });
+  assert.match(JSON.stringify(mailsIntercepte().at(-1)), /choisir ce téléphone Android comme/);
+  await connexion(PROPRIO);
+  assert.equal((await tel(preuve, "valider", { codeMail: codeDuMail() })).json.ok, false);
+  assert.equal(etat.base.telConfiance, undefined);
+
+  await tel(preuve, "demander");
+  const premier = (await tel(preuve, "valider", { codeMail: codeTel() })).json;
+  // La preuve du téléphone ne remplace ni le mot de passe, ni le code par mail
+  assert.equal((await connexion(PROPRIO, { telConfiance: premier.preuve })).json.requires2FA, true);
+  assert.equal((await appeler({ action: "verify_membre", email: PROPRIO.email, code: "mauvais", telConfiance: premier.preuve })).json.ok, false);
+  assert.match((await admin(PROPRIO, "admin_fetch", { trustToken: premier.preuve })).json.reason, REFUS);
+  // Personne d'autre ne le voit ni ne le change
+  const sien = await verifier(ADMIN);
+  assert.equal((await tel(sien, "demander", {}, ADMIN)).status, 403);
+  assert.equal((await tel(sien, "enlever", {}, ADMIN)).status, 403);
+  const vueAutre = (await admin(ADMIN, "admin_fetch", { trustToken: sien })).json.data;
+  assert.equal(vueAutre.telConfiance, undefined);
+  await admin(ADMIN, "admin_save", { trustToken: sien, base: vueAutre, data: { ...structuredClone(vueAutre), quota: 72, telConfiance: { empreinte: "x" } } });
+  assert.equal(etat.base.quota, 72);
+  assert.equal(etat.base.telConfiance.id, premier.tel.id);
+  assert.deepEqual((await admin(PROPRIO, "admin_fetch", { trustToken: preuve })).json.data.telConfiance, premier.tel);
+  assert.ok(!(await admin(PROPRIO, "admin_export_backup", { trustToken: preuve })).texte.includes(etat.base.telConfiance.empreinte));
+  // Nouveau téléphone : l'ancien envoie de nouveau un mail
+  await tel(preuve, "demander");
+  const second = (await tel(preuve, "valider", { codeMail: codeTel() })).json;
+  assert.ok(etat.base.adminJournal[0].actions[0].includes("changé"));
+  assert.equal((await mailsDeConnexion(preuve, premier.preuve)).length, 1);
+  assert.deepEqual(await mailsDeConnexion(preuve, second.preuve), []);
+  // Enlevé : tout redevient comme avant
+  await tel(preuve, "enlever");
+  assert.equal(etat.base.telConfiance, undefined);
+  avancerHorloge(6 * 60_000);
+  assert.equal((await mailsDeConnexion(preuve, second.preuve)).length, 1);
+});
