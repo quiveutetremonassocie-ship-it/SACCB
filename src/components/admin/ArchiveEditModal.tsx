@@ -5,6 +5,7 @@ import { X, Trash2, Pencil, Check, ChevronDown, ChevronUp, Trophy, Users, FileTe
 import { DB, SeasonArchive, Tournoi, InscritTournoi, ReunionReport, Facture, binomeCourt, resultatSaisi, nomsCourtsUniques } from "@/lib/types";
 import { ChampsBinome, binomePropre } from "../ChampAdherent";
 import { premierDuMois } from "@/lib/premierDuMois";
+import { dateISO, parDate } from "@/lib/archivesSaison";
 
 export default function ArchiveEditModal({
   db,
@@ -408,7 +409,7 @@ export default function ArchiveEditModal({
                   </div>
 
                   {/* Liste */}
-                  {factures.slice().sort((a, b) => b.date.localeCompare(a.date)).map((f) => (
+                  {factures.slice().sort((a, b) => parDate(b, a)).map((f) => (
                     <div key={f.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -416,7 +417,7 @@ export default function ArchiveEditModal({
                           <div className="min-w-0">
                             <p className="font-medium text-slate-800 text-sm">{f.desc}</p>
                             <p className="text-xs text-slate-400">
-                              {premierDuMois(new Date(f.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}
+                              {dateISO(f.date) ? premierDuMois(new Date(dateISO(f.date) + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : f.date}
                             </p>
                             {f.files && f.files.length > 0 && (
                               <p className="text-[12.5px] text-slate-500 mt-1">

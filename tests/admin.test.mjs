@@ -124,7 +124,8 @@ test("Documents & PDF : les pages de l'admin et Documents & PDF utilisent le MÊ
 
 // ─── 🗂️ Changement de saison : plus rien n'est supprimé, documents des saisons précédentes ───
 const PM = await import(compiler("src/lib/premierDuMois.ts", "premier-du-mois.mjs"));
-compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`));
+compiler("src/lib/archivesSaison.ts", "archives-saison.mjs");
+compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/archivesSaison"`, `from "./archives-saison.mjs"`));
 const P = await import(compiler("src/lib/pdfAdmin.ts", "pdf-admin.mjs", (s) => s.replace(`from "@/lib/types"`, `from "./types-admin.mjs"`).replace(`from "@/lib/pdfDocuments"`, `from "./pdf-documents.mjs"`)));
 
 test("dates en français : « 1er » pour le premier du mois, rien d'autre ne change", () => {
@@ -185,6 +186,16 @@ test("site public : la photo des adhérents et les questions AG d'une saison arc
 
 // ─── 🗂️ Tout est archivé à sa place au changement de saison ───
 const A = await import(compiler("src/lib/archivesSaison.ts", "archives-saison.mjs"));
+
+test("dépenses notées à la française (15/10/2026) : rangées par vraie date, sans « Invalid Date » ni mois inversé", () => {
+  const l = [{ date: "02/12/2026" }, { date: "pas de date" }, { date: "2026-11-05" }, { date: "15/10/2026" }, { date: "1 janvier 2027" }];
+  assert.deepEqual([...l].sort(A.parDate).map((x) => x.date), ["15/10/2026", "2026-11-05", "02/12/2026", "1 janvier 2027", "pas de date"]);
+  assert.equal(A.dateISO("01/12/2026"), "2026-12-01"); // (jamais le 12 janvier)
+  for (const f of ["src/components/admin/ArchiveEditModal.tsx", "src/components/admin/ArchivesSaisons.tsx", "src/lib/pdfDocuments.ts"]) {
+    const code = fs.readFileSync(new URL("../" + f, import.meta.url), "utf8");
+    assert.ok(/sort\((parDate|\(a, b\) => parDate)/.test(code) && !/new Date\(f\.date\)/.test(code), f);
+  }
+});
 
 const baseSaison = () => ({
   y1: 2026, y2: 2027, reportPrecedent: 150,
@@ -311,14 +322,14 @@ test("affluence : saison d'août à juillet, moyenne par jour, jour le plus plei
   const e = AF.affluence(an, 2026);
   assert.deepEqual(e.extremes, { plein: "lundi", calme: "samedi" });
   assert.ok(e.mois.every((m, i) => i === 0 || m.i - e.mois[i - 1].i >= e.nbSemaines / 7), "les noms des mois ne se touchent pas");
-  compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (c) => c.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`));
+  compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (c) => c.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/archivesSaison"`, `from "./archives-saison.mjs"`));
   const { pdfAffluence } = await import(compiler("src/lib/pdfAffluence.ts", "pdf-affluence.mjs", (c) => c.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/pdfDocuments"`, `from "./pdf-documents.mjs"`).replace(`from "@/lib/affluence"`, `from "./affluence.mjs"`)));
   for (const [l, a] of [[deux, 2026], [deux, 2025], [an, 2026]]) { const b = Buffer.from(await pdfAffluence(l, a, { retour: true })); assert.equal(b.subarray(0, 5).toString(), "%PDF-"); assert.ok(b.length > 1500); if (process.env.VOIR_PDF) fs.writeFileSync(`${process.env.VOIR_PDF}-${a}-${l.length}.pdf`, b); }
 });
 
 // ─── 📄 Tous les documents en vrai PDF (l'iPhone n'ouvrait pas les pages à imprimer ni les fichiers Excel) ───
 test("documents : reçu, procuration, émargement, questions AG, bilan, liste des adhérents et QR codes sont de vrais fichiers PDF", async () => {
-  const Doc = await import(compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`)));
+  const Doc = await import(compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/archivesSaison"`, `from "./archives-saison.mjs"`)));
   const o = { retour: true };
   const estPdf = (b, quoi) => { const x = Buffer.from(b); assert.equal(x.subarray(0, 5).toString(), "%PDF-", quoi); assert.ok(x.length > 1500, quoi); };
   const membres = [{ nom: "Zoé Łukasz", type: "Etudiant", ok: true, email: "z@x.fr", paymentDate: "2026-09-10" }, { nom: "Paul Durand 🏸", type: "Adulte", ok: false }];

@@ -21,6 +21,9 @@ export function dateISO(texte: string | undefined | null): string | null {
   return null;
 }
 
+/** Range par date, quelle que soit l'écriture (les dépenses sont notées « 15/10/2026 ») ; date illisible → à la fin */
+export const parDate = (a: { date?: string }, b: { date?: string }) => (dateISO(a.date) ?? "9999").localeCompare(dateISO(b.date) ?? "9999");
+
 /** Passé = date lisible strictement avant aujourd'hui. Date illisible → on ne sait pas : on le garde dans la saison en cours. */
 export const estPasse = (texte: string | undefined | null, aujourdhui: string) => {
   const d = dateISO(texte);

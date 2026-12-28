@@ -6,7 +6,7 @@
 import { Archive, ChevronDown } from "lucide-react";
 import type { DB, SeasonArchive } from "@/lib/types";
 import { joueursCourts, lireResultat } from "@/lib/types";
-import { archivesTriees, dateISO } from "@/lib/archivesSaison";
+import { archivesTriees, dateISO, parDate } from "@/lib/archivesSaison";
 import { dbDeSaison, ouvrirQuestionsAg, ouvrirBilanFinancier, telechargerCommandeTshirts, telechargerTableurAdherents } from "@/lib/pdfAdmin";
 import { adminFactureFile } from "@/lib/db";
 import { BoutonTelecharger, type BoutonDocument } from "./DocumentsPdf";
@@ -42,7 +42,7 @@ const pl = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieu
 const euros = (n: number) => `${n.toLocaleString("fr-FR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} €`;
 const dateFr = (iso?: string) => {
   if (!iso) return "";
-  const d = new Date(iso.length === 10 ? iso + "T12:00:00" : iso);
+  const d = new Date(iso.length === 10 ? (dateISO(iso) ?? iso) + "T12:00:00" : iso);
   return isNaN(d.getTime()) ? iso : premierDuMois(d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }));
 };
 
@@ -114,7 +114,7 @@ function Partie({ db, a, p, onEmargement, acces }: { db: DB; a: SeasonArchive; p
   }
 
   if (p === "depenses") {
-    const f = [...(a.factures ?? [])].sort((x, y) => (x.date || "").localeCompare(y.date || ""));
+    const f = [...(a.factures ?? [])].sort(parDate);
     const total = f.reduce((s, x) => s + (x.montant || 0), 0);
     return (
       <>

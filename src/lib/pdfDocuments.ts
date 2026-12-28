@@ -4,6 +4,7 @@
 // photos / QR HelloAsso (.png), justificatifs (fichier d'origine), export Excel de « Sauvegarde & export ».
 import type { jsPDF as JsPDF } from "jspdf";
 import { premierDuMois } from "@/lib/premierDuMois";
+import { parDate } from "@/lib/archivesSaison";
 
 export const BLEU: [number, number, number] = [30, 58, 95];
 const BLEU_VIF: [number, number, number] = [37, 99, 235];
@@ -279,7 +280,7 @@ export async function pdfBilan(b: DonneesBilan, opts: OptionsPdf = {}) {
     });
     y = finY() + 9;
   };
-  const autres = [...(b.recettes ?? [])].sort((a, c) => a.date.localeCompare(c.date));
+  const autres = [...(b.recettes ?? [])].sort(parDate);
   const totalRecettes = b.adultes.recette + b.etudiants.recette + b.report + autres.reduce((s, r) => s + r.montant, 0);
   const totalDepenses = b.factures.reduce((s, f) => s + f.montant, 0);
   const solde = totalRecettes - totalDepenses;
@@ -306,7 +307,7 @@ export async function pdfBilan(b: DonneesBilan, opts: OptionsPdf = {}) {
   }
 
   titre("Dépenses");
-  const fact = [...b.factures].sort((a, c) => a.date.localeCompare(c.date));
+  const fact = [...b.factures].sort(parDate);
   tableau(["Date", "Désignation", "Montant"],
     fact.length ? fact.map((f) => [f.date, f.desc, euros(f.montant)]) : [["", "Aucune dépense enregistrée", ""]],
     ["TOTAL DÉPENSES", "", euros(totalDepenses)], ROUGE, { 0: 28 });
