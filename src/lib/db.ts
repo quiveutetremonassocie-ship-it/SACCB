@@ -1,4 +1,4 @@
-import { supabaseClient, SUPA_URL, SUPA_KEY, EDGE_FUNCTION_URL } from "./supabase";
+import { SUPA_URL, SUPA_KEY, EDGE_FUNCTION_URL } from "./supabase";
 import { DB, SeasonArchive, inscritsAvecNoms } from "./types";
 import { aReessayer } from "./interclubPage";
 import { jetonSession, enregistrerJetonSession, ficheSession, estCleSession, getMemberSession, remplacerMotDePasseGarde, CLE_ONGLET, type MemberSession } from "./useMemberSession";

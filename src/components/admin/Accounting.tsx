@@ -150,8 +150,8 @@ export default function Accounting({
     const { data, error } = await supabaseClient.storage
       .from(FACTURE_BUCKET)
       .createSignedUrl(path, 60 * 10);
-    if (error) {
-      alert("Impossible d'ouvrir le fichier : " + error.message);
+    if (error || !data) {
+      alert("Impossible d'ouvrir le fichier : " + (error?.message || "erreur"));
       return null;
     }
     return data.signedUrl;

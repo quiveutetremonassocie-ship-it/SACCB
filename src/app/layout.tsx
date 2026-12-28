@@ -3,6 +3,8 @@ import { SCRIPT_SAISON, SCRIPT_CHARGEMENT } from "@/lib/saison";
 import { Chargement } from "@/components/decor/Logo";
 import "./globals.css";
 
+const SERVEUR = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://*.supabase.co"; // notre serveur, et lui seul
+
 export const metadata: Metadata = {
   title: "Badminton Sainte-Adresse — SACCB | Association tous niveaux",
   description:
@@ -184,10 +186,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta httpEquiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()" />
         {/* Content-Security-Policy : limite les sources autorisées pour scripts/images/fetch.
             🔒 'unsafe-eval' seulement en développement (le site en ligne n'exécute jamais de code fabriqué à la volée) ;
-            polices hébergées sur le site (plus de Google Fonts) ; les liens http sont forcés en https. */}
+            polices hébergées sur le site (plus de Google Fonts) ; les liens http sont forcés en https.
+            Après la construction, scripts/csp.mjs y ajoute l'empreinte des petits scripts de chaque page : aucun autre ne s'exécute.
+            Le site ne parle qu'à NOTRE serveur Supabase (pas à un autre projet Supabase, qui servirait à sortir des données). */}
         <meta
           httpEquiv="Content-Security-Policy"
-          content={`default-src 'self'; script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co https://www.helloasso.com; connect-src 'self' https://*.supabase.co; worker-src 'self' blob:; frame-src https://www.google.com; form-action 'self' https://www.helloasso.com; base-uri 'self'; object-src 'none'; upgrade-insecure-requests;`}
+          content={`default-src 'self'; script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: ${SERVEUR} https://www.helloasso.com; connect-src 'self' ${SERVEUR}; worker-src 'self' blob:; frame-src https://www.google.com; form-action 'self' https://www.helloasso.com; base-uri 'self'; object-src 'none'; upgrade-insecure-requests;`}
         />
         <script
           type="application/ld+json"

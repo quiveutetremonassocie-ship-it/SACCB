@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { DB, QUOTA_DEFAULT, getEffectiveConfig, getEffectiveHoraires, getEffectivePrix } from "@/lib/types";
 import { emptyDB, fetchAdminDBByMember, fetchPublicDB, saveDBByMember, checkMemberSession, rendreMotDePasse, fetchPrivateActualites, trackView, membreInterne, type ProfilCompte, type AgendaAdherent, type QuestionAdherent } from "@/lib/db";
-import { supabaseClient } from "@/lib/supabase";
+import { oublierAncienneConnexion } from "@/lib/supabase";
 import ResetCodeLinkModal from "./modals/ResetCodeLinkModal";
 import { getMemberSession, clearMemberSession, setMemberSession as persistMemberSession, MemberSession } from "@/lib/useMemberSession";
 import Navbar from "./Navbar";
@@ -21,7 +21,6 @@ import Tournois from "./Tournois";
 import Inscription from "./Inscription";
 import Footer from "./Footer";
 import MemberLoginModal from "./modals/MemberLoginModal";
-import ResetPasswordModal from "./modals/ResetPasswordModal";
 // ⚡ L'admin et l'espace adhérent ne sont téléchargés que quand on les ouvre (site plus léger pour les visiteurs)
 const Chargement = () => (
   <div className="fixed inset-0 z-[2000] bg-slate-50/90 flex items-center justify-center text-slate-600 font-semibold" role="status">Chargement…</div>
@@ -63,7 +62,6 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   // 🔒 L'administration passe uniquement par /admin (code admin + vérification par mail).
   // L'ancienne connexion par mot de passe Supabase (accès direct à toute la base) est supprimée.
   const ouvrirAdmin = () => { window.location.href = "/admin"; };
-  const [resetOpen, setResetOpen] = useState(false);
   const [memberLoginOpen, setMemberLoginOpen] = useState(false);
   const [memberPanelOpen, setMemberPanelOpen] = useState(false);
   // 🔗 Endroit de l'espace adhérent à ouvrir directement (bouton d'une actu, lien ?ouvrir=…)
@@ -277,11 +275,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   useEffect(() => {
     refreshPublic();
     if (typeof window !== "undefined") {
-      const hash = window.location.hash;
-      if (hash.includes("type=recovery") && hash.includes("access_token")) {
-        supabaseClient.auth.getSession().then(() => setResetOpen(true));
-        return;
-      }
+      oublierAncienneConnexion();
       // Auto-ouverture de l'espace membre depuis un lien email (?member=1)
       // + auto-ouverture de la procuration AG via ?member=1&procuration=1
       const params = new URLSearchParams(window.location.search);
@@ -348,8 +342,6 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
 
   const onCloseAdmin = async () => {
     if (!isMemberAdmin) {
-      // Admin Supabase Auth : déconnexion complète
-      await supabaseClient.auth.signOut();
       setIsMemberAdmin(false);
       setSupabaseAdminEmail(undefined);
       setIsReadOnlyAdmin(false);
@@ -703,7 +695,6 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
         )}
       </FadeInSection>
 
-      <ResetPasswordModal open={resetOpen} onClose={() => setResetOpen(false)} />
       {codeResetLink && (
         <ResetCodeLinkModal
           email={codeResetLink.email}
