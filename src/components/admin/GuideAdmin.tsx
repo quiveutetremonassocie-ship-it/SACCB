@@ -30,7 +30,7 @@ export default function GuideAdmin() {
       >
         <div className="space-y-3 text-sm">
           <AutoItem icon={<Sparkles className="w-4 h-4 text-emerald-600" />} title="🏸 Sondage de la semaine"
-            desc="Dans « Sondages & AG », un bouton allume ou éteint le sondage en haut de la page d'accueil. Un nouveau part tout seul chaque dimanche à 9 h, avec les dates de la semaine et les horaires de Paramètres saison. Si la salle est fermée un jour, « Pas de séance » le retire." />
+            desc="Dans « Sondages & AG », un bouton allume ou éteint le sondage en haut de la page d'accueil. Un nouveau part tout seul chaque dimanche à 9 h, avec les dates de la semaine et les horaires de Paramètres saison. Si la salle est fermée un jour, « Pas de séance » le retire. « Ajouter une séance » en met une en plus, juste pour une date." />
           <AutoItem icon={<Compass className="w-4 h-4 text-indigo-600" />} title="🧭 Nouvelle admin : un menu, une page à la fois"
             desc="Le menu à gauche (ou ☰ sur téléphone) range tout par thème : Adhérents, Tournois, Communication, Trésorerie, Réglages. On voit une seule page à la fois et l'admin s'ouvre toujours sur le tableau de bord." />
           <AutoItem icon={<Sparkles className="w-4 h-4 text-amber-600" />} title="🏠 Tableau de bord"

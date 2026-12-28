@@ -417,12 +417,12 @@ export const adminMailsFetes = (adminEmail: string, adminCode: string, op: "voir
   appelServeur<{ destinataires?: number; mails?: MailFeteAdmin[] }>({ action: "admin_mails_fetes", adminEmail, adminCode, op, id, ...plus });
 
 // 🏸 Sondage de la semaine (« Qui vient jouer ? »)
-export type SeanceSondage = { id: string; date: string; heure: string; nb: number; passee: boolean; moi: boolean; noms?: string[]; fermee?: boolean };
+export type SeanceSondage = { id: string; date: string; heure: string; nb: number; passee: boolean; moi: boolean; noms?: string[]; fermee?: boolean; ajout?: boolean };
 export type SondageSemaine = { question: string; seances: SeanceSondage[] };
-export type SondageSemaineAdmin = SondageSemaine & { actif: boolean; jour: number; heure: number; passees: { id: string; date: string; nb: number }[] };
+export type SondageSemaineAdmin = SondageSemaine & { actif: boolean; jour: number; heure: number; plusTard?: { id: string; date: string; heure: string }[]; passees: { id: string; date: string; nb: number }[] };
 export const memberRepondreSondage = (moi: { email: string; membreId: string }, seance: string, oui: boolean) =>
   appelServeur<{ sondage?: SondageSemaine | null }>({ action: "sondage_repondre", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), seance, oui });
-export const adminSondageSemaine = (adminEmail: string, adminCode: string, op: "voir" | "regler", plus: { actif?: boolean; question?: string; jour?: number; heure?: number; date?: string; ferme?: boolean } = {}) =>
+export const adminSondageSemaine = (adminEmail: string, adminCode: string, op: "voir" | "regler" | "ajouter" | "enlever", plus: { actif?: boolean; question?: string; jour?: number; heure?: number; date?: string; ferme?: boolean; horaire?: string; id?: string } = {}) =>
   appelServeur<SondageSemaineAdmin>({ action: "admin_sondage_semaine", adminEmail, adminCode, op, ...plus });
 
 // 🤝 « Je cherche un partenaire » et ⏳ liste d'attente d'un tournoi complet

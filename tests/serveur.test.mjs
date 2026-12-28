@@ -959,6 +959,39 @@ test("alerte de connexion : le propriétaire reçoit un mail (à lui seul) à ch
   assert.ok(!JSON.stringify(etat.base).includes("Connexion à ton compte admin"), "pas enregistrée dans l'historique des mails");
 });
 
+test("alerte de connexion : pas de nouveau mail dans les 5 minutes du même appareil ; un autre appareil ou une autre adresse prévient tout de suite", async () => {
+  ajouterProprietaire();
+  etat.base.membres.push({ id: "m-proprio", nom: "Gabin Proprio", email: PROPRIO.email, tel: "0600000009", code: chiffrer("CodeMembreProprio"), type: "Adulte", ok: true, date: "2026-09-01" });
+  const co = async (ip, appareil, code = PROPRIO.code) => {
+    etat.appelsExterieurs = [];
+    const r = await appeler({ action: "verify_membre", email: PROPRIO.email, code }, ip, { "user-agent": appareil });
+    assert.equal(r.json?.isAdmin, true, r.texte);
+    return mailsIntercepte().filter((m) => JSON.stringify(m).includes("Connexion à ton compte admin")).length;
+  };
+  etat.mailsReussis = false;
+  assert.ok(await co("203.0.113.45", "iPhone") > 0);
+  assert.ok(await co("203.0.113.45", "iPhone") > 0, "mail pas parti (panne) : la connexion suivante réessaie");
+  etat.mailsReussis = true;
+  assert.equal(await co("203.0.113.45", "iPhone"), 1);
+  assert.equal(await co("203.0.113.45", "iPhone"), 0, "reconnecté tout de suite");
+  assert.equal(await co("203.0.113.45", "iPhone", "CodeMembreProprio"), 0, "par l'autre chemin aussi");
+  assert.equal(await co("203.0.113.45", "Ordinateur"), 1, "autre appareil");
+  assert.equal(await co("203.0.113.46", "iPhone"), 1, "autre adresse");
+  assert.equal(await co("203.0.113.45", "iPhone"), 0, "le premier appareil reste connu");
+  assert.equal(etat.base.adminLoginLog.filter((x) => x.email === PROPRIO.email).length, 8, "le journal garde toutes les connexions");
+  // Les cinq minutes comptent depuis le mail, pas depuis la dernière connexion
+  for (const x of etat.base.alertesConnexion) x.at = new Date(Date.parse(x.at) - 5 * 60_000).toISOString();
+  assert.equal(await co("203.0.113.45", "iPhone"), 1, "cinq minutes plus tard");
+  assert.equal(etat.base.alertesConnexion.length, 1, "les vieilles marques s'effacent");
+  // Personne ne voit ces marques, et un admin ne peut pas en fabriquer pour rester discret
+  const vue = (await appeler({ action: "admin_fetch", email: ADMIN.email, code: ADMIN.code })).json.data;
+  assert.equal(vue.alertesConnexion, undefined);
+  await appeler({ action: "admin_save", email: ADMIN.email, code: ADMIN.code, base: vue, data: { ...structuredClone(vue), quota: 71, alertesConnexion: [{ empreinte: "x", at: new Date().toISOString() }] } });
+  assert.equal(etat.base.quota, 71);
+  assert.ok(!JSON.stringify(etat.base.alertesConnexion).includes('"x"'));
+  etat.mailsReussis = false;
+});
+
 // ─── 🔗 Liens suspects et 🚫 expéditeurs bloqués du formulaire de contact ───
 
 const POURRIEL = { name: "Alexis Felten", email: "alexis.felten2391@probox.my.id", message: "Quels tarifs d'inscription ? Voir https://unpartage.online/fr/asso/saccb" };

@@ -226,7 +226,7 @@ async function oublierAppareils(d: Record<string, unknown>, email: string, garde
 }
 /** La base sans ce qui sert à reconnaître les appareils et le PC de sauvegarde (jamais dans l'admin ni dans une sauvegarde) */
 function sansAppareils(d: Record<string, unknown>): Record<string, unknown> {
-  const { twoFAPending: _codes, tfaTrusted: _appareils, clePC: _cle, ...reste } = d;
+  const { alertesConnexion: _alertes, twoFAPending: _codes, tfaTrusted: _appareils, clePC: _cle, ...reste } = d;
   return reste;
 }
 /** 6 chiffres tirés par le générateur sûr du système (Math.random se devine) */
@@ -1877,16 +1877,16 @@ function veillerSauvegardePC() {
 // 🔔 Alerte au propriétaire à chaque connexion admin réussie sur SON compte (envoyée à lui seul).
 // Pas d'enregistrement dans l'historique des mails (visible par les autres admins) : ses heures de connexion restent privées.
 // Best-effort : une panne d'envoi ne doit jamais empêcher la connexion.
-async function alerteConnexionProprietaire(ip: string, userAgent: string): Promise<void> {
+async function alerteConnexionProprietaire(ip: string, userAgent: string): Promise<boolean> {
   const brevoKey = Deno.env.get("BREVO_API_KEY");
-  if (!brevoKey) return;
+  if (!brevoKey) return false;
   const quand = new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "full", timeStyle: "short" });
   const heure = new Date().toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
   const appareil = String(userAgent || "inconnu").slice(0, 140);
   const adresse = ipMasquee(ip);
   const conduite = "Si ce n'est pas toi :\n1. Ouvre l'administration → Journal → clique sur « Verrouiller l'administration maintenant » (tu gardes l'accès, les autres sont coupés).\n2. Change ton code admin.\n3. Change le mot de passe de ta boîte mail.";
   try {
-    await sendBrevo(brevoKey, {
+    const envoi = await sendBrevo(brevoKey, {
       from: "SACCB <contact@saccb.fr>",
       to: [JOURNAL_PROPRIETAIRE],
       subject: `🔔 Connexion à ton compte admin SACCB (${heure})`,
@@ -1910,7 +1910,18 @@ async function alerteConnexionProprietaire(ip: string, userAgent: string): Promi
         <p style="font-size: 13px;"><a href="https://saccb.fr/admin/">https://saccb.fr/admin/</a></p>
       </div>`,
     });
-  } catch (e) { console.error("[alerte connexion propriétaire]", e); }
+    return envoi.ok;
+  } catch (e) { console.error("[alerte connexion propriétaire]", e); return false; }
+}
+// 🔕 Il se reconnecte dans les 5 minutes, du même appareil et au même endroit : pas de nouveau mail (demande de Gabin, 28/12/2026).
+// Tout autre appareil ou autre adresse prévient tout de suite, et le journal garde toutes les connexions.
+const SILENCE_CONNEXION_MS = 5 * 60_000;
+async function prevenirConnexionProprietaire(d: Record<string, unknown>, ip: string, userAgent: string): Promise<void> {
+  const recentes = (Array.isArray(d.alertesConnexion) ? d.alertesConnexion : []).filter(isPlainObject)
+    .filter((x) => { const age = Date.now() - Date.parse(String(x.at)); return age >= 0 && age < SILENCE_CONNEXION_MS; });
+  const empreinte = await sha256Hex((ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip) + "|" + userAgent);
+  if (recentes.some((x) => x.empreinte === empreinte)) return;
+  if (await alerteConnexionProprietaire(ip, userAgent)) d.alertesConnexion = [...recentes, { empreinte, at: new Date().toISOString() }]; // (mail pas parti : la prochaine connexion réessaie)
 }
 
 async function checkAdminAuth(
@@ -1979,7 +1990,7 @@ function sectionInterdite(d: Record<string, unknown>, email: string, section: st
   return s === undefined || s.includes(section) ? null : json({ ok: false, reason: "Ton compte admin n'a pas accès à cette partie." }, 403);
 }
 // 🔒 Tenu par le serveur seul : un admin ne peut ni l'effacer ni l'inventer, et une vieille sauvegarde ne le remplace pas
-const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "mailsFetes", "mailsFetesPartis", "sondageSemaine", "votesSemaine", "presencesSemaine", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
+const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "mailsFetes", "mailsFetesPartis", "sondageSemaine", "votesSemaine", "presencesSemaine", "alertesConnexion", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
 const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
 // Données sensibles et section d'admin requise pour les modifier
 const SECTION_DE_LA_CLE: Record<string, string> = {
@@ -2706,13 +2717,21 @@ function reglageSondage(d: Record<string, unknown>) {
     question: typeof r.question === "string" && r.question ? r.question : SONDAGE_QUESTION,
     jour: entier(r.jour, 6, 0), heure: entier(r.heure, 23, 9),
     fermes: (Array.isArray(r.fermes) ? r.fermes : []).map(String), // jours sans séance, retirés par le bureau (AAAA-MM-JJ)
+    // séances en plus, ajoutées par le bureau pour une seule date (l'heure en « HH:MM »)
+    ajouts: (Array.isArray(r.ajouts) ? r.ajouts : []).filter(isPlainObject).map((x) => ({ date: String(x.date), heure: String(x.heure) }))
+      .filter((x) => vraiJour(x.date) && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.heure)),
   };
 }
-/** Les séances de la semaine en cours : du dernier « dimanche 9 h » au suivant, dans l'ordre */
-function seancesSemaine(d: Record<string, unknown>): { id: string; date: string; heure: string }[] {
-  const r = reglageSondage(d), auj = aujourdhuiParis(new Date(Date.now()));
+const vraiJour = (iso: string) => { const t = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? Date.parse(iso + "T12:00:00Z") : NaN; return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === iso; };
+const minutesDe = (heure: string) => Number(heure.slice(0, 2)) * 60 + Number(heure.slice(3));
+/** Une séance en plus : son identifiant vient de sa date et de son heure, il ne bouge pas quand on en ajoute une autre */
+const seanceEnPlus = (x: { date: string; heure: string }) => ({ id: `${x.date}-a${x.heure.replace(":", "")}`, date: x.date, heure: x.heure.replace(/^0/, ""), ajout: true });
+type SeanceDuSondage = { id: string; date: string; heure: string; ajout?: boolean };
+/** Les séances de la semaine en cours (ou de celle du jour demandé) : du dernier « dimanche 9 h » au suivant, dans l'ordre */
+function seancesSemaine(d: Record<string, unknown>, auj = aujourdhuiParis(new Date(Date.now())), heure = heureParis()): SeanceDuSondage[] {
+  const r = reglageSondage(d);
   let recul = (numeroJour(auj) - r.jour + 7) % 7;
-  if (recul === 0 && heureParis() < r.heure) recul = 7;
+  if (recul === 0 && heure < r.heure) recul = 7;
   const debut = jourPlus(auj, -recul);
   const regles = (d.clubConfig as { horaires?: { jour?: unknown; heure?: unknown }[] } | undefined)?.horaires;
   const seances: { date: string; heure: string; minutes: number }[] = [];
@@ -2728,24 +2747,30 @@ function seancesSemaine(d: Record<string, unknown>): { id: string; date: string;
     });
   }
   const vus = new Map<string, number>(); // deux séances le même jour : « AAAA-MM-JJ » puis « AAAA-MM-JJ-2 »
-  return seances.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.minutes - b.minutes).map(({ date, heure }) => {
+  const dansLOrdre = (a: { date: string; minutes: number }, b: { date: string; minutes: number }) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.minutes - b.minutes;
+  const habituelles = seances.sort(dansLOrdre).map(({ date, heure, minutes }) => {
     const n = (vus.get(date) || 0) + 1;
     vus.set(date, n);
-    return { id: n > 1 ? `${date}-${n}` : date, date, heure };
+    return { id: n > 1 ? `${date}-${n}` : date, date, heure, minutes };
   });
+  // Les séances en plus de cette semaine. Celle du dimanche suivant se voit dès maintenant, et reste dans le nouveau sondage ce jour-là.
+  const enPlus = r.ajouts.map((x) => ({ ...seanceEnPlus(x), minutes: minutesDe(x.heure) }))
+    .filter((x) => x.date <= jourPlus(debut, 7) && (x.date > debut || (x.date === debut && x.minutes >= r.heure * 60)));
+  return [...habituelles, ...enPlus].sort(dansLOrdre).map(({ minutes: _m, ...s }) => s);
 }
 /** Ce qu'on affiche. Les noms seulement si noms = true (adhérents à jour et bureau) ; null : éteint, ou plus de séance jusqu'au prochain */
 function vueSondage(d: Record<string, unknown>, moi: Record<string, unknown> | undefined, noms: boolean, bureau = false) {
   const r = reglageSondage(d), auj = aujourdhuiParis(new Date(Date.now()));
-  const seances = seancesSemaine(d).filter((s) => bureau || !r.fermes.includes(s.date));
+  const sansSeance = (s: SeanceDuSondage) => !s.ajout && r.fermes.includes(s.date); // (« Pas de séance » retire la séance habituelle, pas celle ajoutée le même jour)
+  const seances = seancesSemaine(d).filter((s) => bureau || !sansSeance(s));
   if (!bureau && (!r.actif || !seances.some((s) => s.date >= auj))) return null;
   const aJour = new Map(listeDe(d, "membres").filter((m) => m.ok === true).map((m) => [String(m.id), String(m.nom || "")]));
   const votes = new Set(listeDe(d, "votesSemaine").map((v) => String(v.id)));
   return {
     question: r.question,
-    seances: seances.map((s) => {
+    seances: seances.map(({ ajout, ...s }) => {
       const ids = [...aJour.keys()].filter((id) => votes.has(`${s.id}|${id}`));
-      return { ...s, nb: ids.length, passee: s.date < auj, moi: !!moi && ids.includes(String(moi.id)), ...(noms ? { noms: ids.map((id) => aJour.get(id)!) } : {}), ...(bureau ? { fermee: r.fermes.includes(s.date) } : {}) };
+      return { ...s, nb: ids.length, passee: s.date < auj, moi: !!moi && ids.includes(String(moi.id)), ...(noms ? { noms: ids.map((id) => aJour.get(id)!) } : {}), ...(bureau ? { fermee: sansSeance({ ...s, ajout }), ajout: ajout === true } : {}) };
     }),
   };
 }
@@ -4555,6 +4580,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       if (needsRehash(adminCred.code)) { // ancien format → PBKDF2
         await migrateCodeIfNeeded(supabaseAdmin, currentData, { type: "adminCred", email, plainCode: code });
       }
+      // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte (après le code mail s'il est demandé)
+      if (email === JOURNAL_PROPRIETAIRE) await prevenirConnexionProprietaire(currentData, ip, req.headers.get("user-agent") || "");
       // 🔐 Log de connexion admin (audit trail, 50 dernières conservées)
       try {
         const log = ((currentData.adminLoginLog || []) as { email: string; date: string; ip?: string }[]);
@@ -4562,8 +4589,6 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         currentData.adminLoginLog = log.slice(0, 50);
         await saveDB(currentData);
       } catch { /* best-effort */ }
-      // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte (après le code mail s'il est demandé)
-      if (email === JOURNAL_PROPRIETAIRE) await alerteConnexionProprietaire(ip, req.headers.get("user-agent") || "");
       alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, email);
       // 👤 Admins = adhérents : si une fiche adhérent existe avec cet email, la session
       // prend son identité (nom, type, statut payé) — sinon identité « admin » minimale.
@@ -4626,7 +4651,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       } catch { /* best-effort */ }
     }
     // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte à l'administration
-    if (isAdmin && email === JOURNAL_PROPRIETAIRE) await alerteConnexionProprietaire(ip, req.headers.get("user-agent") || "");
+    if (isAdmin && email === JOURNAL_PROPRIETAIRE) await prevenirConnexionProprietaire(currentData, ip, req.headers.get("user-agent") || "");
     if (isAdmin) alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, email);
 
     if (isAdmin) {
@@ -5649,17 +5674,46 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       const apres = {
         actif: typeof body.actif === "boolean" ? body.actif : avant.actif,
         question: typeof body.question === "string" ? body.question.replace(/[<>]/g, "").trim().slice(0, 120) || SONDAGE_QUESTION : avant.question,
-        jour: nombre(body.jour, 6, avant.jour), heure: nombre(body.heure, 23, avant.heure), fermes,
+        jour: nombre(body.jour, 6, avant.jour), heure: nombre(body.heure, 23, avant.heure), fermes, ajouts: avant.ajouts,
       };
       d.sondageSemaine = apres;
       d.adminJournal = noterJournal(d.adminJournal, qui, ip, [`🏸 Sondage de la semaine ${apres.actif !== avant.actif ? (apres.actif ? "allumé" : "éteint") : "modifié"}`]);
       if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
     }
+    // Une séance en plus, pour une seule date ; et la retirer (les réponses restent : remise au même moment, elle les retrouve)
+    if (body.op === "ajouter" || body.op === "enlever") {
+      const avant = reglageSondage(d), auj = aujourdhuiParis(new Date(Date.now()));
+      let ajouts = avant.ajouts.filter((x) => x.date >= jourPlus(auj, -7)), ligne = "";
+      if (body.op === "ajouter") {
+        const date = String(body.date || ""), heure = String(body.horaire || "");
+        if (!vraiJour(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(heure)) return json({ ok: false, reason: "Choisis un jour et une heure." });
+        if (date < auj) return json({ ok: false, reason: "Ce jour est déjà passé." });
+        if (date > jourPlus(auj, 92)) return json({ ok: false, reason: "C'est trop loin : choisis un jour dans les trois mois." });
+        const nouvelle = seanceEnPlus({ date, heure });
+        const meme = seancesSemaine(d, date, 23).find((s) => s.date === date && s.heure === nouvelle.heure);
+        if (meme && !meme.ajout && avant.fermes.includes(date)) return json({ ok: false, reason: "Cette séance est déjà dans la liste : touche « Remettre »." });
+        if (meme || ajouts.some((x) => x.date === date && x.heure === heure)) return json({ ok: false, reason: "Il y a déjà une séance ce jour-là à cette heure." });
+        if (ajouts.length >= 20) return json({ ok: false, reason: "Il y a déjà 20 séances ajoutées. Retires-en une d'abord." });
+        ajouts = [...ajouts, { date, heure }];
+        ligne = `séance ajoutée, ${dateLongueFr(date)} à ${nouvelle.heure}`;
+      } else {
+        const x = ajouts.find((y) => seanceEnPlus(y).id === body.id);
+        ajouts = ajouts.filter((y) => y !== x);
+        if (x) ligne = `séance ajoutée retirée, ${dateLongueFr(x.date)} à ${seanceEnPlus(x).heure}`;
+      }
+      if (ligne) {
+        d.sondageSemaine = { ...avant, ajouts };
+        d.adminJournal = noterJournal(d.adminJournal, qui, ip, [`🏸 Sondage de la semaine : ${ligne}`]);
+        if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+      }
+    }
     const passees = { ...(isPlainObject(d.presencesSemaine) ? d.presencesSemaine : {}) } as Record<string, number>;
     for (const v of listeDe(d, "votesSemaine")) { const s = String(v.id).split("|")[0]; passees[s] = (passees[s] || 0) + 1; }
     const debut = seancesSemaine(d)[0]?.date ?? "";
-    const { fermes: _f, ...reglage } = reglageSondage(d);
-    return json({ ok: true, ...reglage, seances: vueSondage(d, undefined, true, true)!.seances,
+    const { fermes: _f, ajouts, ...reglage } = reglageSondage(d);
+    const seances = vueSondage(d, undefined, true, true)!.seances, auj = aujourdhuiParis(new Date(Date.now()));
+    return json({ ok: true, ...reglage, seances,
+      plusTard: ajouts.map(seanceEnPlus).filter((x) => x.date >= auj && !seances.some((s) => s.id === x.id)).sort((a, b) => (a.id < b.id ? -1 : 1)),
       passees: Object.entries(passees).filter(([s]) => s < debut).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 12).map(([s, nb]) => ({ id: s, date: s.slice(0, 10), nb })) });
   }
 

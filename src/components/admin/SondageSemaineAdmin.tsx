@@ -3,18 +3,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { adminSondageSemaine, type SondageSemaineAdmin as Donnees } from "@/lib/db";
 import { nomsCourtsUniques } from "@/lib/types";
-import { jourDeSeance } from "../SondageSemaine";
+import { jourDeSeance, listeDeNoms } from "../SondageSemaine";
 
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 
-/** 🏸 Sondage de la semaine : un bouton pour l'allumer ou l'éteindre, les réponses, et un jour à retirer si la salle est fermée */
+/** 🏸 Sondage de la semaine : un bouton pour l'allumer ou l'éteindre, les réponses, un jour à retirer si la salle est fermée, une séance en plus */
 export default function SondageSemaineAdmin({ adminEmail, adminCode, readOnly }: { adminEmail?: string; adminCode?: string; readOnly?: boolean }) {
   const [s, setS] = useState<Donnees | null>(null);
   const [question, setQuestion] = useState("");
   const [occupe, setOccupe] = useState(false);
   const [info, setInfo] = useState("");
 
-  const appeler = useCallback(async (op: "voir" | "regler", plus: Parameters<typeof adminSondageSemaine>[3] = {}) => {
+  const [ajout, setAjout] = useState<{ date: string; heure: string } | null>(null); // la séance en plus qu'on est en train de choisir
+
+  const appeler = useCallback(async (op: Parameters<typeof adminSondageSemaine>[2], plus: Parameters<typeof adminSondageSemaine>[3] = {}) => {
     if (!adminEmail || !adminCode) return false;
     setOccupe(true);
     const r = await adminSondageSemaine(adminEmail, adminCode, op, plus);
@@ -28,8 +30,14 @@ export default function SondageSemaineAdmin({ adminEmail, adminCode, readOnly }:
 
   const regler = async (plus: Parameters<typeof adminSondageSemaine>[3], texte: string) => { if (await appeler("regler", plus)) setInfo(texte); };
   const courts = nomsCourtsUniques((s?.seances ?? []).flatMap((x) => x.noms ?? []));
-  const mois = s?.seances[0]?.date.slice(0, 7);
   const bloque = occupe || readOnly;
+  const jourLocal = (plus: number) => { const j = new Date(); j.setDate(j.getDate() + plus); return j.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }); };
+  const ajouter = async () => {
+    if (!ajout || !(await appeler("ajouter", { date: ajout.date, horaire: ajout.heure }))) return;
+    setInfo(`${jourDeSeance(ajout.date)} à ${ajout.heure} : la séance est ajoutée.`);
+    setAjout(null);
+  };
+  const enlever = async (x: { id: string; date: string }) => { if (await appeler("enlever", { id: x.id })) setInfo(`La séance ajoutée ${jourDeSeance(x.date).toLowerCase()} est retirée.`); };
 
   return (
     <section className="rounded-2xl bg-clair p-4 mb-4" aria-labelledby="titre-sondage-semaine">
@@ -51,15 +59,17 @@ export default function SondageSemaineAdmin({ adminEmail, adminCode, readOnly }:
         <>
           <ul className="mt-3 space-y-2">
             {s.seances.map((x) => {
-              const jour = jourDeSeance(x.date, x.date.slice(0, 7) !== mois);
+              const jour = jourDeSeance(x.date);
               return (
                 <li key={x.id} className="bg-white rounded-2xl px-4 py-3">
-                  <div className="flex items-baseline justify-between gap-3 text-encre">
-                    <p className={`font-bold ${x.fermee ? "line-through opacity-70" : ""}`}>{jour} <span className="font-normal">{x.heure}</span></p>
-                    {!x.fermee && <p className="shrink-0 font-bold">{x.nb} personne{x.nb > 1 ? "s" : ""}</p>}
-                  </div>
-                  {!x.fermee && !!x.noms?.length && <p className="text-sm text-slate-600">{x.noms.map((n) => courts.get(n.trim()) ?? n).join(", ")}</p>}
-                  {!x.passee && !readOnly && (
+                  <p className={`font-bold text-encre ${x.fermee ? "line-through opacity-70" : ""}`}>{jour} <span className="font-normal">{x.heure}</span></p>
+                  {!x.fermee && <p className="text-encre"><b>{x.nb} personne{x.nb > 1 ? "s" : ""}</b>{!!x.noms?.length && <span className="text-slate-600"> : {listeDeNoms(x.noms, courts)}</span>}</p>}
+                  {!x.passee && !readOnly && x.ajout && (
+                    <button type="button" disabled={bloque} className="min-h-[44px] -mb-2 font-semibold text-fort underline underline-offset-4" onClick={() => enlever(x)}>
+                      Retirer cette séance en plus<span className="sr-only"> {jour} {x.heure}</span>
+                    </button>
+                  )}
+                  {!x.passee && !readOnly && !x.ajout && (
                     <button type="button" disabled={bloque} className="min-h-[44px] -mb-2 font-semibold text-fort underline underline-offset-4"
                       onClick={() => regler({ date: x.date, ferme: !x.fermee }, x.fermee ? `${jour} est de nouveau dans le sondage.` : `${jour} n'est plus dans le sondage. Les réponses sont gardées.`)}>
                       {x.fermee ? "Remettre" : "Pas de séance"}<span className="sr-only"> {jour}</span>
@@ -70,6 +80,40 @@ export default function SondageSemaineAdmin({ adminEmail, adminCode, readOnly }:
             })}
           </ul>
           {s.seances.length === 0 && <p className="mt-3 text-encre">Aucun jour trouvé : écris les jours (« Lundi », « Jeudi »…) dans Paramètres saison → horaires.</p>}
+
+          {!!s.plusTard?.length && (
+            <div className="mt-3">
+              <p className="font-semibold text-encre">Séances en plus, les semaines d&apos;après</p>
+              <ul className="mt-1 space-y-2">
+                {s.plusTard.map((x) => (
+                  <li key={x.id} className="bg-white rounded-2xl px-4 py-2 flex flex-wrap items-center justify-between gap-x-3 text-encre">
+                    <p className="font-bold">{jourDeSeance(x.date)} <span className="font-normal">{x.heure}</span></p>
+                    {!readOnly && <button type="button" disabled={bloque} className="min-h-[44px] font-semibold text-fort underline underline-offset-4" onClick={() => enlever(x)}>Retirer<span className="sr-only"> {jourDeSeance(x.date)} {x.heure}</span></button>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {!readOnly && (ajout ? (
+            <form className="mt-3 bg-white rounded-2xl px-4 py-3" onSubmit={(e) => { e.preventDefault(); ajouter(); }}>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <label className="font-semibold text-encre">Le jour
+                  <input type="date" className="input w-full mt-1" required min={jourLocal(0)} max={jourLocal(90)} value={ajout.date} onChange={(e) => setAjout({ ...ajout, date: e.target.value })} />
+                </label>
+                <label className="font-semibold text-encre">L&apos;heure
+                  <input type="time" className="input w-full mt-1" required value={ajout.heure} onChange={(e) => setAjout({ ...ajout, heure: e.target.value.slice(0, 5) })} />
+                </label>
+              </div>
+              <p className="text-sm text-slate-600 mt-2">Juste pour cette date : les horaires du club ne changent pas.</p>
+              <div className="flex flex-wrap gap-2 mt-3">
+                <button type="submit" className="btn-primary" disabled={bloque || !ajout.date || !ajout.heure}>Ajouter la séance</button>
+                <button type="button" className="min-h-[44px] px-4 font-semibold text-fort underline underline-offset-4" onClick={() => setAjout(null)}>Annuler</button>
+              </div>
+            </form>
+          ) : (
+            <button type="button" disabled={bloque} className="mt-3 w-full min-h-[48px] rounded-2xl border-2 border-dashed border-fort bg-white font-semibold text-fort disabled:opacity-60" onClick={() => { setInfo(""); setAjout({ date: "", heure: "18:30" }); }}>+ Ajouter une séance</button>
+          ))}
 
           <details className="mt-3">
             <summary className="cursor-pointer min-h-[44px] flex items-center font-semibold text-fort underline underline-offset-4">Réglages et semaines passées</summary>
@@ -93,7 +137,7 @@ export default function SondageSemaineAdmin({ adminEmail, adminCode, readOnly }:
             <p className="text-sm text-slate-600 mt-3">Les jours et les heures viennent de Paramètres saison → horaires.</p>
             {s.passees.length > 0 && (
               <ul className="mt-3 text-encre">
-                {s.passees.map((x) => <li key={x.id}>{jourDeSeance(x.date, true)} : <b>{x.nb}</b></li>)}
+                {s.passees.map((x) => <li key={x.id}>{jourDeSeance(x.date)} : <b>{x.nb}</b></li>)}
               </ul>
             )}
           </details>

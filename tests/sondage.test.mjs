@@ -139,6 +139,51 @@ test("salle fermée un jour : retiré du sondage, remis ensuite, les réponses s
   });
 });
 
+test("une séance en plus, juste pour une date : on y répond, on la retire, on la remet, les autres réponses ne bougent pas", async () => {
+  await a(LUNDI, async () => {
+    await repondre("Lea", "2026-12-31");
+    const ajouter = (date, horaire) => admin("ajouter", { date, horaire });
+    let vue = await ajouter("2026-12-30", "19:00");
+    assert.deepEqual(vue.seances.map((x) => [x.id, x.ajout]), [["2026-12-28", false], ["2026-12-30-a1900", true], ["2026-12-31", false], ["2027-01-02", false]]);
+    await ajouter("2026-12-31", "09:30"); // même jour que la séance habituelle, mais avant : la réponse de Léa reste sur la bonne
+    assert.deepEqual(jours(await public_()), ["2026-12-28 18:30", "2026-12-30 19:00", "2026-12-31 9:30", "2026-12-31 18:30", "2027-01-02 17:30"]);
+    assert.deepEqual((await repondre("Tom", "2026-12-30-a1900")).sondage.seances.map((x) => x.nb), [0, 1, 0, 1, 0]);
+    assert.ok(!JSON.stringify(await public_()).includes("ajout"));
+    // « Pas de séance » le 31 retire celle de 18 h 30, pas celle qu'on vient d'ajouter : c'est comme ça qu'on déplace une séance
+    await admin("regler", { date: "2026-12-31", ferme: true });
+    assert.deepEqual(jours(await public_()), ["2026-12-28 18:30", "2026-12-30 19:00", "2026-12-31 9:30", "2027-01-02 17:30"]);
+    vue = await admin("enlever", { id: "2026-12-30-a1900" });
+    assert.equal(vue.seances.length, 4);
+    assert.equal((await repondre("Lea", "2026-12-30-a1900")).ok, false);
+    await ajouter("2026-12-30", "19:00");
+    assert.equal((await public_()).seances[1].nb, 1, "remise : la réponse de Tom est toujours là");
+    // Refusé, avec une phrase claire
+    for (const [date, horaire, dit] of [["2026-12-27", "18:00", /passé/], ["2027-05-01", "18:00", /trois mois/], ["2026-12-30", "19:00", /déjà une séance/], ["2027-01-02", "17:30", /déjà une séance/], ["2027-01-11", "18:30", /déjà une séance/], ["2026-12-31", "18:30", /Remettre/], ["2027-02-31", "18:00", /Choisis/], ["", "18:00", /Choisis/], ["2026-12-30", "25:00", /Choisis/], ["2026-12-30", "<b>", /Choisis/]]) {
+      const r = await ajouter(date, horaire);
+      assert.equal(r.ok, false, `${date} ${horaire}`); assert.match(r.reason, dit);
+    }
+    assert.equal((await appeler({ action: "admin_sondage_semaine", ...qui("Lea"), op: "ajouter", date: "2026-12-29", horaire: "18:00" })).json.ok, false, "un adhérent ne peut pas");
+  });
+  assert.ok(etat.base.adminJournal.some((j) => j.actions.some((x) => x.includes("séance ajoutée, mercredi 30 décembre à 19:00"))));
+  assert.equal(etat.base.clubConfig?.horaires?.some((h) => /Mercredi/i.test(h.jour)) ?? false, false, "les horaires du club ne changent pas");
+  // La semaine d'après, tout revient aux horaires normaux
+  assert.deepEqual(jours(await a("2027-01-04T12:00:00+01:00", () => public_())), ["2027-01-04 18:30", "2027-01-07 18:30", "2027-01-09 17:30"]);
+});
+
+test("une séance en plus pour plus tard arrive dans sa semaine ; celle du dimanche se voit avant le dimanche", async () => {
+  await a(LUNDI, async () => {
+    const vue = await admin("ajouter", { date: "2027-01-13", horaire: "20:00" });
+    assert.deepEqual(vue.plusTard.map((x) => [x.id, x.heure]), [["2027-01-13-a2000", "20:00"]]);
+    assert.equal((await public_()).seances.length, 3);
+    await admin("ajouter", { date: "2027-01-03", horaire: "14:00" });
+    assert.equal((await repondre("Lea", "2027-01-03-a1400")).ok, true);
+    await admin("regler", { question: "Qui vient ?" });
+    assert.equal(etat.base.sondageSemaine.ajouts.length, 2, "changer un réglage garde les séances ajoutées");
+  });
+  for (const quand of ["2027-01-03T08:00:00+01:00", "2027-01-03T10:00:00+01:00"]) assert.equal((await a(quand, () => public_())).seances.find((x) => x.id === "2027-01-03-a1400")?.nb, 1, quand);
+  assert.deepEqual(jours(await a("2027-01-11T12:00:00+01:00", () => public_())), ["2027-01-11 18:30", "2027-01-13 20:00", "2027-01-14 18:30", "2027-01-16 17:30"]);
+});
+
 test("la question se change ; vide, elle redevient celle d'origine ; jamais de balise", async () => {
   await a(LUNDI, async () => {
     assert.equal((await admin("regler", { question: "Qui joue <b>ce soir</b> ?" })).question, "Qui joue bce soir/b ?");
@@ -176,6 +221,8 @@ test("à l'écran : à la place des horaires, et l'interrupteur est dans « Sond
   const s = lire("src/components/SondageSemaine.tsx");
   assert.ok(s.includes("useState(false)") && s.includes('{noms && s.noms && <p className="qui">'), "les prénoms restent cachés tant qu'on n'a pas cliqué");
   assert.ok(s.includes('"Cacher les prénoms" : "Voir qui vient"'), "un bouton montre qui vient");
+  assert.ok(s.includes('weekday: "long", day: "numeric", month: "long"'), "le mois est écrit à chaque fois");
+  assert.ok(lire("src/components/admin/SondageSemaineAdmin.tsx").includes("+ Ajouter une séance"));
   assert.ok(lire("src/components/admin/EngagementAdmin.tsx").includes("<SondageSemaineAdmin"));
   assert.ok(lire("src/app/politique-confidentialite/page.tsx").includes("sondage de la semaine"));
 });

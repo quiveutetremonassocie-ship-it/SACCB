@@ -5,12 +5,14 @@ import type { MemberSession } from "@/lib/useMemberSession";
 import { memberRepondreSondage, type SondageSemaine as Sondage } from "@/lib/db";
 import { nomsCourtsUniques } from "@/lib/types";
 
-/** « 2026-12-31 » → « Jeudi 31 », avec le mois quand on en change dans la semaine : « Samedi 2 janvier » */
-export function jourDeSeance(date: string, avecMois: boolean): string {
-  const d = new Date(`${date}T12:00:00`);
-  const t = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", ...(avecMois ? { month: "long" } : {}) }).replace(/ 1( |$)/, " 1er$1");
+/** « 2026-12-31 » → « Jeudi 31 décembre » */
+export function jourDeSeance(date: string): string {
+  const t = new Date(`${date}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }).replace(" 1 ", " 1er ");
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
+
+/** « Louis G., Emma R. » : le nom reste collé à son initiale en fin de ligne */
+export const listeDeNoms = (noms: string[], courts: Map<string, string>) => noms.map((n) => (courts.get(n.trim()) ?? n).replace(/ /g, "\u00a0")).join(", ");
 
 /** 🏸 Sondage de la semaine : à la place des horaires de l'accueil, quand le bureau l'a allumé (Admin → Sondages & AG) */
 export default function SondageSemaine({ sondage, session, onSondage, onConnexion }: {
@@ -25,7 +27,6 @@ export default function SondageSemaine({ sondage, session, onSondage, onConnexio
   const { seances } = sondage;
   const peutRepondre = session?.paid === true;
   const max = Math.max(1, ...seances.map((s) => s.nb));
-  const premierMois = seances[0]?.date.slice(0, 7);
   const courts = nomsCourtsUniques(seances.flatMap((s) => s.noms ?? []));
 
   async function repondre(id: string, oui: boolean, jour: string) {
@@ -43,7 +44,7 @@ export default function SondageSemaine({ sondage, session, onSondage, onConnexio
       <h2 id="titre-sondage">{sondage.question}</h2>
       <ul>
         {seances.map((s) => {
-          const jour = jourDeSeance(s.date, s.date.slice(0, 7) !== premierMois);
+          const jour = jourDeSeance(s.date);
           const ligne = (
             <>
               <span className="coche" aria-hidden="true">{s.moi ? "✓" : ""}</span>
@@ -58,7 +59,7 @@ export default function SondageSemaine({ sondage, session, onSondage, onConnexio
                 ? <button type="button" className="jour" aria-pressed={s.moi} aria-busy={envoi === s.id} onClick={() => repondre(s.id, !s.moi, jour)}>{ligne}</button>
                 : <div className="jour">{ligne}</div>}
               {/* Qui sera là : au clic sur « Voir qui vient » (le serveur n'envoie les noms qu'aux adhérents à jour) */}
-              {noms && s.noms && <p className="qui">{s.noms.length ? s.noms.map((n) => courts.get(n.trim()) ?? n).join(", ") : "Personne pour le moment"}</p>}
+              {noms && s.noms && <p className="qui">{s.noms.length ? listeDeNoms(s.noms, courts) : "Personne pour le moment"}</p>}
             </li>
           );
         })}
