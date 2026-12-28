@@ -414,7 +414,7 @@ export default function TshirtAdmin({
         <label className="text-xs uppercase tracking-widest text-sky-800 font-semibold mb-2 block">📅 Date limite des commandes (facultatif)</label>
         <div className="flex gap-2 items-center flex-wrap">
           <input
-            type="date"
+            type="date" aria-label="Date limite des commandes"
             value={limiteInput}
             onChange={(e) => setLimiteInput(e.target.value)}
             disabled={readOnly}

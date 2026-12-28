@@ -947,7 +947,7 @@ ${detail}`} className="inline-block text-[12px] px-1.5 py-0.5 rounded mt-0.5 cur
                   {m.photoConsent === true ? (
                     <span className="flex items-center gap-1 text-violet-600 text-xs"><Camera className="w-3 h-3" /> Oui</span>
                   ) : (
-                    <span className="flex items-center gap-1 text-orange-400 text-xs"><CameraOff className="w-3 h-3" /> Non</span>
+                    <span className="flex items-center gap-1 text-orange-800 text-xs"><CameraOff className="w-3 h-3" /> Non</span>
                   )}
                 </td>
                 <td className="px-2 py-3">

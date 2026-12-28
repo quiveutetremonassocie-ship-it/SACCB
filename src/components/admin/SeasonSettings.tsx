@@ -387,7 +387,7 @@ export default function SeasonSettings({
       <div className="mb-3">
         <label className="text-xs uppercase tracking-widest text-slate-400 mb-1 block">Places disponibles</label>
         <div className="flex items-center gap-3">
-          <input type="number" className="input flex-1" value={quota} min={db.membres.length} onChange={(e) => setQuota(Number(e.target.value))} disabled={readOnly} />
+          <input type="number" aria-label="Places disponibles" className="input flex-1" value={quota} min={db.membres.length} onChange={(e) => setQuota(Number(e.target.value))} disabled={readOnly} />
           <span className="text-slate-400 text-sm whitespace-nowrap">{db.membres.length} / {quota} inscrits</span>
         </div>
         {db.membres.length >= currentQuota && (
@@ -401,7 +401,7 @@ export default function SeasonSettings({
         <label className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex items-center gap-1">
           📅 Date limite d&apos;inscription
         </label>
-        <input type="date" className="input w-full" value={inscCloseDate} onChange={(e) => setInscCloseDate(e.target.value)} disabled={readOnly} />
+        <input type="date" aria-label="Date de fermeture des inscriptions" className="input w-full" value={inscCloseDate} onChange={(e) => setInscCloseDate(e.target.value)} disabled={readOnly} />
         <p className="text-xs text-slate-400 mt-1">Rappel automatique aux non-payés 30, 15, 5 et 1 jour avant. Le lendemain, les inscriptions se ferment et les non-payés passent dans « Anciens membres ».</p>
       </div>
 

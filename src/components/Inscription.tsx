@@ -391,7 +391,8 @@ export default function Inscription({
           id="formulaire-inscription"
           className={`grid transition-[grid-template-rows] duration-500 ease-out scroll-mt-24 ${deroule || done || !db.insc_open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
         >
-        <div className="overflow-hidden">
+        {/* (replié : ni le clavier ni un lecteur d'écran n'y entrent) */}
+        <div className="overflow-hidden" inert={!(deroule || done || !db.insc_open)}>
         <div className="bg-white rounded-[34px] p-5 sm:p-10 max-w-3xl mx-auto">
           {/* Barre de progression (inutile quand on ne peut pas s'inscrire) */}
           {db.insc_open && <div className="mb-6">
@@ -565,6 +566,7 @@ export default function Inscription({
                         />
                       </div>
                       <select
+                        aria-label="Catégorie et tarif"
                         className="input w-full"
                         value={p.type}
                         onChange={e => updatePersonne(idx, "type", e.target.value as PersonType)}

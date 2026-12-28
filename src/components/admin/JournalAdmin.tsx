@@ -449,7 +449,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input className="input w-full !pl-9 !text-sm" placeholder="Rechercher (nom d'adhérent, facture, tournoi…)" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <select className="input !text-sm w-auto" value={qui} onChange={(e) => setQui(e.target.value)}>
+        <select className="input !text-sm w-auto" aria-label="Filtrer par admin" value={qui} onChange={(e) => setQui(e.target.value)}>
           <option value="">Tous les admins</option>
           {admins.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>

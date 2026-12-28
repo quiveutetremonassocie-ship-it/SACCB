@@ -690,9 +690,9 @@ export default function TournoisAdmin({
             </div>
             <div>
               <label className="text-xs text-slate-400 mb-1 block">Date limite d&apos;inscription</label>
-              <input className="input" type="date" value={dateLimit} onChange={(e) => setDateLimit(e.target.value)} />
+              <input className="input" type="date" aria-label="Date limite d'inscription" value={dateLimit} onChange={(e) => setDateLimit(e.target.value)} />
             </div>
-            <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
+            <select className="input" aria-label="Type de double" value={type} onChange={(e) => setType(e.target.value)}>
               <option value="">Type de double (optionnel)</option>
               <option value="Mixte">👫 Double Mixte</option>
               <option value="Hommes">👬 Double Hommes</option>
