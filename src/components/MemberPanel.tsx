@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, MessageCircle, UserCircle2, Trophy, KeyRound, Mail, Eye, EyeOff, RefreshCw, ChevronDown, ChevronUp, X, Star, Bell, BellOff, FileSignature, ShieldCheck, ArrowRight, HelpCircle } from "lucide-react";
+import { LogOut, MessageCircle, UserCircle2, Trophy, KeyRound, Mail, Eye, EyeOff, RefreshCw, ChevronDown, ChevronUp, X, Star, Bell, BellOff, FileSignature, ShieldCheck, ArrowRight, HelpCircle, Smartphone } from "lucide-react";
 import confetti from "canvas-confetti";
 import Link from "next/link";
 import TshirtOrderForm from "./TshirtOrderForm";
@@ -20,6 +20,7 @@ import TournoisInternes from "./TournoisInternes";
 import MonParcours from "./MonParcours";
 import { membreInterne, type ProfilCompte } from "@/lib/db";
 import ChoixPersonne from "./ChoixPersonne";
+import { useTelephoneSansIcone } from "./GuideTelephone";
 import { premierDuMois } from "@/lib/premierDuMois";
 
 export default function MemberPanel({
@@ -142,6 +143,7 @@ export default function MemberPanel({
       setTournoiEnDirect(direct);
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const telSansIcone = useTelephoneSansIcone();
   const [reportsModalOpen, setReportsModalOpen] = useState(false);
   const [officialDocsModalOpen, setOfficialDocsModalOpen] = useState(false);
   // 🚪 État : ce membre a-t-il dit "je ne renouvelle pas pour cette saison" ?
@@ -813,6 +815,13 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
               </div>
               <div className="flex flex-col">
                 <p className="text-xs uppercase tracking-widest text-slate-400 mb-3">Raccourcis</p>
+        {/* 📱 Seulement sur un téléphone, et tant que le site n'est pas ouvert depuis l'icône */}
+        {telSansIcone && (
+          <a href="/faq/#telephone" className="w-full mb-3 min-h-[48px] flex items-center justify-center gap-2 bg-clair text-encre font-semibold rounded-xl px-4 py-2.5 text-center">
+            <Smartphone className="w-5 h-5 shrink-0 text-fort" aria-hidden="true" />
+            Mettre SACCB sur mon téléphone
+          </a>
+        )}
         {/* WhatsApp — uniquement pour les membres ayant payé */}
         {whatsappLink && session.paid === true ? (
           <a

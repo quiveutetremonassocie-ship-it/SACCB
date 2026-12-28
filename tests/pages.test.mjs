@@ -173,3 +173,14 @@ test("politique de confidentialité : mesure Brevo, demandes et adresses de réo
   const p = lire("src/app/politique-confidentialite/page.tsx");
   for (const t of ["Brevo mesure si les mails du club sont ouverts", "Demande d&apos;inscription :", "Me prévenir à la réouverture"]) assert.ok(p.includes(t), t);
 });
+
+test("📱 guide « Mettre SACCB sur mon téléphone » : à la place du texte d'origine de l'Aide, jamais à la place d'une réponse réécrite par le bureau", () => {
+  const lis = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  const serveur = lis("supabase/functions/public-api/index.ts"), guide = lis("src/components/GuideTelephone.tsx"), aide = lis("src/components/FAQ.tsx");
+  const id = guide.match(/QUESTION_TELEPHONE = "([^"]+)"/)[1], debut = guide.match(/startsWith\("([^"]+)"\)/)[1];
+  const question = serveur.slice(serveur.indexOf(`id: "${id}"`), serveur.indexOf(`id: "${id}"`) + 400);
+  assert.ok(question.includes(`answer: "${debut}`), "le guide reconnaît bien la réponse d'origine");
+  assert.match(aide, /texteDorigine\(item\.answer\)/);
+  assert.match(aide, /hash !== "#telephone"/);
+  assert.match(lis("src/components/MemberPanel.tsx"), /telSansIcone && \([\s\S]{0,60}href="\/faq\/#telephone"/);
+});

@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronUp, Search, MessageCircleQuestion, Send, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import type { FaqItem } from "@/lib/types";
 import type { MemberSession } from "@/lib/useMemberSession";
 import { memberAskFaqQuestion } from "@/lib/db";
 import { Vague } from "./decor/Paysage";
+import GuideTelephone, { QUESTION_TELEPHONE, texteDorigine } from "./GuideTelephone";
 
 export default function FAQ({
   items,
@@ -31,6 +32,15 @@ export default function FAQ({
       return (a.question || "").localeCompare(b.question || "");
     });
   }, [items]);
+
+  // Lien direct saccb.fr/faq/#telephone (à envoyer aux adhérents) : la question s'ouvre toute seule
+  const charge = sorted.some((i) => i.id === QUESTION_TELEPHONE);
+  useEffect(() => {
+    if (mode !== "full" || !charge || window.location.hash !== "#telephone") return;
+    setOpenId(QUESTION_TELEPHONE);
+    const t = setTimeout(() => document.getElementById("telephone")?.scrollIntoView({ block: "start" }), 150);
+    return () => clearTimeout(t);
+  }, [mode, charge]);
 
   // Catégories uniques
   const categories = useMemo(() => {
@@ -110,7 +120,8 @@ export default function FAQ({
               return (
                 <div
                   key={item.id}
-                  className={`${mode === "full" ? "bg-white" : "bg-clair"} rounded-3xl overflow-hidden`}
+                  id={item.id === QUESTION_TELEPHONE && mode === "full" ? "telephone" : undefined}
+                  className={`${mode === "full" ? "bg-white" : "bg-clair"} rounded-3xl overflow-hidden scroll-mt-28`}
                 >
                   <button
                     onClick={() => setOpenId(isOpen ? null : item.id)}
@@ -124,7 +135,9 @@ export default function FAQ({
                   </button>
                   {isOpen && (
                     <div className="px-6 pb-6">
-                      <p className="text-lg leading-relaxed whitespace-pre-wrap">{item.answer}</p>
+                      {item.id === QUESTION_TELEPHONE && mode === "full" && texteDorigine(item.answer)
+                        ? <GuideTelephone />
+                        : <p className="text-lg leading-relaxed whitespace-pre-wrap">{item.answer}</p>}
                       {item.category && (
                         <span className="inline-block mt-3 text-base font-semibold bg-clair rounded-full px-4 py-1">
                           {item.category}
