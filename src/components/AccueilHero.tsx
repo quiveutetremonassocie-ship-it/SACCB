@@ -10,6 +10,7 @@ type Props = {
   isMember?: boolean;
   horaires?: { jour: string; heure: string }[];
   bandeau?: React.ReactNode; // message important (adhésion à renouveler)
+  sondage?: React.ReactNode; // 🏸 sondage de la semaine : prend la place des créneaux
 };
 
 /** « 18h30 → Fermeture » → { debut: "18:30", fin: "jusqu'à la fermeture" } */
@@ -25,10 +26,13 @@ function lireCreneau(heure: string): { debut: string; fin: string } {
 const EN_LETTRES = ["", "un", "deux", "trois", "quatre", "cinq", "six"];
 
 /** 🌊 Accueil : la mer à Sainte-Adresse (décor de la saison), puis les créneaux de jeu réglés dans l'admin */
-export default function AccueilHero({ seasonY1, seasonY2, inscOpen, statutConnu = true, isMember = false, horaires = [], bandeau }: Props) {
+export default function AccueilHero({ seasonY1, seasonY2, inscOpen, statutConnu = true, isMember = false, horaires = [], bandeau, sondage }: Props) {
   const n = horaires.length;
+  const bouton = statutConnu && inscOpen && !isMember
+    ? <a href="/inscription" className="btn-primary !text-lg !px-7">S&apos;inscrire pour la saison</a>
+    : <a href="#contact" className="btn-primary !text-lg !px-7">Nous écrire</a>;
   return (
-    <section className="qs-hero" aria-labelledby="titre-accueil">
+    <section className={`qs-hero ${sondage ? "avec-sondage" : ""}`} aria-labelledby="titre-accueil">
       <Paysage volant />
       <div className="qs-accueil">
         {bandeau}
@@ -40,15 +44,13 @@ export default function AccueilHero({ seasonY1, seasonY2, inscOpen, statutConnu 
         )}
         <h1 id="titre-accueil">Le badminton<br />côté mer</h1>
         <p><span dangerouslySetInnerHTML={{ __html: DESSINS.blason }} />À Sainte&#8209;Adresse, {n > 0 ? `${EN_LETTRES[n] ?? n} soir${n > 1 ? "s" : ""} par semaine` : "plusieurs soirs par semaine"}, pour tous les niveaux.</p>
-        {statutConnu && inscOpen && !isMember && (
-          <a href="/inscription" className="btn-primary !text-lg !px-7">S&apos;inscrire pour la saison</a>
-        )}
-        {!(statutConnu && inscOpen && !isMember) && (
-          <a href="#contact" className="btn-primary !text-lg !px-7">Nous écrire</a>
-        )}
+        {!sondage && bouton}
       </div>
 
-      {n > 0 && (
+      {/* 🏸 Avec le sondage : lui d'abord (visible en entier sur un téléphone), le bouton juste dessous */}
+      {sondage}
+      {sondage && <div className="qs-apres-sondage">{bouton}</div>}
+      {!sondage && n > 0 && (
         <ul className="qs-soirs" aria-label="Créneaux de jeu">
           {horaires.slice(0, 3).map((h, i) => {
             const c = lireCreneau(h.heure);

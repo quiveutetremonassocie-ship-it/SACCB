@@ -12,7 +12,7 @@ test("accueil : avant l'arrivée des vraies infos, aucune saison ni état des in
   const pastille = hero.indexOf("pour la saison {seasonY1}-{seasonY2}");
   assert.ok(pastille > 0 && /\{statutConnu && inscOpen[^\n]*&& \($/m.test(hero.slice(pastille - 400, pastille)), "la pastille « Inscriptions ouvertes » seulement quand le statut est connu ET ouvert");
   assert.equal(hero.split("pour la saison {seasonY1}").length, 2, "la saison n'est écrite qu'à cet endroit");
-  assert.ok(hero.includes("{statutConnu && inscOpen && !isMember && ("), "pas de bouton « S'inscrire » tant qu'on ne sait pas si c'est ouvert");
+  assert.match(hero, /const bouton = statutConnu && inscOpen && !isMember\s*\? <a href="\/inscription"/, "pas de bouton « S'inscrire » tant qu'on ne sait pas si c'est ouvert");
   const site = lire("src/components/Site.tsx");
   assert.ok(site.includes("statutConnu={publicCharge || !!adminBaseRef.current}"));
   assert.ok(site.indexOf("setPublicCharge(true)") > site.indexOf("const d = await fetchPublicDB("), "connu seulement après la réponse du serveur");

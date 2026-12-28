@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Plus, Trash2, BarChart3, HelpCircle, MessageSquare, Lightbulb, FileText, Lock, Unlock, Send, X, Check, Calendar, Eye, EyeOff, ChevronDown, ChevronUp, Upload, FileDown, Mail, Bell, Paperclip } from "lucide-react";
 import { DB, Poll, AGItem, ReunionReport, questionsAGATraiter, questionsBureauATraiter } from "@/lib/types";
 import QuestionsBureauAdmin from "./QuestionsBureauAdmin";
+import SondageSemaineAdmin from "./SondageSemaineAdmin";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import { corpsDemande } from "@/lib/db";
 import { adminNotifyEngagementOpen, adminNotifyNewPoll, adminSendReport } from "@/lib/db";
@@ -80,6 +81,8 @@ export default function EngagementAdmin({
       <h3 className="font-display text-lg md:text-xl tracking-wider text-slate-800 mb-4 flex items-center gap-2">
         📣 Sondages, AG & Documents officiels
       </h3>
+
+      <SondageSemaineAdmin adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />
 
       {/* 2 toggles séparés visibilité côté site public */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 space-y-2">

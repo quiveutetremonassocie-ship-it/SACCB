@@ -17,7 +17,7 @@ export const emptyDB = (): DB => ({
 // ─── Données publiques (via Edge Function sécurisée) ───
 /** Données du site. Avec un adhérent connecté (`lecteur`), le serveur ajoute ce qui lui est réservé
  *  (noms des binômes, covoiturages, sondages, questions AG, comptes-rendus) ; sinon, seulement des nombres. */
-export async function fetchPublicDB(lecteur?: { email: string; membreId: string; code?: string } | null): Promise<Partial<DB> & { membresCount: number; membreNoms?: string[]; nbEngagementReserve?: number }> {
+export async function fetchPublicDB(lecteur?: { email: string; membreId: string; code?: string } | null): Promise<Partial<DB> & { membresCount: number; membreNoms?: string[]; nbEngagementReserve?: number; sondageSemaine?: SondageSemaine | null }> {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
@@ -67,6 +67,7 @@ export async function fetchPublicDB(lecteur?: { email: string; membreId: string;
     officialDocsOpen: d.officialDocsOpen === true,
     officialDocs: Array.isArray(d.officialDocs) ? d.officialDocs : [],
     smashUrl: typeof d.smashUrl === "string" && d.smashUrl ? d.smashUrl : undefined,
+    sondageSemaine: Array.isArray(d.sondageSemaine?.seances) ? d.sondageSemaine : null,
     nbEngagementReserve: typeof d.nbEngagementReserve === "number" ? d.nbEngagementReserve : undefined,
   };
 }
@@ -414,6 +415,15 @@ export const adminPrevenirReouverture = (adminEmail: string, adminCode: string, 
 export type MailFeteAdmin = { id: string; nom: string; emoji: string; date: string; quand?: string; programme?: boolean; objet: string; html: string; actif: boolean; mot: string };
 export const adminMailsFetes = (adminEmail: string, adminCode: string, op: "voir" | "regler" | "essai", id = "", plus: { actif?: boolean; mot?: string } = {}) =>
   appelServeur<{ destinataires?: number; mails?: MailFeteAdmin[] }>({ action: "admin_mails_fetes", adminEmail, adminCode, op, id, ...plus });
+
+// 🏸 Sondage de la semaine (« Qui vient jouer ? »)
+export type SeanceSondage = { id: string; date: string; heure: string; nb: number; passee: boolean; moi: boolean; noms?: string[]; fermee?: boolean };
+export type SondageSemaine = { question: string; seances: SeanceSondage[] };
+export type SondageSemaineAdmin = SondageSemaine & { actif: boolean; jour: number; heure: number; passees: { id: string; date: string; nb: number }[] };
+export const memberRepondreSondage = (moi: { email: string; membreId: string }, seance: string, oui: boolean) =>
+  appelServeur<{ sondage?: SondageSemaine | null }>({ action: "sondage_repondre", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), seance, oui });
+export const adminSondageSemaine = (adminEmail: string, adminCode: string, op: "voir" | "regler", plus: { actif?: boolean; question?: string; jour?: number; heure?: number; date?: string; ferme?: boolean } = {}) =>
+  appelServeur<SondageSemaineAdmin>({ action: "admin_sondage_semaine", adminEmail, adminCode, op, ...plus });
 
 // 🤝 « Je cherche un partenaire » et ⏳ liste d'attente d'un tournoi complet
 export type ListesTournois = Pick<DB, "cherchePartenaire" | "attenteTournois">;

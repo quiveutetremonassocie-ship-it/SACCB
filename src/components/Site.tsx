@@ -39,6 +39,8 @@ import FadeInSection from "./FadeInSection";
 import { EnTetePage, Paysage } from "./decor/Paysage";
 import type { NomObjet } from "./decor/dessins";
 import ClassementAccueil from "./ClassementAccueil";
+import SondageSemaine from "./SondageSemaine";
+import type { SondageSemaine as Sondage } from "@/lib/db";
 
 type SiteMode = "full" | "actualites" | "tournois" | "inscription" | "contact" | "faq";
 
@@ -55,6 +57,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   const [db, setDb] = useState<DB>(emptyDB());
   const [publicCharge, setPublicCharge] = useState(false); // ✅ vraies infos (saison, inscriptions) arrivées du serveur
   const [membresCount, setMembresCount] = useState(0);
+  const [sondage, setSondage] = useState<Sondage | null>(null); // 🏸 sondage de la semaine (null : éteint)
   const [nbEngagementReserve, setNbEngagementReserve] = useState(0); // visiteur : sondages / questions / comptes-rendus réservés
   const [adminOpen, setAdminOpen] = useState(false);
   // 🔒 L'administration passe uniquement par /admin (code admin + vérification par mail).
@@ -180,6 +183,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       if (n !== demandePublicRef.current) return; // une demande plus récente (connexion / déconnexion) l'emporte
       setMembresCount(d.membresCount);
       setNbEngagementReserve(d.nbEngagementReserve ?? 0);
+      setSondage(d.sondageSemaine ?? null);
       setPublicCharge(true);
       setPublicErreur(false);
       essaisRef.current = 0;
@@ -532,6 +536,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
             statutConnu={publicCharge || !!adminBaseRef.current}
             isMember={!!memberSession}
             horaires={getEffectiveHoraires(db)}
+            sondage={sondage && <SondageSemaine key={displaySession?.membreId ?? "visiteur"} sondage={sondage} session={db.presentationMode ? null : memberSession} onSondage={setSondage} onConnexion={db.presentationMode ? () => {} : () => setMemberLoginOpen(true)} />}
           />
         )}
 

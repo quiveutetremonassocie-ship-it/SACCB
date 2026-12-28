@@ -1979,7 +1979,7 @@ function sectionInterdite(d: Record<string, unknown>, email: string, section: st
   return s === undefined || s.includes(section) ? null : json({ ok: false, reason: "Ton compte admin n'a pas accès à cette partie." }, 403);
 }
 // 🔒 Tenu par le serveur seul : un admin ne peut ni l'effacer ni l'inventer, et une vieille sauvegarde ne le remplace pas
-const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "mailsFetes", "mailsFetesPartis", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
+const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "mailsFetes", "mailsFetesPartis", "sondageSemaine", "votesSemaine", "presencesSemaine", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
 const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
 // Données sensibles et section d'admin requise pour les modifier
 const SECTION_DE_LA_CLE: Record<string, string> = {
@@ -2687,6 +2687,78 @@ function dateLongueFr(iso: string): string {
   return new Date(Date.UTC(y, m - 1, j, 12)).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }).replace(" 1 ", " 1er ");
 }
 const TSHIRT_SIZES_DEFAULT = ["XS", "S", "M", "L", "XL"];
+
+// ─── 🏸 Sondage de la semaine (« Qui vient jouer ? ») : allumé ou éteint par le bureau (Sondages & AG) ───
+// Rien à lancer : la semaine affichée se calcule à chaque lecture (nouveau sondage le dimanche à 9 h, heure de Paris), les jours
+// et les heures viennent des horaires du club (Paramètres saison). d.votesSemaine = [{ id: "AAAA-MM-JJ|idAdhérent" }] ;
+// après 5 semaines les réponses deviennent un simple nombre par jour (d.presencesSemaine), sans les noms.
+const JOURS_SEMAINE = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const HORAIRES_DEFAUT = [{ jour: "Lundi", heure: "18h30" }, { jour: "Jeudi", heure: "18h30" }, { jour: "Samedi", heure: "17h30" }]; // (comme DEFAULT_HORAIRES du site)
+const SONDAGE_QUESTION = "Des motivés pour venir taper le volant ? 🏸";
+const SONDAGE_GARDE_JOURS = 35;
+const jourPlus = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
+const numeroJour = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
+function reglageSondage(d: Record<string, unknown>) {
+  const r = (isPlainObject(d.sondageSemaine) ? d.sondageSemaine : {}) as Record<string, unknown>;
+  const entier = (v: unknown, max: number, defaut: number) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= max ? Number(v) : defaut;
+  return {
+    actif: r.actif === true,
+    question: typeof r.question === "string" && r.question ? r.question : SONDAGE_QUESTION,
+    jour: entier(r.jour, 6, 0), heure: entier(r.heure, 23, 9),
+    fermes: (Array.isArray(r.fermes) ? r.fermes : []).map(String), // jours sans séance, retirés par le bureau (AAAA-MM-JJ)
+  };
+}
+/** Les séances de la semaine en cours : du dernier « dimanche 9 h » au suivant, dans l'ordre */
+function seancesSemaine(d: Record<string, unknown>): { id: string; date: string; heure: string }[] {
+  const r = reglageSondage(d), auj = aujourdhuiParis(new Date(Date.now()));
+  let recul = (numeroJour(auj) - r.jour + 7) % 7;
+  if (recul === 0 && heureParis() < r.heure) recul = 7;
+  const debut = jourPlus(auj, -recul);
+  const regles = (d.clubConfig as { horaires?: { jour?: unknown; heure?: unknown }[] } | undefined)?.horaires;
+  const seances: { date: string; heure: string; minutes: number }[] = [];
+  for (const h of Array.isArray(regles) && regles.length ? regles : HORAIRES_DEFAUT) {
+    const t = String(h?.heure || "").match(/(\d{1,2})\s*[h:]\s*(\d{2})?/i);
+    const minutes = t ? Number(t[1]) * 60 + Number(t[2] || 0) : 0;
+    const texte = String(h?.jour || "").toLowerCase();
+    JOURS_SEMAINE.forEach((nom, i) => {
+      if (!texte.includes(nom)) return;
+      let ecart = (i - r.jour + 7) % 7;
+      if (ecart === 0 && t && minutes < r.heure * 60) ecart = 7; // séance avant l'heure du nouveau sondage : celle de la semaine d'après
+      seances.push({ date: jourPlus(debut, ecart), heure: t ? `${t[1]}:${t[2] || "00"}` : "", minutes });
+    });
+  }
+  const vus = new Map<string, number>(); // deux séances le même jour : « AAAA-MM-JJ » puis « AAAA-MM-JJ-2 »
+  return seances.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.minutes - b.minutes).map(({ date, heure }) => {
+    const n = (vus.get(date) || 0) + 1;
+    vus.set(date, n);
+    return { id: n > 1 ? `${date}-${n}` : date, date, heure };
+  });
+}
+/** Ce qu'on affiche. Les noms seulement si noms = true (adhérents à jour et bureau) ; null : éteint, ou plus de séance jusqu'au prochain */
+function vueSondage(d: Record<string, unknown>, moi: Record<string, unknown> | undefined, noms: boolean, bureau = false) {
+  const r = reglageSondage(d), auj = aujourdhuiParis(new Date(Date.now()));
+  const seances = seancesSemaine(d).filter((s) => bureau || !r.fermes.includes(s.date));
+  if (!bureau && (!r.actif || !seances.some((s) => s.date >= auj))) return null;
+  const aJour = new Map(listeDe(d, "membres").filter((m) => m.ok === true).map((m) => [String(m.id), String(m.nom || "")]));
+  const votes = new Set(listeDe(d, "votesSemaine").map((v) => String(v.id)));
+  return {
+    question: r.question,
+    seances: seances.map((s) => {
+      const ids = [...aJour.keys()].filter((id) => votes.has(`${s.id}|${id}`));
+      return { ...s, nb: ids.length, passee: s.date < auj, moi: !!moi && ids.includes(String(moi.id)), ...(noms ? { noms: ids.map((id) => aJour.get(id)!) } : {}), ...(bureau ? { fermee: r.fermes.includes(s.date) } : {}) };
+    }),
+  };
+}
+/** Vieilles réponses : on garde seulement le nombre de personnes par séance */
+function rangerVotesSemaine(d: Record<string, unknown>) {
+  const limite = jourPlus(aujourdhuiParis(new Date(Date.now())), -SONDAGE_GARDE_JOURS);
+  const votes = listeDe(d, "votesSemaine"), vieux = votes.filter((v) => String(v.id) < limite);
+  if (vieux.length === 0) return;
+  const nombres = { ...(isPlainObject(d.presencesSemaine) ? d.presencesSemaine : {}) } as Record<string, number>;
+  for (const v of vieux) { const seance = String(v.id).split("|")[0]; nombres[seance] = (nombres[seance] || 0) + 1; }
+  d.presencesSemaine = nombres;
+  d.votesSemaine = votes.filter((v) => !vieux.includes(v));
+}
 function tshirtSizesOf(d: Record<string, unknown>): string[] {
   const s = Array.isArray(d.tshirtSizes) ? TSHIRT_SIZES_ALL.filter((x) => (d.tshirtSizes as unknown[]).includes(x)) : [];
   return s.length > 0 ? s : TSHIRT_SIZES_DEFAULT;
@@ -2948,7 +3020,8 @@ function lireTournois(sb: any): Promise<TournoisLus | null> {
     return tournoisLus && Date.now() - tournoisLus.at < 60_000 ? tournoisLus : null;
   })().finally(() => { lectureTournois = null; });
 }
-let cachePublic: { at: number; rev: string; corps: string; jour: string } | null = null; // jour : la date limite t-shirt dépend du jour, pas seulement de la base
+let cachePublic: { at: number; rev: string; corps: string; heure: string } | null = null; // heure : la date limite t-shirt et le sondage de la semaine dépendent du moment, pas seulement de la base
+const heureEnCours = () => `${aujourdhuiParis(new Date(Date.now()))} ${heureParis()}`;
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // 🏸 CLASSEMENT MONDIAL BWF + CALENDRIER DES TOURNOIS (affichés sur l'accueil, voir ClassementBwf.tsx)
@@ -3341,7 +3414,7 @@ Deno.serve(async (req) => {
   }
   if (action === "fetch_public") veillerSauvegardePC();
   // ⚡ Site public : même réponse pour tout le monde, recalculée seulement si la base a changé
-  if (action === "fetch_public" && !avecIdentite && cachePublic && cachePublic.jour === aujourdhuiParis()) {
+  if (action === "fetch_public" && !avecIdentite && cachePublic && cachePublic.heure === heureEnCours()) {
     let frais = Date.now() - cachePublic.at < 5_000;
     if (!frais) {
       try {
@@ -3371,7 +3444,7 @@ Deno.serve(async (req) => {
       const j = JSON.parse(corps) as { __rev?: unknown; __vue?: unknown };
       const rev = String(j.__rev ?? "");
       // 🔒 On ne garde en mémoire commune QUE la version visiteur (jamais celle d'un adhérent)
-      if (rev && j.__vue === "visiteur") cachePublic = { at: Date.now(), rev, corps, jour: aujourdhuiParis() };
+      if (rev && j.__vue === "visiteur") cachePublic = { at: Date.now(), rev, corps, heure: heureEnCours() };
     } catch { /* pas de mémoire cette fois */ }
   }
   // en tâche de fond, ne ralentit pas la réponse
@@ -3962,6 +4035,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       polls: adherent ? polls : [],
       agItems: adherent ? agItems : [],
       reunionReports: adherent ? reunionReports : [],
+      // 🏸 Sondage de la semaine : les nombres pour tout le monde, les noms pour les adhérents à jour (jamais en mode présentation)
+      sondageSemaine: vueSondage(d, moi, adherent && d.presentationMode !== true),
       // Migration douce : si engagementOpen=true (ancien format), équivaut aux 2 toggles
       pollsOpen: d.pollsOpen === true || d.engagementOpen === true,
       agOpen: d.agOpen === true || d.engagementOpen === true,
@@ -5533,6 +5608,59 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (alerte) alerterProprietaire(d, "tournois", alerte[0], alerte[1], `${action}-${t.id}-${moi.id}`, String(moi.email || ""));
     await prevenirAttente(d, supabaseAdmin, aPrevenir);
     return json({ ok: true, ...listesPartenaires(d, moi) });
+  }
+
+  // ─── ACTION: 🏸 « Je viens » / « je ne viens plus » à une séance de la semaine (adhérent à jour) ───
+  if (action === "sondage_repondre") {
+    if (isRegistrationRateLimited(`sondage:${ip}`, 300)) return json({ ok: false, reason: "Trop d'essais aujourd'hui. Réessaie plus tard." }, 429);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const moi = (await membreDeSession(listeDe(d, "membres"), body, ip))?.membre;
+    if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
+    if (moi.ok !== true) return json({ ok: false, reason: "Ton adhésion doit être validée pour répondre." }, 403);
+    const seance = vueSondage(d, moi, false)?.seances.find((s) => s.id === String(body.seance || ""));
+    // (page restée ouverte depuis la semaine d'avant : on lui rend le sondage du moment)
+    if (!seance || seance.passee) return json({ ok: false, reason: "Cette séance n'est plus dans le sondage.", sondage: vueSondage(d, moi, true) });
+    const id = `${seance.id}|${moi.id}`;
+    if (seance.moi !== (body.oui === true)) {
+      d.votesSemaine = body.oui === true ? [...listeDe(d, "votesSemaine"), { id }] : listeDe(d, "votesSemaine").filter((v) => v.id !== id);
+      rangerVotesSemaine(d);
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    }
+    return json({ ok: true, sondage: vueSondage(d, moi, true) });
+  }
+
+  // ─── ACTION: 🏸 [ADMIN] Sondage de la semaine : voir (avec les noms), allumer / éteindre, question, jour et heure, jour sans séance ───
+  if (action === "admin_sondage_semaine") {
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const qui = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+    const refusSection = sectionInterdite(d, qui, "engagement");
+    if (refusSection) return refusSection;
+    if (body.op === "regler") {
+      const avant = reglageSondage(d), auj = aujourdhuiParis(new Date(Date.now()));
+      const nombre = (v: unknown, max: number, sinon: number) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= max ? Number(v) : sinon;
+      let fermes = avant.fermes.filter((x) => x >= jourPlus(auj, -7));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(body.date || ""))) fermes = [...fermes.filter((x) => x !== body.date), ...(body.ferme === true ? [String(body.date)] : [])];
+      const apres = {
+        actif: typeof body.actif === "boolean" ? body.actif : avant.actif,
+        question: typeof body.question === "string" ? body.question.replace(/[<>]/g, "").trim().slice(0, 120) || SONDAGE_QUESTION : avant.question,
+        jour: nombre(body.jour, 6, avant.jour), heure: nombre(body.heure, 23, avant.heure), fermes,
+      };
+      d.sondageSemaine = apres;
+      d.adminJournal = noterJournal(d.adminJournal, qui, ip, [`🏸 Sondage de la semaine ${apres.actif !== avant.actif ? (apres.actif ? "allumé" : "éteint") : "modifié"}`]);
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    }
+    const passees = { ...(isPlainObject(d.presencesSemaine) ? d.presencesSemaine : {}) } as Record<string, number>;
+    for (const v of listeDe(d, "votesSemaine")) { const s = String(v.id).split("|")[0]; passees[s] = (passees[s] || 0) + 1; }
+    const debut = seancesSemaine(d)[0]?.date ?? "";
+    const { fermes: _f, ...reglage } = reglageSondage(d);
+    return json({ ok: true, ...reglage, seances: vueSondage(d, undefined, true, true)!.seances,
+      passees: Object.entries(passees).filter(([s]) => s < debut).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 12).map(([s, nb]) => ({ id: s, date: s.slice(0, 10), nb })) });
   }
 
   // ─── ACTION: 👥 Passer à une autre personne du même compte (même mail, même mot de passe) ───

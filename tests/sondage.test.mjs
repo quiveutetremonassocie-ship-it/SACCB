@@ -1,0 +1,178 @@
+// 🏸 Sondage de la semaine : nouveau tout seul le dimanche à 9 h, dates et heures d'après les horaires du club (fausses données, rien ne part).
+import { test, before, beforeEach, mock } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { RACINE } from "./outils/compiler.mjs";
+import { demarrer, appeler, etat } from "./outils/fauxServeur.mjs";
+import { ADMIN, baseDeTest, chiffrer } from "./outils/donnees.mjs";
+
+const fiche = (p, plus = {}) => ({ id: `m-${p}`, nom: `${p} Essai`, email: `${p.toLowerCase()}@exemple.fr`, code: chiffrer(`Code${p}42`), tel: "0600000000", ok: true, date: "2026-09-02", type: "Adulte", ...plus });
+const jetons = {};
+/** Tout ce qui suit se passe à cette date (heure de Paris : +01:00 l'hiver, +02:00 l'été) */
+const a = async (quand, faire) => { mock.timers.enable({ apis: ["Date"], now: new Date(quand) }); try { return await faire(); } finally { mock.timers.reset(); } };
+const LUNDI = "2026-12-28T17:53:00+01:00";
+const qui = (p) => ({ email: `${p.toLowerCase()}@exemple.fr`, membreId: `m-${p}`, jeton: jetons[p] });
+// (le serveur garde la page des visiteurs 5 secondes en mémoire : on laisse passer 6 secondes)
+const public_ = async (p) => { mock.timers.tick(6_000); return (await appeler({ action: "fetch_public", ...(p ? qui(p) : {}) })).json.sondageSemaine; };
+const repondre = async (p, seance, oui = true) => (await appeler({ action: "sondage_repondre", ...qui(p), seance, oui })).json;
+const admin = async (op = "voir", plus = {}) => (await appeler({ action: "admin_sondage_semaine", adminEmail: ADMIN.email, adminCode: ADMIN.code, op, ...plus })).json;
+const jours = (s) => s?.seances.map((x) => `${x.date} ${x.heure}`);
+
+before(async () => { await demarrer(); });
+beforeEach(async () => {
+  etat.base = baseDeTest();
+  etat.base.membres.push(fiche("Lea"), fiche("Tom"), fiche("Nonpaye", { ok: false }));
+  etat.base.sondageSemaine = { actif: true };
+  // Connectés huit jours plus tôt : la réponse marche avec la session gardée, sans redonner le mot de passe
+  await a("2026-12-20T12:00:00+01:00", async () => { for (const p of ["Lea", "Tom", "Nonpaye"]) jetons[p] = (await appeler({ action: "verify_membre", email: qui(p).email, code: `Code${p}42` })).json.jeton; await public_(); }); // (et la page gardée en mémoire n'est plus celle du test d'avant)
+  etat.appelsExterieurs = []; etat.externe = null;
+});
+
+test("éteint au départ : rien sur le site ; le bureau l'allume et l'éteint, les réponses restent", async () => {
+  delete etat.base.sondageSemaine;
+  await a(LUNDI, async () => {
+    assert.equal(await public_(), null);
+    assert.equal((await admin()).actif, false);
+    assert.equal((await admin("regler", { actif: true })).actif, true);
+    assert.equal((await public_()).seances.length, 3);
+    await repondre("Lea", "2026-12-31");
+    await admin("regler", { actif: false });
+    assert.equal(await public_(), null);
+    assert.equal((await repondre("Tom", "2026-12-31")).ok, false, "éteint : on ne répond plus");
+    await admin("regler", { actif: true });
+    assert.equal((await public_()).seances[1].nb, 1);
+  });
+  assert.ok(etat.base.adminJournal.some((j) => j.actions.some((x) => x.includes("Sondage de la semaine éteint"))));
+  assert.equal(etat.appelsExterieurs.length, 0, "aucun mail");
+});
+
+test("la semaine du 28 décembre 2026, comme sur WhatsApp : lundi 28, jeudi 31, samedi 2 janvier", async () => {
+  const s = await a(LUNDI, () => public_());
+  assert.deepEqual(jours(s), ["2026-12-28 18:30", "2026-12-31 18:30", "2027-01-02 17:30"]);
+  assert.match(s.question, /^Des motivés/);
+});
+
+test("nouveau sondage le dimanche à 9 h pile, l'été comme l'hiver, et le jour du changement d'heure", async () => {
+  for (const [avant, apres, lundi] of [
+    ["2027-01-03T08:59:00+01:00", "2027-01-03T09:00:00+01:00", "2027-01-04"],
+    ["2027-07-04T08:59:00+02:00", "2027-07-04T09:00:00+02:00", "2027-07-05"],
+    ["2027-03-28T08:59:00+02:00", "2027-03-28T09:00:00+02:00", "2027-03-29"], // heure d'été
+    ["2027-10-31T08:59:00+01:00", "2027-10-31T09:00:00+01:00", "2027-11-01"], // heure d'hiver
+  ]) {
+    assert.equal(await a(avant, () => public_()), null, `${avant} : la semaine est finie, les horaires habituels reviennent`);
+    assert.equal((await a(apres, () => public_()))?.seances[0].date, lundi, apres);
+  }
+  // Un an de suite : toujours les trois bons jours, jamais une date en double ni sautée
+  const vues = new Set();
+  for (let t = Date.parse("2027-01-04T12:00:00Z"); t < Date.parse("2028-01-10T12:00:00Z"); t += 7 * 86_400_000)
+    for (const x of (await a(t, () => public_())).seances) { vues.add(x.date); assert.ok([1, 4, 6].includes(new Date(x.date + "T12:00:00Z").getUTCDay())); }
+  assert.equal(vues.size, 53 * 3);
+});
+
+test("dimanche à 9 h, un visiteur a le nouveau sondage même si rien n'a changé dans la base", async () => {
+  await a("2027-01-05T12:00:00+01:00", () => repondre("Lea", "2027-01-07"));
+  const lire = async () => (await appeler({ action: "fetch_public" })).json.sondageSemaine;
+  await a("2027-01-10T08:59:57+01:00", async () => {
+    assert.equal(await lire(), null);
+    mock.timers.tick(3_000);
+    assert.equal((await lire()).seances[0].date, "2027-01-11");
+  });
+});
+
+test("les jours et les heures suivent les horaires du club", async () => {
+  etat.base.clubConfig = { horaires: [{ jour: "Vendredi", heure: "20h → 22h" }, { jour: "Mardi", heure: "19h15 → Fermeture" }, { jour: "Mardi", heure: "12h00" }, { jour: "Dimanche", heure: "10h" }, { jour: "Vacances", heure: "?" }] };
+  await a(LUNDI, async () => {
+    const s = await public_();
+    assert.deepEqual(jours(s), ["2026-12-27 10:00", "2026-12-29 12:00", "2026-12-29 19:15", "2027-01-01 20:00"]);
+    assert.deepEqual(s.seances.map((x) => x.id), ["2026-12-27", "2026-12-29", "2026-12-29-2", "2027-01-01"]);
+    assert.equal(s.seances[0].passee, true);
+    assert.equal((await repondre("Lea", "2026-12-29-2")).sondage.seances[2].nb, 1);
+  });
+  await a(LUNDI, () => admin("regler", { jour: 6, heure: 18 })); // réglable : samedi 18 h
+  assert.equal((await a("2027-01-02T18:00:00+01:00", () => public_())).seances[0].date, "2027-01-03");
+});
+
+test("je viens / je ne viens plus : une seule fois, plusieurs jours possibles, pas un jour passé ni inventé", async () => {
+  await a("2026-12-29T10:00:00+01:00", async () => {
+    await repondre("Lea", "2026-12-31"); await repondre("Lea", "2026-12-31"); await repondre("Lea", "2027-01-02"); await repondre("Tom", "2026-12-31");
+    let s = await public_("Lea");
+    assert.deepEqual(s.seances.map((x) => [x.nb, x.moi, x.passee]), [[0, false, true], [2, true, false], [1, true, false]]);
+    s = (await repondre("Lea", "2026-12-31", false)).sondage;
+    assert.deepEqual(s.seances.map((x) => x.nb), [0, 1, 1]);
+    for (const seance of ["2026-12-28", "2026-12-30", "2027-01-04", "", "2026-12-31|m-Tom"]) assert.equal((await repondre("Lea", seance)).ok, false, seance);
+  });
+  assert.deepEqual(etat.base.votesSemaine.map((v) => v.id).sort(), ["2026-12-31|m-Tom", "2027-01-02|m-Lea"]);
+});
+
+test("un visiteur voit les nombres, jamais les noms ; il ne peut pas répondre ; adhésion pas à jour non plus", async () => {
+  await a(LUNDI, async () => {
+    await repondre("Lea", "2026-12-28");
+    const visiteur = await public_();
+    assert.equal(visiteur.seances[0].nb, 1);
+    assert.ok(!JSON.stringify(visiteur).match(/Lea|m-Lea/), "aucun nom ni identifiant");
+    assert.ok(!JSON.stringify(await public_("Nonpaye")).includes("Lea"));
+    assert.deepEqual((await public_("Tom")).seances[0].noms, ["Lea Essai"]);
+    etat.base.presentationMode = true;
+    assert.ok(!JSON.stringify(await public_()).includes("Lea"), "mode présentation : pas de noms");
+    etat.base.presentationMode = false;
+    assert.equal((await appeler({ action: "sondage_repondre", seance: "2026-12-28", oui: true })).status, 401);
+    assert.equal((await appeler({ action: "sondage_repondre", ...qui("Tom"), jeton: jetons.Lea, seance: "2026-12-28", oui: true })).status, 401, "pas à la place d'un autre");
+    assert.equal((await appeler({ action: "sondage_repondre", ...qui("Nonpaye"), seance: "2026-12-28", oui: true })).status, 403);
+    assert.equal((await appeler({ action: "admin_sondage_semaine", adminEmail: ADMIN.email, adminCode: "faux", op: "regler", actif: false })).json.ok, false);
+    const brut = (await appeler({ action: "fetch_public" })).texte;
+    assert.ok(!brut.includes("votesSemaine") && !brut.includes("presencesSemaine"));
+  });
+});
+
+test("salle fermée un jour : retiré du sondage, remis ensuite, les réponses sont gardées", async () => {
+  await a(LUNDI, async () => {
+    await repondre("Lea", "2026-12-31");
+    const vue = await admin("regler", { date: "2026-12-31", ferme: true });
+    assert.equal(vue.seances[1].fermee, true);
+    assert.deepEqual(jours(await public_()), ["2026-12-28 18:30", "2027-01-02 17:30"]);
+    assert.equal((await repondre("Tom", "2026-12-31")).ok, false);
+    await admin("regler", { date: "2026-12-31", ferme: false });
+    assert.equal((await public_()).seances[1].nb, 1);
+    for (const date of ["2026-12-28", "2026-12-31", "2027-01-02"]) await admin("regler", { date, ferme: true });
+    assert.equal(await public_(), null, "aucune séance : les horaires habituels");
+  });
+});
+
+test("la question se change ; vide, elle redevient celle d'origine ; jamais de balise", async () => {
+  await a(LUNDI, async () => {
+    assert.equal((await admin("regler", { question: "Qui joue <b>ce soir</b> ?" })).question, "Qui joue bce soir/b ?");
+    assert.match((await admin("regler", { question: "  " })).question, /^Des motivés/);
+    assert.equal((await admin("regler", { jour: 9, heure: -1 })).jour, 0);
+  });
+});
+
+test("après cinq semaines, il ne reste que le nombre de personnes, et rien n'est perdu", async () => {
+  await a(LUNDI, async () => { await repondre("Lea", "2026-12-28"); await repondre("Tom", "2026-12-28"); });
+  await a("2027-01-19T12:00:00+01:00", async () => { await repondre("Lea", "2027-01-21"); assert.equal(etat.base.votesSemaine.length, 3); });
+  await a("2027-02-02T12:00:00+01:00", async () => {
+    await repondre("Lea", "2027-02-04");
+    assert.deepEqual(etat.base.votesSemaine.map((v) => v.id), ["2027-01-21|m-Lea", "2027-02-04|m-Lea"]);
+    assert.deepEqual(etat.base.presencesSemaine, { "2026-12-28": 2 });
+    assert.deepEqual((await admin()).passees, [{ id: "2027-01-21", date: "2027-01-21", nb: 1 }, { id: "2026-12-28", date: "2026-12-28", nb: 2 }]);
+  });
+});
+
+test("un admin qui enregistre autre chose n'efface pas les réponses arrivées entre-temps", async () => {
+  await a(LUNDI, async () => {
+    const vue = (await appeler({ action: "admin_fetch", email: ADMIN.email, code: ADMIN.code })).json.data;
+    await repondre("Lea", "2026-12-28");
+    const r = await appeler({ action: "admin_save", email: ADMIN.email, code: ADMIN.code, base: vue, data: { ...structuredClone(vue), quota: 70, sondageSemaine: { actif: false }, votesSemaine: [] } });
+    assert.equal(r.json.ok, true, r.texte);
+    assert.equal(etat.base.quota, 70);
+    assert.equal((await public_()).seances[0].nb, 1);
+  });
+});
+
+test("à l'écran : à la place des horaires, et l'interrupteur est dans « Sondages & AG »", () => {
+  const lire = (f) => fs.readFileSync(path.join(RACINE, f), "utf8");
+  const hero = lire("src/components/AccueilHero.tsx");
+  assert.ok(hero.includes("{sondage}") && hero.includes("!sondage && n > 0"));
+  assert.ok(lire("src/components/admin/EngagementAdmin.tsx").includes("<SondageSemaineAdmin"));
+  assert.ok(lire("src/app/politique-confidentialite/page.tsx").includes("sondage de la semaine"));
+});
