@@ -168,6 +168,8 @@ test("PC de sauvegarde : l'ancienne méthode marche jusqu'à la première sauveg
   // (la date limite de l'ancienne méthode est le 10 janvier 2027 : ce test se place toujours avant)
   const ecart = Date.parse("2027-01-02T00:00:00Z") - Date.now();
   avancerHorloge(ecart); t.after(() => avancerHorloge(-ecart));
+  // (retour en arrière : le blocage du test « 5 essais » serait encore devant nous)
+  etat.base.require2FA = false; await admin(ADMIN, "admin_unlock_account", { targetEmail: PROPRIO.email }); etat.base.require2FA = true;
   assert.equal((await exporter(PROPRIO.code)).json?.ok, true, "le PC n'a pas encore sa clé : la sauvegarde de nuit n'est pas perdue");
   assert.match((await exporter(PROPRIO.code, {}, { origin: "https://saccb.fr" })).json.reason, REFUS, "depuis un navigateur : refusé");
   const { cle } = (await admin(PROPRIO, "admin_cle_pc", { op: "creer", trustToken: await verifier(PROPRIO) })).json;

@@ -1614,7 +1614,7 @@ test("site public : un visiteur ne reçoit ni les noms des binômes, ni les covo
   // (une adresse inconnue : même réponse qu'un visiteur, sans passer par la mémoire commune)
   for (const corps of [{ action: "fetch_public", email: "inconnu@exemple.fr", membreId: "m-marie" }, { action: "fetch_public", email: "marie.secrete@exemple.fr", membreId: "m-paul" }, { action: "fetch_public", email: "marie.secrete@exemple.fr" }, { action: "fetch_public", email: ADMIN.email, code: "MauvaisCode1" }, { action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "m-paul" }]) {
     const v = await appeler(corps);
-    assert.equal(v.json.__vue, "visiteur", JSON.stringify(corps));
+    assert.ok(["visiteur", "inscrit"].includes(v.json.__vue), JSON.stringify(corps)); // (« inscrit » : connecté mais pas à jour, même contenu qu'un visiteur sauf les documents du club)
     for (const x of [...RESERVE, "Brouillon caché", "Magasin de volants"]) assert.ok(!v.texte.includes(x), `visiteur (${JSON.stringify(corps)}) : « ${x} » ne doit pas être envoyé`);
     assert.deepEqual(v.json.inscrits_tournoi, [{ id: "i1", tournoiId: "t1" }], "le visiteur peut seulement compter les places prises");
     assert.deepEqual(v.json.archives[0].inscrits_tournoi, [{ id: "i0", tournoiId: "t0" }]);
@@ -1653,7 +1653,7 @@ test("ancien adhérent qui n'a pas renouvelé : traité comme un visiteur (binô
   baseReservee();
   etat.base.actualites = [{ id: "a1", title: "Actu publique", content: "Pour tous", date: "2026-11-01" }, { id: "a2", title: "Actu du club", content: "Code du vestiaire 4321", date: "2026-11-02", private: true }];
   const v = await appeler({ action: "fetch_public", email: "paul.attente@exemple.fr", membreId: "m-paul" });
-  assert.equal(v.json.__vue, "visiteur");
+  assert.equal(v.json.__vue, "inscrit"); // (jamais gardé en mémoire commune)
   assert.ok(!v.texte.includes("Code du vestiaire"));
   const refus = await appeler({ action: "fetch_private_actualites", email: "paul.attente@exemple.fr", code: "CodePaul", membreId: "m-paul" });
   assert.equal(refus.status, 403);
