@@ -574,8 +574,8 @@ ${detail}`} className="inline-block text-[12px] px-1.5 py-0.5 rounded mt-0.5 cur
       )}
 
       <div className="flex flex-wrap gap-2 mb-4">
-        {/* Sur téléphone, la recherche prend toute la ligne (les filtres passent dessous) */}
-        <div className="relative flex-1 basis-full sm:basis-0 min-w-[12rem]">
+        {/* Sur téléphone et tablette, la recherche prend toute la ligne (les filtres passent dessous) */}
+        <div className="relative flex-1 basis-full lg:basis-0 min-w-[12rem]">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             className="input !pl-9"

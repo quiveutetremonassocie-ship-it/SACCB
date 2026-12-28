@@ -538,7 +538,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
             <button
               onClick={logout}
               className="flex shrink-0 whitespace-nowrap items-center gap-1.5 text-sm font-semibold underline underline-offset-4 min-h-[44px] px-2"
-              title="Se déconnecter"
+              title="Se déconnecter" aria-label="Se déconnecter"
             >
               <LogOut className="w-4 h-4" />
               Déco
@@ -1321,7 +1321,7 @@ function Badge({ nom, type, y1, y2, onCelebrate }: { nom: string; type: string; 
       onClick={onCelebrate}
       aria-label="Faire pleuvoir des confettis 🎉"
       className="relative max-w-sm mx-auto block w-full text-left qs-carte rounded-[28px] p-6 overflow-hidden cursor-pointer hover:scale-[1.02] active:scale-[0.98] transition-transform"
-    >
+    >
       <div className="text-lg font-semibold mb-3">Membre officiel du SACCB</div>
       <div className="text-3xl leading-tight font-bold [overflow-wrap:anywhere]">{nom}</div>
       <div className="text-lg mt-1">

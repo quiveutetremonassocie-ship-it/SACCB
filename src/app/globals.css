@@ -21,6 +21,8 @@
 
 /* Une icône à côté d'un texte long ne s'écrase jamais */
 svg.lucide { flex-shrink: 0; }
+/* Un mot très long passe à la ligne au lieu de pousser le reste hors de l'écran (vu dans Safari : bouton « S'inscrire » d'un tournoi) */
+@layer base { .grid > * { min-width: 0; } }
 
 html {
   scroll-behavior: smooth;
