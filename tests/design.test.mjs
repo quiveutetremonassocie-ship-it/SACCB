@@ -70,7 +70,7 @@ test("page de chargement : une seule fois par visite, et elle s'en va toute seul
     setTimeout: (f, ms) => { attentes.push(ms); f(); },
   });
   assert.deepEqual(attributs, {}, "la page de chargement disparaît même si le stockage est bloqué");
-  assert.ok(attentes.reduce((a, b) => a + b) <= 2500, "jamais plus de 2,5 secondes");
+  assert.ok(attentes.reduce((a, b) => a + b) <= 3500, "jamais plus de 3,5 secondes");
 });
 
 test("page de chargement : l'heure, la date et l'année de Paris, l'été comme l'hiver ; un vieux navigateur n'affiche rien et la page s'en va quand même", () => {

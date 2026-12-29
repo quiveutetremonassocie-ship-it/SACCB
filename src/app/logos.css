@@ -76,9 +76,9 @@
 .qs-splash .qs-acc { top: -30%; animation: qs-pose .85s cubic-bezier(.3, 1.4, .5, 1) .2s both; }
 @keyframes qs-pose { 0% { opacity: 0; transform: translateY(-140px) rotate(-14deg); } 45% { opacity: 1; } 100% { opacity: 1; transform: rotate(var(--r)); } }
 .qs-splash .barre { position: absolute; z-index: 3; left: 50%; bottom: 30%; bottom: calc(30% - 16px); width: 210px; height: 10px; margin-left: -105px; border-radius: 9px; background: rgba(255, 255, 255, .55); }
-.qs-splash .barre i { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 9px; background: var(--acc); animation: qs-barre 1.9s ease-in-out both; }
+.qs-splash .barre i { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 9px; background: var(--acc); animation: qs-barre 2.9s ease-in-out both; }
 @keyframes qs-barre { from { width: 6%; } to { width: 100%; } }
-.qs-splash .barre div { position: absolute; bottom: 4px; left: 170px; width: 50px; animation: qs-voile 1.9s ease-in-out both; }
+.qs-splash .barre div { position: absolute; bottom: 4px; left: 170px; width: 50px; animation: qs-voile 2.9s ease-in-out both; }
 @keyframes qs-voile { from { left: -18px; } to { left: 170px; } }
 .qs-splash .barre svg { display: block; width: 100%; height: auto; }
 @media (prefers-reduced-motion: reduce) { .qs-splash * { animation: none !important; } }
