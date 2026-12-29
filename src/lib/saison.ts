@@ -116,10 +116,10 @@ document.addEventListener('DOMContentLoaded',poser);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)poser()});
 setInterval(poser,3e5)})();`;
 
-/** Page de chargement (script posé juste après elle, au début de la page) : l'heure et la date du jour à Paris, puis elle s'en va. Vieux navigateur : pas d'heure, rien d'autre ne change. */
+/** Page de chargement (script posé juste après elle, au début de la page) : l'heure, la date du jour et l'année à Paris, puis elle s'en va. Vieux navigateur : pas d'heure, rien d'autre ne change. */
 export const SCRIPT_CHARGEMENT = `(function(){var H=document.documentElement;if(!H.getAttribute('data-splash'))return;
 try{var q=document.querySelector('.qs-splash .quand').children,x=new Date(),z='Europe/Paris',
 h=x.toLocaleTimeString('fr-FR',{timeZone:z,hour:'2-digit',minute:'2-digit'}),j=x.toLocaleDateString('fr-FR',{timeZone:z,weekday:'long',day:'numeric',month:'long'}).replace(' 1 ',' 1er ');
-q[0].textContent=h;q[1].textContent=j.charAt(0).toUpperCase()+j.slice(1)}catch(e){}
+var n=x.toLocaleDateString('fr-FR',{timeZone:z,year:'numeric'});q[0].textContent=h;q[1].textContent=j.charAt(0).toUpperCase()+j.slice(1);q[2].textContent=n}catch(e){}
 setTimeout(function(){H.setAttribute('data-splash','fin');try{sessionStorage.setItem('saccb_splash_done','1')}catch(e){}
 setTimeout(function(){H.removeAttribute('data-splash')},500)},2000)})();`;

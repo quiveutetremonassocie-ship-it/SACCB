@@ -73,9 +73,9 @@ test("page de chargement : une seule fois par visite, et elle s'en va toute seul
   assert.ok(attentes.reduce((a, b) => a + b) <= 2500, "jamais plus de 2,5 secondes");
 });
 
-test("page de chargement : l'heure et la date de Paris, l'été comme l'hiver ; un vieux navigateur n'affiche rien et la page s'en va quand même", () => {
+test("page de chargement : l'heure, la date et l'année de Paris, l'été comme l'hiver ; un vieux navigateur n'affiche rien et la page s'en va quand même", () => {
   const ecrire = (quand, casse = false) => {
-    const attributs = { "data-splash": "1" }, cases = [{ textContent: "" }, { textContent: "" }];
+    const attributs = { "data-splash": "1" }, cases = [{ textContent: "" }, { textContent: "" }, { textContent: "" }];
     const D = class extends Date { constructor() { super(quand); } };
     if (casse) D.prototype.toLocaleTimeString = () => { throw new Error("vieux navigateur"); };
     vm.runInNewContext(S.SCRIPT_CHARGEMENT, {
@@ -85,11 +85,11 @@ test("page de chargement : l'heure et la date de Paris, l'été comme l'hiver ; 
     assert.deepEqual(attributs, {});
     return cases.map((x) => x.textContent);
   };
-  assert.deepEqual(ecrire("2026-12-29T07:42:00Z"), ["08:42", "Mardi 29 décembre"]);
-  assert.deepEqual(ecrire("2027-07-10T10:15:00Z"), ["12:15", "Samedi 10 juillet"]);
-  assert.deepEqual(ecrire("2026-12-31T23:00:00Z"), ["00:00", "Vendredi 1er janvier"], "minuit à Paris : déjà le lendemain");
-  assert.deepEqual(ecrire("2027-01-11T11:00:00Z"), ["12:00", "Lundi 11 janvier"], "le 11 ne devient pas « 1er »");
-  assert.deepEqual(ecrire("2026-12-29T07:42:00Z", true), ["", ""]);
+  assert.deepEqual(ecrire("2026-12-29T07:42:00Z"), ["08:42", "Mardi 29 décembre", "2026"]);
+  assert.deepEqual(ecrire("2027-07-10T10:15:00Z"), ["12:15", "Samedi 10 juillet", "2027"]);
+  assert.deepEqual(ecrire("2026-12-31T23:00:00Z"), ["00:00", "Vendredi 1er janvier", "2027"], "minuit à Paris : déjà la nouvelle année");
+  assert.deepEqual(ecrire("2027-01-11T11:00:00Z"), ["12:00", "Lundi 11 janvier", "2027"], "le 11 ne devient pas « 1er »");
+  assert.deepEqual(ecrire("2026-12-29T07:42:00Z", true), ["", "", ""]);
   assert.ok(lire("src/components/decor/Logo.tsx").includes('className="quand"') && lire("src/app/logos.css").includes(".qs-splash .quand"));
 });
 
