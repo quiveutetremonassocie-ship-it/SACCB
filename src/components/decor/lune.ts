@@ -1,0 +1,2 @@
+/** 🌙 Croissant de lune, la nuit seulement (data-astre="lune"), bombé à droite comme le croissant du soir. Aucun nom interne (id) : le dessin peut être deux fois dans la page. */
+export const LUNE = `<svg class="lune" viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(24 50 50)"><path fill="#ffefb8" d="M22.4 10.7A48 48 0 1 1 22.4 89.3A40 40 0 1 0 22.4 10.7Z"/><g fill="#f0d88f"><circle cx="84" cy="47" r="4.6"/><circle cx="78" cy="68" r="3.4"/><circle cx="76" cy="29" r="2.8"/></g></g></svg>`;

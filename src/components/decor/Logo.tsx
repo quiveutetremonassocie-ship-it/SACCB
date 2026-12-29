@@ -1,4 +1,5 @@
 import { DESSINS as D } from "./dessins";
+import { LUNE } from "./lune";
 
 /** 🎩 Accessoires posés sur le logo : bonnet, fleurs, chapeau, feuilles… (dessins et dates : src/app/logos.css et src/lib/saison.ts) */
 export function Accessoires() {
@@ -18,7 +19,7 @@ const FALAISE_CHARGEMENT = D.falaise.replace(/qs-(feu|eclat)/g, "qs-chargement-$
 export function Chargement() {
   return (
     <div className="qs-splash" aria-hidden="true">
-      <div className="qs-decor" dangerouslySetInnerHTML={{ __html: `${D.etoiles}<div class="mer"><div class="astre"></div>${FALAISE_CHARGEMENT}${D.eau}${D.plage}</div>${D.pluie}` }} />
+      <div className="qs-decor" dangerouslySetInnerHTML={{ __html: `${D.etoiles}<div class="mer"><div class="astre">${LUNE}</div>${FALAISE_CHARGEMENT}${D.eau}${D.plage}</div>${D.pluie}` }} />
       <div className="carre">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="" width={176} height={176} />

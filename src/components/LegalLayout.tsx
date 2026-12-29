@@ -19,7 +19,7 @@ export default function LegalLayout({
     <>
       <BarreRetour />
       <main className="qs-seule">
-        <EnTetePage titre={title} texte={subtitle} objet="aide" />
+        <EnTetePage grand titre={title} texte={subtitle} objet="aide" />
         <div className="qs-bande clair">
           <div className="qs-w !max-w-4xl">
             <div className="bg-white rounded-[34px] p-6 md:p-12 text-lg legal-content">

@@ -181,6 +181,16 @@ test("🌅 le ciel suit l'heure : le script et la fonction donnent la même rép
   assert.equal(dire(2027, 5, 21, 17, 0), "jour");
 });
 
+test("🌙 la nuit, un croissant de lune : dans tous les paysages (site, admin, page de chargement), sans nom interne, jamais le jour", async () => {
+  const { LUNE } = await import(compiler("src/components/decor/lune.ts", "lune.mjs")), css = lire("src/app/paysage.css");
+  assert.match(LUNE, /^<svg class="lune"[^>]*aria-hidden="true">/); assert.doesNotMatch(LUNE, /\bid=|url\(/);
+  for (const f of ["src/components/decor/Paysage.tsx", "src/components/decor/Logo.tsx"]) {
+    const t = lire(f); assert.ok(t.includes('<div class="astre">${LUNE}</div>'), f); assert.ok(!t.includes('class="astre"></div>'), f);
+  }
+  assert.ok(css.includes(".qs-decor .lune { display: none;"), "cachée le jour");
+  assert.ok(css.includes('[data-astre="lune"] .qs-decor .lune { display: block; }'), "visible la nuit");
+});
+
 test("?heure=… montre un autre moment (gardé dans l'onglet), une valeur inconnue est ignorée", () => {
   const midi = Date.UTC(2027, 6, 14, 12), r = lancer(midi, { search: "?heure=nuit&saison=hiver" });
   assert.equal(r.heure, "nuit"); assert.equal(r.saison, "hiver");

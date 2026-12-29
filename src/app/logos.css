@@ -58,6 +58,8 @@
 [data-splash="fin"] .qs-splash { opacity: 0; transition: opacity .5s ease; }
 .qs-splash .qs-decor .mer { height: 30%; }
 .qs-splash .qs-decor .astre { left: 72%; top: auto; bottom: 118%; bottom: calc(100% + 12vh); width: 74px; height: 74px; }
+/* La lune, plus haut que le soleil : elle ne touche pas le logo sur téléphone */
+[data-astre="lune"] .qs-splash .qs-decor .astre { bottom: calc(100% + 36vh); }
 .qs-splash .carre { --c: 176px; position: absolute; z-index: 3; left: 50%; bottom: 30%; bottom: calc(30% + 64px); width: var(--c); height: var(--c); margin-left: calc(var(--c) / -2); }
 @media (max-height: 560px) { .qs-splash .carre { --c: 120px; bottom: calc(30% + 44px); } }
 .qs-splash .carre img { display: block; width: 100%; height: 100%; border-radius: 34px; background: #fff; }

@@ -1,16 +1,17 @@
 import { DESSINS as D, OBJETS, type NomObjet } from "./dessins";
+import { LUNE } from "./lune";
 
 /** 🌊 Le paysage derrière les titres : ciel, falaise, phare, mer, plage. Le décor suit la saison (paysage.css). */
 export function Paysage({ objet, volant = false, panneau = "Bienvenue" }: { objet?: NomObjet; volant?: boolean; panneau?: "Ouvert" | "Fermé" | "Bienvenue" }) {
-  const mer = `<div class="astre"></div>${D.moue}${D.cerf}${D.falaise}${volant ? D.ville : ""}${D.eau}${volant ? D.estacade : ""}${D.plage}${D.bat1}${D.bat2}${objet ? `<div class="objet">${OBJETS[objet].replace(">Fermé<", panneau === "Bienvenue" ? ` textLength="82" lengthAdjust="spacingAndGlyphs">${panneau}<` : `>${panneau}<`)}</div>` : ""}`;
+  const mer = `<div class="astre">${LUNE}</div>${D.moue}${D.cerf}${D.falaise}${volant ? D.ville : ""}${D.eau}${volant ? D.estacade : ""}${D.plage}${D.bat1}${D.bat2}${objet ? `<div class="objet">${OBJETS[objet].replace(">Fermé<", panneau === "Bienvenue" ? ` textLength="82" lengthAdjust="spacingAndGlyphs">${panneau}<` : `>${panneau}<`)}</div>` : ""}`;
   // (dessins fixes du site, aucun texte venant des adhérents)
   return <div className="qs-decor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `${D.etoiles}<div class="mer">${mer}</div>${D.pluie}${volant ? D.vol : ""}` }} />;
 }
 
 /** Haut d'une page (Tournois, Aide, Contact…) : paysage, titre et une phrase */
-export function EnTetePage({ titre, texte, objet, panneau, bandeau, id }: { titre: React.ReactNode; texte?: React.ReactNode; objet: NomObjet; panneau?: "Ouvert" | "Fermé" | "Bienvenue"; bandeau?: React.ReactNode; id?: string }) {
+export function EnTetePage({ titre, texte, objet, panneau, bandeau, id, grand = false }: { titre: React.ReactNode; texte?: React.ReactNode; objet: NomObjet; panneau?: "Ouvert" | "Fermé" | "Bienvenue"; bandeau?: React.ReactNode; id?: string; /** titre long : plus de ciel sur téléphone */ grand?: boolean }) {
   return (
-    <header className="qs-hero court">
+    <header className={`qs-hero court${grand ? " grand" : ""}`}>
       <Paysage objet={objet} panneau={panneau} />
       <div className="qs-titre">
         {bandeau}
@@ -32,6 +33,6 @@ export function Vague({ couleur }: { couleur: "clair" | "blanc" | "ink" | "m4" }
 
 /** 🏖️ Haut de l'admin : le ciel, l'église, la mairie, les cabines et la mer. Le menu de gauche montre la suite du même paysage, avec le bateau. */
 export function PaysageAdmin({ menu = false }: { menu?: boolean }) {
-  const mer = menu ? `${D.eau}${D.bat1}` : `<div class="astre"></div>${D.falaise}${D.ville}${D.eau}${D.estacade}${D.plage}${D.bat1}`;
+  const mer = menu ? `${D.eau}${D.bat1}` : `<div class="astre">${LUNE}</div>${D.falaise}${D.ville}${D.eau}${D.estacade}${D.plage}${D.bat1}`;
   return <div className="qs-decor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `${D.etoiles}<div class="mer">${mer}</div>${D.pluie}` }} />;
 }

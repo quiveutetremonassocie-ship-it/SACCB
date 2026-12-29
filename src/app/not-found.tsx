@@ -19,7 +19,7 @@ export default function PageIntrouvable() {
   return (
     <>
       <BarreRetour />
-      <main className="qs-hero">
+      <main className="qs-hero perdu">
         <Paysage volant />
         <div className="qs-accueil">
           <h1 className="!text-6xl sm:!text-8xl">Page introuvable</h1>
