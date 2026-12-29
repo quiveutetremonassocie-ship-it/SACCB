@@ -205,10 +205,20 @@ test("🌙 la nuit, un croissant de lune : dans tous les paysages (site, admin, 
   const { LUNE } = await import(compiler("src/components/decor/lune.ts", "lune.mjs")), css = lire("src/app/paysage.css");
   assert.match(LUNE, /^<svg class="lune"[^>]*aria-hidden="true">/); assert.doesNotMatch(LUNE, /\bid=|url\(/);
   for (const f of ["src/components/decor/Paysage.tsx", "src/components/decor/Logo.tsx"]) {
-    const t = lire(f); assert.ok(t.includes('<div class="astre">${LUNE}</div>'), f); assert.ok(!t.includes('class="astre"></div>'), f);
+    const t = lire(f); assert.ok(t.includes("${ASTRE}"), f); assert.ok(!t.includes('class="astre"'), f);
   }
   assert.ok(css.includes(".qs-decor .lune { display: none;"), "cachée le jour");
   assert.ok(css.includes('[data-astre="lune"] .qs-decor .lune { display: block; }'), "visible la nuit");
+});
+
+test("☀️ le jour, un soleil à douze rayons : le même partout, jamais la nuit, avec sa couleur à chaque moment", async () => {
+  const { RAYONS, LUNE, ASTRE } = await import(compiler("src/components/decor/lune.ts", "soleil.mjs")), css = lire("src/app/paysage.css"), couleurs = lire("src/app/saisons.css");
+  assert.match(RAYONS, /^<svg class="rayons"[^>]*aria-hidden="true">/); assert.equal(RAYONS.match(/<rect /g).length, 12); assert.doesNotMatch(RAYONS, /\bid=|url\(/);
+  assert.equal(ASTRE, `<div class="astre">${RAYONS}${LUNE}</div>`);
+  assert.ok(css.includes(".qs-decor .rayons { display: none;"), "cachés la nuit");
+  assert.ok(css.includes('[data-astre="haut"] .qs-decor .rayons, [data-astre="bas"] .qs-decor .rayons { display: block; }'), "visibles le jour");
+  for (const m of ['[data-heure="matin"]', '[data-heure="soir"]', '[data-saison="hiver"][data-heure="jour"]', '[data-saison="printemps"]', '[data-saison="ete"]', '[data-saison="automne"]'])
+    assert.ok(couleurs.split("\n").some((l) => l.startsWith(m + "{") && /--astre:#[0-9a-f]{6};--rayon:#[0-9a-f]{6};/.test(l)), m);
 });
 
 test("?heure=… montre un autre moment (gardé dans l'onglet), une valeur inconnue est ignorée", () => {

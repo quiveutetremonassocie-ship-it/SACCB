@@ -57,9 +57,18 @@
 [data-splash] .qs-splash { display: block; }
 [data-splash="fin"] .qs-splash { opacity: 0; transition: opacity .5s ease; }
 .qs-splash .qs-decor .mer { height: 30%; }
-.qs-splash .qs-decor .astre { left: 74%; top: auto; bottom: 118%; bottom: calc(100% + 12vh); width: 74px; height: 74px; }
+.qs-splash .qs-decor .astre { left: 74%; top: auto; bottom: 118%; bottom: calc(100% + 12vh); width: 58px; height: 58px; }
 /* La lune et le soleil de la journée, plus haut : ils ne touchent pas le logo sur téléphone */
 [data-astre="lune"] .qs-splash .qs-decor .astre, [data-heure="jour"] .qs-splash .qs-decor .astre { bottom: calc(100% + 36vh); }
+[data-astre="lune"] .qs-splash .qs-decor .astre { width: 74px; height: 74px; }
+/* Téléphone : le soleil et ses rayons tiennent entre le logo et le bord ; en journée, au-dessus du bonnet ou du chapeau */
+@media (max-width: 600px) {
+  [data-astre="haut"] .qs-splash .qs-decor .astre, [data-astre="bas"] .qs-splash .qs-decor .astre { left: calc(75% + 24px); width: 40px; height: 40px; }
+  [data-heure="jour"] .qs-splash .qs-decor .astre { bottom: calc(100% + 322px); }
+}
+@media (max-width: 350px) {
+  [data-astre="haut"] .qs-splash .qs-decor .astre, [data-astre="bas"] .qs-splash .qs-decor .astre { left: calc(75% + 32px); width: 34px; height: 34px; }
+}
 /* L'heure, la date et l'année, dans le ciel au-dessus du logo (petit écran : plus petit, l'année à côté de la date ; téléphone couché : tout sur une ligne) */
 .qs-splash .quand { position: absolute; z-index: 3; left: 0; right: 0; top: 9%; margin: 0; text-align: center; color: var(--ht); font-size: 21px; font-weight: 600; line-height: 1.2; }
 .qs-splash .quand b { display: block; font-size: 68px; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
