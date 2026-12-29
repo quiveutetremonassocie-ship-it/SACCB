@@ -46,10 +46,10 @@ export default function SondageSemaineAdmin({ adminEmail, adminCode, readOnly }:
         <span aria-hidden="true" className="text-2xl">🏸</span>
         <div className="flex-1 min-w-0">
           <h4 id="titre-sondage-semaine" className="font-bold text-lg leading-tight text-encre">Sondage de la semaine</h4>
-          <p className="text-sm text-slate-600">{!s ? "Chargement…" : s.actif ? "Allumé : il est en haut de la page d'accueil." : "Éteint : la page d'accueil montre les horaires, comme d'habitude."}</p>
+          <p className="text-sm text-slate-600">{!s ? "Chargement…" : s.actif ? "Allumé : les adhérents connectés le voient en haut de la page d'accueil. Les autres voient les horaires." : "Éteint : la page d'accueil montre les horaires, comme d'habitude."}</p>
         </div>
         <button type="button" role="switch" aria-checked={s?.actif === true} aria-label="Afficher le sondage de la semaine sur l'accueil" disabled={!s || bloque}
-          onClick={() => regler({ actif: !s!.actif }, s!.actif ? "Le sondage est éteint. Les réponses sont gardées." : "Le sondage est allumé, il est en ligne tout de suite.")}
+          onClick={() => regler({ actif: !s!.actif }, s!.actif ? "Le sondage est éteint. Les réponses sont gardées." : "Le sondage est allumé : les adhérents connectés le voient tout de suite.")}
           className={`relative shrink-0 w-14 h-8 !min-h-0 rounded-full transition-colors disabled:opacity-60 ${s?.actif ? "bg-emerald-600" : "bg-slate-500"}`}>
           <span className={`absolute top-1 left-1 w-6 h-6 bg-white rounded-full transition-transform ${s?.actif ? "translate-x-6" : ""}`} />
         </button>

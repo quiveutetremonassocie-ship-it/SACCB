@@ -14,12 +14,11 @@ export function jourDeSeance(date: string): string {
 /** « Louis G., Emma R. » : le nom reste collé à son initiale en fin de ligne */
 export const listeDeNoms = (noms: string[], courts: Map<string, string>) => noms.map((n) => (courts.get(n.trim()) ?? n).replace(/ /g, "\u00a0")).join(", ");
 
-/** 🏸 Sondage de la semaine : à la place des horaires de l'accueil, quand le bureau l'a allumé (Admin → Sondages & AG) */
-export default function SondageSemaine({ sondage, session, onSondage, onConnexion }: {
+/** 🏸 Sondage de la semaine : à la place des horaires de l'accueil, pour les adhérents connectés, quand le bureau l'a allumé (Admin → Sondages & AG) */
+export default function SondageSemaine({ sondage, session, onSondage }: {
   sondage: Sondage;
   session: MemberSession | null;
   onSondage: (s: Sondage | null) => void;
-  onConnexion: () => void;
 }) {
   const [envoi, setEnvoi] = useState("");
   const [info, setInfo] = useState<{ ok: boolean; texte: string } | null>(null);
@@ -67,8 +66,7 @@ export default function SondageSemaine({ sondage, session, onSondage, onConnexio
       <p role="status" className={info ? `info${info.ok ? "" : " non"}` : "sr-only"}>{info?.texte}</p>
       <div className="bas">
         {peutRepondre ? <span>Touche les jours où tu viens.</span>
-          : session ? <span>Pour répondre, ton adhésion doit être à jour.</span>
-          : <button type="button" className="lien" onClick={onConnexion}>Répondre et voir qui vient</button>}
+          : session && <span>Pour répondre, ton adhésion doit être à jour.</span>}
         {seances.some((s) => s.noms?.length) && (
           <button type="button" className="voir" aria-expanded={noms} onClick={() => setNoms(!noms)}>{noms ? "Cacher les prénoms" : "Voir qui vient"}</button>
         )}

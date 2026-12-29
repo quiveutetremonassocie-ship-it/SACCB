@@ -531,7 +531,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
             statutConnu={publicCharge || !!adminBaseRef.current}
             isMember={!!memberSession}
             horaires={getEffectiveHoraires(db)}
-            sondage={sondage && <SondageSemaine key={displaySession?.membreId ?? "visiteur"} sondage={sondage} session={db.presentationMode ? null : memberSession} onSondage={setSondage} onConnexion={db.presentationMode ? () => {} : () => setMemberLoginOpen(true)} />}
+            sondage={(memberSession || db.presentationMode) && sondage && <SondageSemaine key={displaySession?.membreId ?? "visiteur"} sondage={sondage} session={db.presentationMode ? null : memberSession} onSondage={setSondage} />}
           />
         )}
 

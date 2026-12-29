@@ -4179,8 +4179,9 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       polls: adherent ? polls : [],
       agItems: adherent ? agItems : [],
       reunionReports: adherent ? reunionReports : [],
-      // 🏸 Sondage de la semaine : les nombres pour tout le monde, les noms pour les adhérents à jour (jamais en mode présentation)
-      sondageSemaine: vueSondage(d, moi, adherent && d.presentationMode !== true),
+      // 🏸 Sondage de la semaine : réservé aux personnes connectées (demande du bureau le 2026-12-29), les noms seulement aux adhérents à jour.
+      // Visiteur : rien, l'accueil garde les horaires. Mode présentation : les nombres, jamais les noms.
+      sondageSemaine: adherent || moi ? vueSondage(d, moi, adherent && d.presentationMode !== true) : null,
       // Migration douce : si engagementOpen=true (ancien format), équivaut aux 2 toggles
       pollsOpen: d.pollsOpen === true || d.engagementOpen === true,
       agOpen: d.agOpen === true || d.engagementOpen === true,

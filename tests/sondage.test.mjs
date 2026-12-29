@@ -14,7 +14,15 @@ const a = async (quand, faire) => { mock.timers.enable({ apis: ["Date"], now: ne
 const LUNDI = "2026-12-28T17:53:00+01:00";
 const qui = (p) => ({ email: `${p.toLowerCase()}@exemple.fr`, membreId: `m-${p}`, jeton: jetons[p] });
 // (le serveur garde la page des visiteurs 5 secondes en mémoire : on laisse passer 6 secondes)
-const public_ = async (p) => { mock.timers.tick(6_000); return (await appeler({ action: "fetch_public", ...(p ? qui(p) : {}) })).json.sondageSemaine; };
+const visiteur = async () => { mock.timers.tick(6_000); return (await appeler({ action: "fetch_public" })).json.sondageSemaine; };
+// Réservé aux personnes connectées : par défaut, on le lit avec Tom (reconnecté si sa session est trop vieille à cette date)
+const public_ = async (p = "Tom") => {
+  const lire = async () => (await appeler({ action: "fetch_public", ...qui(p) })).json;
+  let r = await lire();
+  if (r.__vue === "visiteur") { jetons[p] = (await appeler({ action: "verify_membre", email: qui(p).email, code: `Code${p}42` })).json.jeton; r = await lire(); }
+  assert.notEqual(r.__vue, "visiteur", `${p} est bien connecté`);
+  return r.sondageSemaine;
+};
 const repondre = async (p, seance, oui = true) => (await appeler({ action: "sondage_repondre", ...qui(p), seance, oui })).json;
 const admin = async (op = "voir", plus = {}) => (await appeler({ action: "admin_sondage_semaine", adminEmail: ADMIN.email, adminCode: ADMIN.code, op, ...plus })).json;
 const jours = (s) => s?.seances.map((x) => `${x.date} ${x.heure}`);
@@ -25,7 +33,7 @@ beforeEach(async () => {
   etat.base.membres.push(fiche("Lea"), fiche("Tom"), fiche("Nonpaye", { ok: false }));
   etat.base.sondageSemaine = { actif: true };
   // Connectés huit jours plus tôt : la réponse marche avec la session gardée, sans redonner le mot de passe
-  await a("2026-12-20T12:00:00+01:00", async () => { for (const p of ["Lea", "Tom", "Nonpaye"]) jetons[p] = (await appeler({ action: "verify_membre", email: qui(p).email, code: `Code${p}42` })).json.jeton; await public_(); }); // (et la page gardée en mémoire n'est plus celle du test d'avant)
+  await a("2026-12-20T12:00:00+01:00", async () => { for (const p of ["Lea", "Tom", "Nonpaye"]) jetons[p] = (await appeler({ action: "verify_membre", email: qui(p).email, code: `Code${p}42` })).json.jeton; await visiteur(); }); // (et la page gardée en mémoire n'est plus celle du test d'avant)
   etat.appelsExterieurs = []; etat.externe = null;
 });
 
@@ -70,9 +78,9 @@ test("nouveau sondage le dimanche à 9 h pile, l'été comme l'hiver, et le jour
   assert.equal(vues.size, 53 * 3);
 });
 
-test("dimanche à 9 h, un visiteur a le nouveau sondage même si rien n'a changé dans la base", async () => {
+test("dimanche à 9 h, un adhérent a le nouveau sondage même si rien n'a changé dans la base", async () => {
   await a("2027-01-05T12:00:00+01:00", () => repondre("Lea", "2027-01-07"));
-  const lire = async () => (await appeler({ action: "fetch_public" })).json.sondageSemaine;
+  const lire = async () => (await appeler({ action: "fetch_public", ...qui("Lea") })).json.sondageSemaine;
   await a("2027-01-10T08:59:57+01:00", async () => {
     assert.equal(await lire(), null);
     mock.timers.tick(3_000);
@@ -105,16 +113,18 @@ test("je viens / je ne viens plus : une seule fois, plusieurs jours possibles, p
   assert.deepEqual(etat.base.votesSemaine.map((v) => v.id).sort(), ["2026-12-31|m-Tom", "2027-01-02|m-Lea"]);
 });
 
-test("un visiteur voit les nombres, jamais les noms ; il ne peut pas répondre ; adhésion pas à jour non plus", async () => {
+test("un visiteur ne reçoit rien ; adhésion pas à jour : les nombres, sans les noms ; ni l'un ni l'autre ne peut répondre", async () => {
   await a(LUNDI, async () => {
     await repondre("Lea", "2026-12-28");
-    const visiteur = await public_();
-    assert.equal(visiteur.seances[0].nb, 1);
-    assert.ok(!JSON.stringify(visiteur).match(/Lea|m-Lea/), "aucun nom ni identifiant");
-    assert.ok(!JSON.stringify(await public_("Nonpaye")).includes("Lea"));
+    assert.equal(await visiteur(), null, "pas connecté : le serveur n'envoie rien");
+    for (const faux of [{ email: qui("Tom").email }, { email: qui("Tom").email, membreId: "m-Tom", sansJeton: true }, { ...qui("Tom"), jeton: "faux" }, { ...qui("Tom"), jeton: jetons.Lea }]) assert.equal((await appeler({ action: "fetch_public", ...faux })).json.sondageSemaine, null, "se dire adhérent ne suffit pas");
+    const nonpaye = await public_("Nonpaye");
+    assert.equal(nonpaye.seances[0].nb, 1);
+    assert.ok(!JSON.stringify(nonpaye).match(/Lea|m-Lea/), "aucun nom ni identifiant");
     assert.deepEqual((await public_("Tom")).seances[0].noms, ["Lea Essai"]);
     etat.base.presentationMode = true;
-    assert.ok(!JSON.stringify(await public_()).includes("Lea"), "mode présentation : pas de noms");
+    const montre = await visiteur();
+    assert.ok(montre.seances.length === 3 && !JSON.stringify(montre).includes("Lea"), "mode présentation : les nombres, pas les noms");
     etat.base.presentationMode = false;
     assert.equal((await appeler({ action: "sondage_repondre", seance: "2026-12-28", oui: true })).status, 401);
     assert.equal((await appeler({ action: "sondage_repondre", ...qui("Tom"), jeton: jetons.Lea, seance: "2026-12-28", oui: true })).status, 401, "pas à la place d'un autre");
@@ -240,6 +250,7 @@ test("à l'écran : à la place des horaires, et l'interrupteur est dans « Sond
   const s = lire("src/components/SondageSemaine.tsx");
   assert.ok(s.includes("useState(false)") && s.includes('{noms && s.noms && <p className="qui">'), "les prénoms restent cachés tant qu'on n'a pas cliqué");
   assert.ok(s.includes('"Cacher les prénoms" : "Voir qui vient"'), "un bouton montre qui vient");
+  assert.ok(lire("src/components/Site.tsx").includes("sondage={(memberSession || db.presentationMode) && sondage && <SondageSemaine"), "pas connecté : les horaires");
   assert.ok(s.includes('weekday: "long", day: "numeric", month: "long"'), "le mois est écrit à chaque fois");
   assert.ok(lire("src/components/admin/SondageSemaineAdmin.tsx").includes("+ Ajouter une séance"));
   assert.ok(lire("src/components/admin/EngagementAdmin.tsx").includes("<SondageSemaineAdmin"));
