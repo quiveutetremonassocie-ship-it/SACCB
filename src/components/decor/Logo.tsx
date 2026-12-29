@@ -20,6 +20,8 @@ export function Chargement() {
   return (
     <div className="qs-splash" aria-hidden="true">
       <div className="qs-decor" dangerouslySetInnerHTML={{ __html: `${D.etoiles}<div class="mer"><div class="astre">${LUNE}</div>${FALAISE_CHARGEMENT}${D.eau}${D.plage}</div>${D.pluie}` }} />
+      {/* L'heure et la date : écrites par SCRIPT_CHARGEMENT (src/lib/saison.ts) */}
+      <p className="quand" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: "<b></b><span></span>" }} />
       <div className="carre">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="" width={176} height={176} />
