@@ -56,7 +56,7 @@ export default function GlobalSearch({ db }: { db: DB }) {
       if (hay.includes(query)) {
         res.push({
           type: "facture", id: f.id,
-          label: f.desc, sub: `${f.date} · ${f.montant.toFixed(2)} €`,
+          label: f.desc, sub: `${f.date} · ${f.montant.toFixed(2).replace(".", ",")} €`,
           anchor: "admin-comptabilite",
         });
       }

@@ -479,7 +479,7 @@ export default function TshirtAdmin({
         <p className="text-[12.5px] text-slate-500 mt-1.5">
           Le prix s&apos;affiche dans la commande côté membre. Laisser vide pour ne pas afficher de prix.
           {totalRecette !== null && orders.length > 0 && (
-            <> <strong className="text-amber-800">Recette estimée : {totalRecette.toFixed(2)}€</strong> ({orders.length} × {price}€)</>
+            <> <strong className="text-amber-800">Recette estimée : {totalRecette.toFixed(2).replace(".", ",")} €</strong> ({orders.length} × {price}€)</>
           )}
         </p>
       </div>
@@ -685,7 +685,7 @@ export default function TshirtAdmin({
               <button onClick={() => setPayFilter("all")} className={`px-2.5 py-1 rounded-lg border ${payFilter === "all" ? "bg-slate-700 text-white border-slate-700" : "border-slate-300 text-slate-600"}`}>Tous ({orders.length})</button>
               <button onClick={() => setPayFilter("paid")} className={`px-2.5 py-1 rounded-lg border ${payFilter === "paid" ? "bg-emerald-500 text-white border-emerald-500" : "border-emerald-300 text-emerald-700"}`}>✓ Payés ({paidCount})</button>
               <button onClick={() => setPayFilter("unpaid")} className={`px-2.5 py-1 rounded-lg border ${payFilter === "unpaid" ? "bg-red-500 text-white border-red-500" : "border-red-300 text-red-700"}`}>✗ Non payés ({unpaidOrders.length})</button>
-              {encaisse !== null && <span className="text-slate-600">· Encaissé : <strong>{encaisse.toFixed(2)}€</strong>{totalRecette !== null ? ` / ${totalRecette.toFixed(2)}€` : ""}</span>}
+              {encaisse !== null && <span className="text-slate-600">· Encaissé : <strong>{encaisse.toFixed(2).replace(".", ",")} €</strong>{totalRecette !== null ? ` / ${totalRecette.toFixed(2).replace(".", ",")} €` : ""}</span>}
             </div>
             {!readOnly && unpaidOrders.length > 0 && (
               <button

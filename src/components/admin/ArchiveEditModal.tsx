@@ -156,7 +156,7 @@ export default function ArchiveEditModal({
   const facturesTotal = factures.reduce((sum, f) => sum + (f.montant || 0), 0);
 
   async function deleteFacture(f: Facture) {
-    if (!confirm(`Supprimer cette dépense de l'archive ?\n\n💰 ${f.desc}\n💸 ${f.montant.toFixed(2)} €\n📅 ${f.date}\n\nIrréversible.`)) return;
+    if (!confirm(`Supprimer cette dépense de l'archive ?\n\n💰 ${f.desc}\n💸 ${f.montant.toFixed(2).replace(".", ",")} €\n📅 ${f.date}\n\nIrréversible.`)) return;
     await updateArchive({ factures: factures.filter((x) => x.id !== f.id) });
   }
 
@@ -403,7 +403,7 @@ export default function ArchiveEditModal({
                   <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between">
                     <div>
                       <p className="text-[12px] uppercase tracking-widest text-emerald-700 font-bold">Total des dépenses</p>
-                      <p className="text-2xl font-display text-emerald-900 tabular-nums">{facturesTotal.toFixed(2)} €</p>
+                      <p className="text-2xl font-display text-emerald-900 tabular-nums">{facturesTotal.toFixed(2).replace(".", ",")} €</p>
                     </div>
                     <Receipt className="w-10 h-10 text-emerald-500" />
                   </div>
@@ -427,7 +427,7 @@ export default function ArchiveEditModal({
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-display text-slate-800 tabular-nums">{f.montant.toFixed(2)} €</span>
+                          <span className="font-display text-slate-800 tabular-nums">{f.montant.toFixed(2).replace(".", ",")} €</span>
                           <button onClick={() => deleteFacture(f)} className="p-1.5 rounded hover:bg-red-50 text-red-500" title="Supprimer">
                             <Trash2 className="w-4 h-4" />
                           </button>
