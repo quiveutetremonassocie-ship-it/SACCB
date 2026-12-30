@@ -98,6 +98,10 @@ export default function Page() {
             <strong>Demande d&apos;inscription :</strong> effacée si elle est refusée, ou au bout d&apos;un an sans réponse.
           </li>
           <li>
+            <strong>Modifications et suppressions faites par le bureau :</strong> une copie de ce qui a été changé ou supprimé
+            est gardée 6 mois, pour pouvoir corriger une erreur, puis effacée automatiquement.
+          </li>
+          <li>
             <strong>« Me prévenir à la réouverture » :</strong> votre adresse est effacée dès que le mail est parti, au plus
             tard au bout d&apos;un an.
           </li>

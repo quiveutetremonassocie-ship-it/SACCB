@@ -152,7 +152,8 @@ export const FICHE_SITE: SectionFiche[] = [
   {
     titre: "Journal (propriétaire uniquement)",
     lignes: [
-      "Liste de toutes les actions des admins (1000 dernières), annulation d'une action précise (↩, 150 dernières) sans toucher à ce qui a été fait après.",
+      "Tout ce que font les admins est noté (2026-12-30) : enregistrements, messages archivés, FAQ, documents, brouillons, t-shirts, scores saisis par un admin, mails et codes envoyés… 1000 dernières lignes au moins, et les 6 derniers mois (5000 lignes au plus). Test « tout est au Journal » : une nouvelle action d'admin doit être dans ACTIONS_ANNULABLES ou avoir une raison écrite.",
+      "Retour en arrière pendant 6 mois (183 jours) : avant chaque modification d'un admin, garderRetour (index.ts, branché dans saveDB) garde ce qui change (avant → après, retourArriere.ts) dans le stockage privé du serveur ; le Journal n'en garde que le chemin. ↩️ Annuler remet ce seul changement comme avant sans toucher à ce qui a été fait après, ↪️ Remettre revient sur une annulation. Si la même chose a été changée depuis, rien n'est touché et le site le dit. Mails et codes envoyés : notés, jamais repris. Sécurité et connexions : jamais dans un retour en arrière. Un fichier supprimé (justificatif, PDF) n'est effacé qu'au bout de 6 mois. Ménage automatique chaque jour (purgerRetours). L'ancien format des lignes d'avant le 30/12/2026 (ancienDelta) pourra être retiré du code en juillet 2027.",
       "Date de la dernière sauvegarde complète (vert < 24 h).",
       "Place sur le serveur (jauges base 500 Mo / fichiers 1 Go) + bouton « Libérer de l'espace » (compression des photos, fichiers inutilisés à supprimer après validation, factures jamais cochées d'office).",
       "Requêtes bloquées (trop de requêtes, essais de codes) avec bouton « Copier pour Claude ».",

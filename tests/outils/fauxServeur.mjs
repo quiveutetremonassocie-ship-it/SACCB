@@ -29,6 +29,7 @@ export const etat = {
   panneEcriture: [], // une fonction par écriture à faire échouer (elle peut simuler quelqu'un qui enregistre au même moment)
   panneBase: false, // true : la base ne répond plus aux lectures
   fichiers: {}, // faux stockage : { bucket: { chemin: Uint8Array } }
+  panneStockage: false, // true : aucun fichier ne peut être enregistré
   externe: null, // (url, init) => Response | null : réponse imposée à un appel extérieur précis (ex. fausse Wikipédia) ; rien ne sort
 };
 
@@ -109,6 +110,7 @@ async function fauxFetch(entree, init = {}) {
   const envoi = url.pathname.match(/^\/storage\/v1\/object\/([^/]+)\/(.+)$/);
   if (envoi && (methode === "POST" || methode === "PUT")) {
     const chemin = decodeURIComponent(envoi[2]);
+    if (etat.panneStockage) return reponseJson({ message: "stockage en panne (test)" }, 500);
     etat.fichiers[envoi[1]] = etat.fichiers[envoi[1]] || {};
     if (etat.fichiers[envoi[1]][chemin] && methode === "POST" && new Headers(init.headers || {}).get("x-upsert") !== "true") return reponseJson({ error: "Duplicate", message: "The resource already exists" }, 400);
     const octets = corps instanceof Uint8Array ? corps : corps instanceof ArrayBuffer ? new Uint8Array(corps) : corps && typeof corps.arrayBuffer === "function" ? new Uint8Array(await corps.arrayBuffer()) : new TextEncoder().encode(String(corps ?? ""));
@@ -143,7 +145,7 @@ export async function demarrer() {
   };
   // Le serveur est en plusieurs fichiers : chacun est compilé, et les liens entre eux suivent
   const liens = (s) => s.replace(/from "\.\/(\w+)\.ts"/g, 'from "./$1.mjs"');
-  for (const nom of ["bonPdfDonnees", "bonPdf", "decorMail", "faqOrigine"]) compiler(`supabase/functions/public-api/${nom}.ts`, `${nom}.mjs`, liens);
+  for (const nom of ["bonPdfDonnees", "bonPdf", "decorMail", "faqOrigine", "retourArriere"]) compiler(`supabase/functions/public-api/${nom}.ts`, `${nom}.mjs`, liens);
   const url = compiler("supabase/functions/public-api/index.ts", "serveur.mjs", (s) =>
     liens(s).replace(/import \{ createClient \} from "https:\/\/esm\.sh\/@supabase\/supabase-js@[\d.]+";/, `import { createClient } from "@supabase/supabase-js";`)
       + "\nexport { merge3, erreurScoreLive, lireClassementBwf, lireCalendrierBwf, actualiserClassementBwf, jetonDesabonnement, derniereAlerte, texteDepuisHtml, problemesAnnonces, dernierProbleme, signalerProbleme, rappelsAEnvoyer, memeNom, designe };\n");

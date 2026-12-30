@@ -91,7 +91,7 @@ test("accepter : la personne entre dans la liste, reçoit le lien de paiement, e
   assert.equal((await decider([id], true)).status, 404, "déjà traitée");
 });
 
-test("refuser : rien dans la liste, justificatif effacé, mail seulement si demandé", async () => {
+test("refuser : rien dans la liste, justificatif mis à la corbeille (effacé au bout de 6 mois), mail seulement si demandé", async () => {
   await inscrire({ type: "Etudiant" });
   const pdf = Buffer.from("%PDF-1.4 carte").toString("base64");
   const j = await appeler({ action: "upload_justificatif", email: "nina@exemple.fr", membreId: demandes()[0].id, code: "CodeNina1", fileData: pdf, fileName: "carte.pdf", contentType: "application/pdf" });
@@ -102,7 +102,8 @@ test("refuser : rien dans la liste, justificatif effacé, mail seulement si dema
   assert.equal(r.json?.ok, true, r.texte);
   assert.equal(demandes().length, 0);
   assert.equal(etat.base.membres.length, 3);
-  assert.equal(Object.keys(etat.fichiers.justificatifs).length, 0);
+  const corbeille = Object.entries(etat.fichiers.serveur).filter(([f]) => f.startsWith("corbeille/")).map(([, o]) => JSON.parse(new TextDecoder().decode(o)));
+  assert.deepEqual(corbeille, Object.keys(etat.fichiers.justificatifs).map((path) => ({ bucket: "justificatifs", path })));
   assert.equal(mailsA("nina@exemple.fr").length, 1);
   assert.match(mailsA("nina@exemple.fr")[0].html, /complet/);
   await inscrire({ email: "autre@exemple.fr", nom: "Autre Personne" });

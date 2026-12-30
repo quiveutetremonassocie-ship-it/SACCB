@@ -397,15 +397,18 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
   const [q, setQ] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
 
-  async function annuler(at: string, email: string, actions: string[]) {
+  async function annuler(at: string, email: string, actions: string[], remettre: boolean) {
     if (!adminEmail || !adminCode) { alert("Reconnecte-toi pour annuler une action."); return; }
     const quand = new Date(at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
-    if (!confirm(`Annuler ce que ${email} a fait le ${quand} ?\n\n• ${actions.slice(0, 8).join("\n• ")}${actions.length > 8 ? "\n…" : ""}\n\nSeul ce changement est remis comme avant. Tout ce qui a été fait ensuite est gardé.`)) return;
+    const liste = `• ${actions.slice(0, 8).join("\n• ")}${actions.length > 8 ? "\n…" : ""}`;
+    if (!confirm(remettre
+      ? `Remettre ce qui avait été annulé le ${quand} ?\n\n${liste}\n\nLa modification d'origine sera de nouveau en place.`
+      : `Annuler ce que ${email} a fait le ${quand} ?\n\n${liste}\n\nSeul ce changement est remis comme avant. Tout ce qui a été fait ensuite est gardé. (Un mail déjà parti ne peut pas être repris.)`)) return;
     setEnCours(at);
     const r = await adminJournalAnnuler(adminEmail, adminCode, at);
     setEnCours(null);
     if (!r.ok) { alert(r.reason || "Annulation impossible."); return; }
-    alert(r.gardes ? `✅ Action annulée. ${r.gardes} élément(s) modifié(s) depuis ont été laissés tels quels pour ne rien écraser.` : "✅ Action annulée : tout est revenu comme avant ce changement.");
+    alert(r.gardes ? `✅ ${remettre ? "C'est remis en place" : "Action annulée"}. ${r.gardes} élément(s) modifié(s) depuis ont été laissés tels quels pour ne rien écraser.` : remettre ? "✅ C'est remis en place." : "✅ Action annulée : tout est revenu comme avant ce changement.");
     await onRefresh?.();
   }
   const [qui, setQui] = useState("");
@@ -414,8 +417,8 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
 
   // Actions + connexions admin, du plus récent au plus ancien
   const lignes = useMemo(() => {
-    const actions = (db.adminJournal || []).map((e) => ({ at: e.at, email: e.email, actions: e.actions, annulable: !!e.annulation && !e.annulee, annulee: e.annulee }));
-    const connexions = (db.adminLoginLog || []).map((c) => ({ at: c.date, email: c.email, actions: ["🔑 Connexion à l'administration"], annulable: false, annulee: undefined }));
+    const actions = (db.adminJournal || []).map((e) => ({ at: e.at, email: e.email, actions: e.actions, annulable: e.annulable === true, remettre: !!e.annule, annulee: e.annulee }));
+    const connexions = (db.adminLoginLog || []).map((c) => ({ at: c.date, email: c.email, actions: ["🔑 Connexion à l'administration"], annulable: false, remettre: false, annulee: undefined }));
     return [...actions, ...(avecConnexions ? connexions : [])].sort((a, b) => (a.at < b.at ? 1 : -1));
   }, [db.adminJournal, db.adminLoginLog, avecConnexions]);
   const admins = useMemo(() => [...new Set(lignes.map((l) => l.email))].sort(), [lignes]);
@@ -473,7 +476,8 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
                 {titre && <p className="px-4 py-1.5 bg-slate-50 text-[12.5px] uppercase tracking-wider font-semibold text-slate-500">{titre}</p>}
                 <div className="px-4 py-2 flex gap-3 text-sm">
                   <span className="font-mono text-xs text-slate-400 shrink-0 pt-0.5">{d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 sm:flex sm:gap-3">
+                  <div className="min-w-0 sm:flex-1">
                     <p className="text-xs font-semibold text-encre truncate">{l.email}</p>
                     <ul className={`text-[13px] space-y-0.5 ${l.annulee ? "text-slate-400 line-through" : "text-slate-700"}`}>
                       {l.actions.map((a, k) => <li key={k} className="break-words">{a}</li>)}
@@ -482,14 +486,15 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
                   </div>
                   {l.annulable && (
                     <button
-                      onClick={() => annuler(l.at, l.email, l.actions)}
+                      onClick={() => annuler(l.at, l.email, l.actions, l.remettre)}
                       disabled={enCours !== null}
-                      className="self-start shrink-0 text-xs font-semibold px-2.5 py-1 rounded-lg border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 disabled:opacity-50"
-                      title="Remettre uniquement ce changement comme avant"
+                      className="mt-1.5 sm:mt-0 sm:self-start shrink-0 text-xs font-semibold px-2.5 py-1 rounded-lg border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 disabled:opacity-50"
+                      title={l.remettre ? "Remettre la modification qui avait été annulée" : "Remettre uniquement ce changement comme avant"}
                     >
-                      {enCours === l.at ? "…" : "↩️ Annuler"}
+                      {enCours === l.at ? "…" : l.remettre ? "↪️ Remettre" : "↩️ Annuler"}
                     </button>
                   )}
+                  </div>
                 </div>
               </div>
             );
@@ -499,7 +504,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
       {filtres.length > voir && (
         <button onClick={() => setVoir(voir + 200)} className="btn-ghost w-full !text-xs">Voir plus ({filtres.length - voir} restantes)</button>
       )}
-      <p className="text-[12.5px] text-slate-400">Visible uniquement par toi. Les 1000 dernières actions sont conservées ; les 150 plus récentes peuvent être annulées avec ↩️ (seul ce changement revient en arrière, le reste est gardé). Pour un gros souci : Réglages → Sauvegarde &amp; export → Restaurer.</p>
+      <p className="text-[12.5px] text-slate-400">Visible uniquement par toi. Tout ce que font les admins est noté ici. Chaque modification peut être annulée avec ↩️ pendant 6 mois : seul ce changement revient en arrière, le reste est gardé. Un mail ou un code déjà envoyé est noté, mais ne peut pas être repris. Pour un gros souci : Réglages → Sauvegarde &amp; export → Restaurer.</p>
     </div>
   );
 }

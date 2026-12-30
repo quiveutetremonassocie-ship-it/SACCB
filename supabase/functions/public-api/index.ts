@@ -3,6 +3,8 @@ import { Buffer } from "node:buffer"; // conversion base64 native (rapide) pour 
 import { dessinerBonPdf } from "./bonPdf.ts";
 import { habillerMail } from "./decorMail.ts";
 import { FAQ_ORIGINE, questionsAide } from "./faqOrigine.ts";
+import { ancienDelta, annulerDelta, cheminsRetires, cleElement, differences, estMatch, fusionJournal, isIdList, isPlainObject, sameValue, stableStringify } from "./retourArriere.ts";
+import type { Delta } from "./retourArriere.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -367,43 +369,73 @@ function erreurScoreLive(sa: number[], sb: number[], f: { sets?: number; points?
 const JOURNAL_PROPRIETAIRE = "gabin.binay@gmail.com";
 const JOURNAL_MAX = 1000;
 
-// Collections suivies : clé dans la base → libellé + façon de nommer un élément
-const COLLECTIONS_JOURNAL: { cle: string; libelle: string; nom: (x: Record<string, unknown>) => string }[] = [
-  { cle: "membres", libelle: "Adhérent", nom: (x) => String(x.nom || x.email || x.id) },
-  { cle: "factures", libelle: "Facture", nom: (x) => `${x.desc || "?"} (${x.montant ?? "?"} €)` },
-  { cle: "recettes", libelle: "Recette", nom: (x) => `${x.desc || "?"} (${x.montant ?? "?"} €)` },
-  { cle: "config_tournois", libelle: "Tournoi", nom: (x) => String(x.name || x.id) },
-  { cle: "inscrits_tournoi", libelle: "Inscription tournoi", nom: (x) => String(x.joueurs || x.id) },
-  { cle: "actualites", libelle: "Actualité", nom: (x) => String(x.title || x.id) },
-  { cle: "interclubs", libelle: "Tournoi inter-clubs", nom: (x) => String(x.name || x.id) },
-  { cle: "tshirtOrders", libelle: "Commande t-shirt", nom: (x) => `${x.prenom || ""} ${x.nom || ""}`.trim() || String(x.id) },
-  { cle: "polls", libelle: "Sondage", nom: (x) => String(x.question || x.id) },
-  { cle: "officialDocs", libelle: "Document officiel", nom: (x) => String(x.title || x.name || x.id) },
-  { cle: "faqItems", libelle: "Question FAQ", nom: (x) => String(x.question || x.id) },
-  { cle: "reunionReports", libelle: "Compte-rendu", nom: (x) => String(x.title || x.id) },
+const JOURNAL_JOURS = 183; // une modification peut être annulée pendant 6 mois, puis sa copie d'avant est effacée
+const limiteRetour = () => new Date(Date.now() - JOURNAL_JOURS * 86_400_000).toISOString();
+
+// Listes suivies : clé dans la base → libellé + façon de nommer un élément (alerte : une suppression prévient le propriétaire par mail)
+const extrait = (v: unknown) => { const t = String(v || "").replace(/\s+/g, " ").trim(); return t.length > 60 ? t.slice(0, 57) + "…" : t; };
+const COLLECTIONS_JOURNAL: { cle: string; libelle: string; nom: (x: Record<string, unknown>) => string; alerte?: boolean }[] = [
+  { cle: "membres", libelle: "Adhérent", nom: (x) => String(x.nom || x.email || x.id), alerte: true },
+  { cle: "factures", libelle: "Facture", nom: (x) => `${x.desc || "?"} (${x.montant ?? "?"} €)`, alerte: true },
+  { cle: "recettes", libelle: "Recette", nom: (x) => `${x.desc || "?"} (${x.montant ?? "?"} €)`, alerte: true },
+  { cle: "config_tournois", libelle: "Tournoi", nom: (x) => String(x.name || x.id), alerte: true },
+  { cle: "inscrits_tournoi", libelle: "Inscription tournoi", nom: (x) => String(x.joueurs || x.id), alerte: true },
+  { cle: "actualites", libelle: "Actualité", nom: (x) => String(x.title || x.id), alerte: true },
+  { cle: "interclubs", libelle: "Tournoi inter-clubs", nom: (x) => String(x.name || x.id), alerte: true },
+  { cle: "tshirtOrders", libelle: "Commande t-shirt", nom: (x) => `${x.prenom || ""} ${x.nom || ""}`.trim() || String(x.id), alerte: true },
+  { cle: "polls", libelle: "Sondage", nom: (x) => String(x.question || x.id), alerte: true },
+  { cle: "officialDocs", libelle: "Document officiel", nom: (x) => String(x.title || x.name || x.id), alerte: true },
+  { cle: "faqItems", libelle: "Question FAQ", nom: (x) => String(x.question || x.id), alerte: true },
+  { cle: "reunionReports", libelle: "Compte-rendu", nom: (x) => String(x.title || x.id), alerte: true },
+  { cle: "archives", libelle: "Saison archivée", nom: (x) => `${x.y1}-${x.y2}` },
+  { cle: "bureauMembers", libelle: "Membre du bureau", nom: (x) => `${x.prenom || ""} ${x.nom || ""}`.trim() || String(x.id) },
+  { cle: "agendaEvents", libelle: "Événement de l'agenda", nom: (x) => String(x.titre || x.id) },
+  { cle: "contactMessages", libelle: "Message reçu", nom: (x) => `${x.name || x.email || "?"} (« ${extrait(x.message)} »)` },
+  { cle: "questionsBureau", libelle: "Question au bureau", nom: (x) => `${x.auteurNom || "?"} (« ${extrait(x.texte)} »)` },
+  { cle: "agItems", libelle: "Question ou idée pour l'AG", nom: (x) => `« ${extrait(x.text)} »` },
+  { cle: "faqPending", libelle: "Question d'adhérent (FAQ)", nom: (x) => `${x.membreNom || "?"} (« ${extrait(x.question)} »)` },
+  { cle: "demandesInscription", libelle: "Demande d'inscription", nom: (x) => String(x.nom || x.id) },
+  { cle: "invitesInscription", libelle: "Personne notée d'avance", nom: (x) => String(x.nom || x.id) },
+  { cle: "attenteReouverture", libelle: "Adresse à prévenir de la réouverture", nom: (x) => String(x.email || x.id) },
+  { cle: "attenteTournois", libelle: "Liste d'attente d'un tournoi", nom: (x) => String(x.joueurs || x.nom || x.id) },
+  { cle: "cherchePartenaire", libelle: "Recherche de partenaire", nom: (x) => String(x.nom || x.id) },
+  { cle: "emailDrafts", libelle: "Brouillon de mail", nom: (x) => `« ${extrait(x.subject) || "sans titre"} »` },
+  { cle: "emailHistory", libelle: "Mail dans l'historique", nom: (x) => `« ${extrait(x.subject)} »` },
+  { cle: "adminNotes", libelle: "Note du bloc-notes", nom: (x) => `« ${extrait(x.content)} »` },
 ];
 // Champs trop bavards ou techniques : ignorés dans le détail des modifications
 const CHAMPS_IGNORES = new Set(["securiteBlocages", "_rev", "at", "updatedAt", "live", "liveAvantReset", "historique", "virementRemindersSent", "paymentRemindersSent", "resetTokenHash", "resetTokenExpires", "codeJustReset", "votes"]);
 const NOMS_CHAMPS: Record<string, string> = {
   ok: "statut payé", montantPaye: "montant payé", code: "mot de passe", nom: "nom", email: "email", tel: "téléphone",
   type: "tarif", sexe: "fille/garçon", enAttente: "mise en attente", photoConsent: "droit à l'image", newsOptIn: "newsletter", conditionsAcceptees: "acceptation des CGU / CGV",
-  justificatif: "justificatif", paymentMethod: "mode de paiement", clubs: "clubs", programme: "programme", closed: "ouverture",
+  justificatif: "justificatif", paymentMethod: "mode de paiement", clubs: "clubs", programme: "programme", closed: "fermé", archived: "archivé",
+  files: "fichiers", images: "photos", desc: "nom", montant: "montant", date: "date", title: "titre", description: "texte", private: "réservé aux adhérents", masquee: "masquée",
+  resolved: "traitée", traitee: "traitée", reponse: "réponse", quota: "places", dateLimit: "date limite", order: "ordre", answer: "réponse", content: "texte",
 };
 
 /** Résumé lisible de ce qu'un enregistrement admin a changé */
 function resumeChangements(avant: Record<string, unknown>, apres: Record<string, unknown>): string[] {
   const out: string[] = [];
-  const same = (a: unknown, b: unknown) => stableStringify(a) === stableStringify(b);
-  for (const { cle, libelle, nom } of COLLECTIONS_JOURNAL) {
+  const same = sameValue;
+  const court = (v: unknown) => (typeof v === "string" || typeof v === "number") && String(v).length > 0 && String(v).length <= 40;
+  for (const { cle, libelle, nom, alerte } of COLLECTIONS_JOURNAL) {
     const A = Array.isArray(avant[cle]) ? (avant[cle] as Record<string, unknown>[]) : [];
     const B = Array.isArray(apres[cle]) ? (apres[cle] as Record<string, unknown>[]) : [];
-    const mapA = new Map(A.map((x) => [String(x.id), x]));
-    const mapB = new Map(B.map((x) => [String(x.id), x]));
-    for (const [id, x] of mapB) if (!mapA.has(id)) out.push(`➕ ${libelle} ajouté(e) : ${nom(x)}`);
-    for (const [id, x] of mapA) if (!mapB.has(id)) out.push(`🗑 ${libelle} supprimé(e) : ${nom(x)}`);
+    const mapA = new Map(A.map((x) => [cleElement(x), x]));
+    const mapB = new Map(B.map((x) => [cleElement(x), x]));
+    // (« Vider l'historique des mails » : une ligne, pas deux cents)
+    const lister = (titre: string, l: Record<string, unknown>[]) => {
+      if (alerte || l.length <= 5) for (const x of l) out.push(`${titre} : ${nom(x)}`);
+      else out.push(`${titre} : ${l.length} éléments`);
+    };
+    lister(`➕ ${libelle} ajouté(e)`, [...mapB].filter(([id]) => !mapA.has(id)).map(([, x]) => x));
+    lister(`🗑 ${libelle} supprimé(e)`, [...mapA].filter(([id]) => !mapB.has(id)).map(([, x]) => x));
+    const communs = [...mapA.keys()].filter((k) => mapB.has(k));
+    if (!same(communs, [...mapB.keys()].filter((k) => mapA.has(k)))) out.push(`↕️ ${libelle} : ordre changé`);
     for (const [id, b] of mapB) {
       const a = mapA.get(id);
       if (!a || same(a, b)) continue;
+      if (cle === "interclubs") out.push(...lignesJourJ(a, b));
       const champs = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !CHAMPS_IGNORES.has(k) && !k.startsWith("_") && !same(a[k], b[k]));
       if (champs.length === 0) continue;
       const detail = champs.slice(0, 6).map((k) => {
@@ -411,8 +443,8 @@ function resumeChangements(avant: Record<string, unknown>, apres: Record<string,
         const v = b[k];
         if (k === "code") return "mot de passe changé";
         if (typeof v === "boolean") return `${n} : ${v ? "oui" : "non"}`;
-        if ((typeof v === "string" || typeof v === "number") && String(v).length <= 40) return `${n} → ${v}`;
-        return n;
+        if (court(v)) return court(a[k]) ? `${n} : ${a[k]} → ${v}` : `${n} → ${v}`;
+        return court(a[k]) && (v === undefined || v === null || v === "") ? `${n} retiré, avant : ${a[k]}` : n;
       }).join(", ");
       out.push(`✏️ ${libelle} modifié(e) : ${nom(b)} (${detail}${champs.length > 6 ? "…" : ""})`);
     }
@@ -422,7 +454,7 @@ function resumeChangements(avant: Record<string, unknown>, apres: Record<string,
   for (const [k, n] of Object.entries(REGLAGES)) {
     if (same(avant[k], apres[k])) continue;
     const v = apres[k];
-    out.push(`⚙️ ${n}${typeof v === "boolean" ? ` : ${v ? "oui" : "non"}` : (typeof v === "string" || typeof v === "number") && String(v).length <= 60 ? ` → ${v}` : " modifié"}`);
+    out.push(`⚙️ ${n}${typeof v === "boolean" ? ` : ${v ? "oui" : "non"}` : (typeof v === "string" || typeof v === "number") && String(v).length <= 60 ? `${court(avant[k]) ? ` : ${avant[k]}` : ""} → ${v || "vide"}` : v === undefined || v === null ? " : retiré" : " : modifié"}`);
   }
   // Droits d'administration
   const emailsAdmin = (x: unknown) => parseAdminEmails((x as unknown[]) || []).map((e) => e.email).sort();
@@ -433,59 +465,127 @@ function resumeChangements(avant: Record<string, unknown>, apres: Record<string,
 }
 
 const REGLAGES_JOURNAL: Record<string, string> = {
-  y1: "saison", insc_open: "inscriptions ouvertes", quota: "quota d'adhérents", tshirtOpen: "commandes t-shirt ouvertes",
-  contactBloques: "expéditeurs bloqués du formulaire de contact",
-  tshirtPrice: "prix du t-shirt", maintenanceMode: "mode maintenance", presentationMode: "mode présentation", whatsappLink: "lien WhatsApp",
-  pollsOpen: "sondages ouverts", agOpen: "questions AG ouvertes", require2FA: "double authentification", clubConfig: "paramètres du club (tarifs, horaires…)",
-  clubRules: "règlement intérieur", bureauMembers: "membres du bureau", presidentName: "nom du président", emailSignature: "signature des mails",
-  agendaEvents: "événements de l'agenda", agendaMasques: "tournois retirés de l'agenda",
-  validationInscriptions: "accord du bureau pour les nouveaux", invitesInscription: "personnes notées d'avance",
+  y1: "saison", insc_open: "inscriptions ouvertes", insc_close_date: "date limite des inscriptions", quota: "quota d'adhérents", tshirtOpen: "commandes t-shirt ouvertes",
+  contactBloques: "expéditeurs bloqués du formulaire de contact", contactEmails: "adresses qui reçoivent les messages du site",
+  tshirtPrice: "prix du t-shirt", tshirtDateLimite: "date limite des t-shirts", tshirtLieuRetrait: "lieu de retrait des t-shirts", tshirtPaymentUrl: "lien de paiement des t-shirts",
+  tshirtSizes: "tailles des t-shirts", tshirtSizesH: "tailles hommes des t-shirts", tshirtSizesF: "tailles femmes des t-shirts", tshirtColors: "couleurs des t-shirts",
+  tshirtCatalogue: "catalogue des t-shirts", tshirtPhotos: "photos des t-shirts",
+  maintenanceMode: "mode maintenance", presentationMode: "mode présentation", presentationModeRemoved: "bouton du mode présentation retiré", whatsappLink: "lien WhatsApp", smashUrl: "lien Smash",
+  pollsOpen: "sondages ouverts", agOpen: "questions AG ouvertes", reportsOpen: "comptes-rendus visibles", engagementOpen: "rubrique sondages et AG ouverte", officialDocsOpen: "documents officiels visibles", faqOpen: "FAQ visible",
+  require2FA: "double authentification", clubConfig: "paramètres du club (tarifs, horaires…)", sectionsVisible: "rubriques visibles sur le site",
+  clubRules: "règlement intérieur", clubRulesPdfUrl: "PDF du règlement intérieur", ribPdfUrl: "RIB du club", presidentName: "nom du président", emailSignature: "signature des mails",
+  agendaMasques: "tournois retirés de l'agenda", validationInscriptions: "accord du bureau pour les nouveaux",
+  reportPrecedent: "report de trésorerie", formerMembers: "anciens adhérents", seasonRemindersDisabled: "rappels de saison coupés", backupEmailConfig: "sauvegarde par mail",
+  checklistRentree: "liste de début de saison", sondageSemaine: "sondage de la semaine", mailsFetes: "mails de Noël et de bonne année",
+  classementBwf: "classement mondial", analyticsDaily: "statistiques de visites",
 };
-const ABSENT = "__absent__";
+// Changent toujours avec un réglage qui a déjà sa ligne : pas de deuxième ligne
+const CLES_JUMELLES = ["y2", "ribPdfPath", "ribPdfName", "clubRulesPdfPath", "clubRulesPdfName"];
+// 🔒 Sécurité, connexions et suivi automatique : jamais dans un retour en arrière (annuler une facture ne doit pas rouvrir un accès)
+const HORS_RETOUR = new Set(["_rev", "adminJournal", "adminLoginLog", "securiteBlocages", "verrouAdmin", "tfaTrusted", "twoFAPending", "clePC", "telConfiance", "alertesConnexion",
+  "rappels", "taches", "mailsBloques", "mailsFetesPartis", "votesSemaine", "presencesSemaine", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "actualitesReservees", "whatsappEnabled"]);
 const SAUVEGARDES_TOURNOI = new Map<string, { at: number; fini: boolean }>(); // 💾 dernière sauvegarde par mail de chaque tournoi
-const JOURNAL_ANNULABLES = 150; // seules les 150 dernières actions gardent de quoi être annulées (taille de la base)
 
-/** ↩️ De quoi annuler un enregistrement admin : l'état AVANT de chaque élément / réglage modifié */
-function donneesAnnulation(avant: Record<string, unknown>, apres: Record<string, unknown>) {
-  const same = (a: unknown, b: unknown) => stableStringify(a) === stableStringify(b);
-  const items: Record<string, Record<string, unknown>> = {};
-  for (const { cle } of COLLECTIONS_JOURNAL) {
-    const A = Array.isArray(avant[cle]) ? (avant[cle] as Record<string, unknown>[]) : [];
-    const B = Array.isArray(apres[cle]) ? (apres[cle] as Record<string, unknown>[]) : [];
-    const mapA = new Map(A.map((x) => [String(x.id), x]));
-    const mapB = new Map(B.map((x) => [String(x.id), x]));
-    const sansLive = (x: Record<string, unknown>) => { const { live: _l, liveAvantReset: _r, ...r } = x; return r; };
-    for (const id of new Set([...mapA.keys(), ...mapB.keys()])) {
-      const a = mapA.get(id), b = mapB.get(id);
-      if (a && b && same(sansLive(a), sansLive(b))) continue;
-      let trace: unknown;
-      if (!a) trace = { t: "ajout" };
-      else if (!b) trace = { t: "suppr", avant: sansLive(a) };
-      else {
-        const champs: Record<string, [unknown, unknown]> = {};
-        for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-          if (k === "live" || same(a[k], b[k])) continue;
-          champs[k] = [a[k] === undefined ? ABSENT : a[k], b[k] === undefined ? ABSENT : b[k]];
-        }
-        trace = { t: "modif", champs };
-      }
-      (items[cle] ||= {})[id] = trace;
-    }
-  }
-  const reglages: Record<string, [unknown, unknown]> = {};
-  for (const k of [...Object.keys(REGLAGES_JOURNAL), "adminEmails", "adminCredentials"]) {
-    if (!same(avant[k], apres[k])) reglages[k] = [avant[k] === undefined ? ABSENT : avant[k], apres[k] === undefined ? ABSENT : apres[k]];
-  }
-  return Object.keys(items).length || Object.keys(reglages).length ? { items, reglages } : undefined;
+/** 🏁 Jour J d'un tournoi : scores saisis par un admin, et changements de phases ou de poules */
+function lignesJourJ(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
+  if (sameValue(a.live, b.live)) return [];
+  const nom = String(b.name || b.id);
+  if (!isPlainObject(a.live)) return [`🏁 Jour J commencé : ${nom}`];
+  if (!isPlainObject(b.live)) return [`🏁 Jour J remis à zéro : ${nom}`];
+  const equipes = new Map(((b.clubs || []) as Record<string, unknown>[]).flatMap((c) => (c.binomes || []) as Record<string, unknown>[]).map((x) => [String(x.id), `${x.joueur1 || "?"} / ${x.joueur2 || "?"}`]));
+  const matchs = new Map<string, Record<string, unknown>>();
+  const sansScores = (live: unknown, noter: (m: Record<string, unknown>) => void): unknown => estMatch(live) ? (noter(live as Record<string, unknown>), String((live as { id: string }).id))
+    : Array.isArray(live) ? live.map((x) => sansScores(x, noter)) : isPlainObject(live) ? Object.fromEntries(Object.entries(live).map(([k, v]) => [k, sansScores(v, noter)])) : live;
+  const avant = sansScores(a.live, (m) => matchs.set(String(m.id), m));
+  const scores: string[] = [];
+  const apres = sansScores(b.live, (m) => {
+    const x = matchs.get(String(m.id));
+    if (!x || sameValue(x, m)) return;
+    const score = (y: Record<string, unknown>) => { const sa = (y.sa || []) as number[], sb = (y.sb || []) as number[]; return sa.map((n, i) => `${n}-${sb[i] ?? "?"}`).join(" ") || "pas de score"; };
+    scores.push(`🎯 ${nom}, ${equipes.get(String(m.a)) || "?"} contre ${equipes.get(String(m.b)) || "?"} : ${score(x) === score(m) ? `${score(m)} (${m.etat === "valide" ? "validé" : "modifié"})` : `${score(x)} → ${score(m)}`}`);
+  });
+  return [...(sameValue(avant, apres) ? [] : [`🏁 Jour J modifié (phases, poules) : ${nom}`]), ...(scores.length > 5 ? [`🎯 ${nom} : ${scores.length} scores changés`] : scores)];
 }
 
-/** Ajoute une entrée au journal (en tête, 1000 max) */
-function noterJournal(journal: unknown, email: string, ip: string, actions: string[], annulation?: unknown): unknown[] {
-  const j = Array.isArray(journal) ? journal : [];
+/** Journal envoyé à l'écran : sans les copies d'avant, qui restent sur le serveur */
+const journalAffiche = (journal: unknown) => ((Array.isArray(journal) ? journal : []) as Record<string, unknown>[]).map(({ annulation, trace, fichiers: _f, ...e }) =>
+  ((annulation || trace) && !e.annulee && String(e.at) > limiteRetour() ? { ...e, annulable: true } : e));
+
+/** Ajoute une entrée au journal (en tête ; 1000 au moins, et les 6 derniers mois jusqu'à 5000) */
+function noterJournal(journal: unknown, email: string, ip: string, actions: string[], plus: Record<string, unknown> = {}): unknown[] {
+  const j = (Array.isArray(journal) ? journal : []) as Record<string, unknown>[];
   if (actions.length === 0) return j;
-  const nouveau = [{ at: new Date().toISOString(), email, ip, actions: actions.slice(0, 50), ...(annulation ? { annulation } : {}) }, ...j].slice(0, JOURNAL_MAX);
-  // Les vieilles entrées perdent leurs données d'annulation (la base reste légère)
-  return nouveau.map((e, i) => (i >= JOURNAL_ANNULABLES && (e as Record<string, unknown>).annulation ? { ...(e as Record<string, unknown>), annulation: undefined } : e));
+  // L'heure sert aussi de numéro : jamais deux fois la même
+  let at = new Date(Date.now()).toISOString();
+  while (j.slice(0, 20).some((e) => e.at === at)) at = new Date(Date.parse(at) + 1).toISOString();
+  const limite = limiteRetour();
+  return [{ at, email, ip, actions: actions.slice(0, 50), ...plus }, ...j]
+    .filter((e, i) => i < JOURNAL_MAX || (i < JOURNAL_MAX * 5 && String(e.at) > limite))
+    .map((e: Record<string, unknown>) => {
+      if (String(e.at) > limite || !(e.annulation || e.trace || e.fichiers)) return e;
+      const { annulation: _a, trace: _t, fichiers: _f, ...reste } = e; // plus de 6 mois : la ligne reste, on ne peut plus l'annuler
+      return reste;
+    });
+}
+
+// 💾 Une sauvegarde AVANT chaque modification d'un admin : ce qu'elle change (avant → après), dans le stockage privé du serveur.
+// Le Journal n'en garde que le chemin, la base reste légère. Effacées au bout de 6 mois (purgerRetours).
+// Une action d'admin qui change la base est ici, ou dans la liste du test « tout est au Journal » avec sa raison.
+const ACTIONS_ANNULABLES = new Set([
+  "admin_save", "admin_import_backup", "admin_journal_annuler", "admin_faq_answer", "admin_faq_reject", "admin_prevenir_reouverture", "admin_mails_fetes", "admin_inscription_decision",
+  "admin_sondage_semaine", "admin_remise_decision", "admin_mark_message_responded", "admin_archive_message", "admin_question_repondre",
+  "admin_tshirt_ajouter", "admin_tshirt_modifier", "admin_tshirt_paid", "admin_delete_tshirt_order", "admin_set_tshirt",
+  "admin_official_doc_save", "admin_official_doc_delete", "admin_official_doc_reorder", "admin_draft_save", "admin_draft_delete", "delete_email_log", "clear_email_history",
+]);
+// deno-lint-ignore no-explicit-any
+async function garderRetour(sb: any, avant: Record<string, unknown>, apres: Record<string, unknown>, action: string, qui: string, ip: string): Promise<void> {
+  const utile = (d: Record<string, unknown>) => Object.fromEntries(Object.entries(d).filter(([k]) => !HORS_RETOUR.has(k)));
+  // (tant que la FAQ n'a jamais été touchée, ses questions d'origine ne sont pas dans la base)
+  const complet = avant.faqItems === undefined && apres.faqItems !== undefined ? { ...avant, faqItems: questionsAide(avant) } : avant;
+  const delta = differences(utile(complet), utile(apres)) as { o: Record<string, Delta> } | undefined;
+  if (!delta) return;
+  const tete = (d: Record<string, unknown>) => (Array.isArray(d.adminJournal) ? d.adminJournal[0] : undefined) as Record<string, unknown> | undefined;
+  if (!tete(apres) || tete(apres)!.at === tete(avant)?.at) { // l'action n'a pas écrit sa propre ligne
+    const lignes = resumeChangements(complet, apres);
+    apres.adminJournal = noterJournal(apres.adminJournal, qui, ip, lignes.length ? lignes : [`✏️ Modification : ${Object.keys(delta.o).map((k) => COLLECTIONS_JOURNAL.find((c) => c.cle === k)?.libelle || REGLAGES_JOURNAL[k] || k).join(", ")}`]);
+  }
+  const entree = tete(apres)!;
+  const texte = JSON.stringify(utile(apres));
+  const fichiers = cheminsRetires(delta).filter((p) => !fichierUtilise(texte, p));
+  if (fichiers.length) entree.fichiers = fichiers; // « Libérer de l'espace » n'y touche pas tant qu'on peut revenir en arrière
+  const at = String(entree.at);
+  const chemin = `journal/${at.slice(0, 10)}/${at.slice(11, 23).replace(/\D/g, "")}-${crypto.randomUUID().slice(0, 8)}.json`;
+  if (await ecrireCoffre(sb, chemin, { at, email: qui, action, delta })) entree.trace = chemin;
+  else if (JSON.stringify(delta).length < 300_000) entree.annulation = { delta }; // stockage en panne : gardé dans la base
+}
+
+/** 🗑 Un fichier retiré par un admin n'est effacé qu'au bout de 6 mois : annuler la suppression d'une facture rend aussi son justificatif */
+// deno-lint-ignore no-explicit-any
+const mettreALaCorbeille = (sb: any, bucket: string, chemins: string[]): Promise<boolean[]> =>
+  Promise.all(chemins.map((path) => ecrireCoffre(sb, `corbeille/${new Date(Date.now()).toISOString().slice(0, 10)}/${crypto.randomUUID()}.json`, { bucket, path })));
+
+/** Une fois par jour : efface les copies « avant modification » de plus de 6 mois, et les fichiers mis à la corbeille depuis 6 mois */
+// deno-lint-ignore no-explicit-any
+async function purgerRetours(sb: any, d: Record<string, unknown>): Promise<number> {
+  const limite = limiteRetour().slice(0, 10);
+  const { adminJournal: _j, ...sansJournal } = d;
+  const texte = JSON.stringify(sansJournal);
+  let effaces = 0;
+  for (const racine of ["journal", "corbeille"]) {
+    const { data } = await sb.storage.from(COFFRE).list(racine, { limit: 1000 });
+    for (const { name } of (data || []) as { name: string }[]) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(name) || name >= limite) continue;
+      const finis: string[] = [];
+      for (const f of await listerFichiers(sb, COFFRE, `${racine}/${name}`)) {
+        const x = racine === "corbeille" ? await lireCoffre<{ bucket: string; path: string }>(sb, f.path) : null;
+        // (revenu sur le site entre-temps : on le garde)
+        if (x && BUCKETS_SAUVEGARDE.includes(x.bucket) && x.path && !fichierUtilise(texte, x.path) && (await sb.storage.from(x.bucket).remove([x.path])).error) continue;
+        finis.push(f.path);
+      }
+      if (finis.length && !(await sb.storage.from(COFFRE).remove(finis)).error) effaces += finis.length;
+    }
+  }
+  return effaces;
 }
 
 // 🕘 Historique d'un match (qui a saisi, corrigé, confirmé, contesté… et quand), 30 entrées max
@@ -1545,6 +1645,7 @@ type EntreeHistorique = {
   status?: "sent" | "partial" | "failed";
   sentCount?: number;
   attachmentNames?: string[];
+  journal?: { qui: string; ip: string }; // envoyé par un admin : noté aussi au Journal, dans la même écriture
 };
 async function logEmailToHistory(
   // deno-lint-ignore no-explicit-any
@@ -1558,6 +1659,10 @@ async function logEmailToHistory(
     if (!data) return;
     const d = data.data as Record<string, unknown>;
     ajouterHistorique(d, entry);
+    if (entry.journal) {
+      const n = entry.sentCount ?? entry.recipients.length;
+      d.adminJournal = noterJournal(d.adminJournal, entry.journal.qui, entry.journal.ip, [`✉️ Mail envoyé : ${entry.subject}${entry.recipients.length === 1 ? ` (à ${entry.recipients[0]})` : ` (${n} personne${n > 1 ? "s" : ""})`}`]);
+    }
     await db.saveDB(d);
   } catch (e) {
     console.warn("[logEmailToHistory] échec :", e);
@@ -1860,6 +1965,8 @@ async function controlesDuJour(d: Record<string, unknown>): Promise<Record<strin
   bilan.place = `${Math.round((octets / FICHIERS_MAX) * 100)} %`;
   if (octets > FICHIERS_MAX * 0.8) signalerProbleme("place", "📦 Le site est presque plein", `Les photos et les PDF prennent ${bilan.place} de la place gratuite. Fais de la place dans le Journal, « Place sur le serveur ».`, { heures: 24 * 7 });
 
+  try { bilan.copies_effacees = await purgerRetours(sb, d); } catch (e) { console.error("[journal] ménage impossible", e); }
+
   const limite = new Date(Date.now() - GARDE_MOIS * 30.4 * 86_400_000).toISOString();
   for (const [cle, date] of [["demandesInscription", "demandeLe"], ["attenteReouverture", "le"]]) {
     if (Array.isArray(d[cle])) d[cle] = (d[cle] as Record<string, unknown>[]).filter((x) => String(x[date] || "") >= limite);
@@ -2116,29 +2223,6 @@ const CLES_POUR_TOUS = new Set(["adminNotes", "checklistRentree", "_rev"]); // n
 // modifiée des deux côtés → objets fusionnés récursivement, listes d'éléments à `id`
 // fusionnées élément par élément (ajouts/suppressions des deux côtés conservés),
 // sinon notre version l'emporte.
-function stableStringify(v: unknown): string {
-  if (v === null || typeof v !== "object") return JSON.stringify(v) ?? "undefined";
-  if (Array.isArray(v)) return `[${v.map(stableStringify).join(",")}]`;
-  const o = v as Record<string, unknown>;
-  return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(o[k])}`).join(",")}}`;
-}
-function sameValue(a: unknown, b: unknown): boolean {
-  return stableStringify(a) === stableStringify(b);
-}
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-// Les archives n'ont pas d'`id` : elles sont reconnues par leur saison (sinon, deux modifications en même
-// temps d'archives différentes s'écrasaient, et un tournoi rangé la nuit pouvait être perdu).
-function cleElement(x: Record<string, unknown>): string {
-  if (typeof x.id === "string" || typeof x.id === "number") return String(x.id);
-  return x.y1 != null && x.y2 != null ? `saison-${x.y1}-${x.y2}` : "";
-}
-function isIdList(v: unknown): v is Record<string, unknown>[] {
-  if (!Array.isArray(v) || !v.every((x) => isPlainObject(x) && cleElement(x) !== "")) return false;
-  const saisons = v.filter((x) => x.id === undefined).map(cleElement);
-  return new Set(saisons).size === saisons.length; // saison en double : on ne sait pas laquelle est laquelle
-}
 function mergeIdLists(base: Record<string, unknown>[], mine: Record<string, unknown>[], theirs: Record<string, unknown>[]): Record<string, unknown>[] {
   const key = cleElement;
   const b = new Map(base.map((x) => [key(x), x]));
@@ -2159,7 +2243,6 @@ function mergeIdLists(base: Record<string, unknown>[], mine: Record<string, unkn
   }
   return out;
 }
-const estMatch = (v: unknown) => isPlainObject(v) && typeof v.id === "string" && typeof v.a === "string" && typeof v.b === "string";
 function merge3(base: unknown, mine: unknown, theirs: unknown): unknown {
   if (sameValue(mine, base)) return theirs;
   if (sameValue(theirs, base) || sameValue(theirs, mine)) return mine;
@@ -3027,7 +3110,7 @@ function notifyTshirtOpen(supabaseAdmin: any, newData: Record<string, unknown>) 
 // Chaque appel crée un canal INDÉPENDANT : une requête, l'historique des mails, la
 // migration des codes… ont chacun leur version lue et leur copie de référence.
 // deno-lint-ignore no-explicit-any
-function createDbAccess(supabaseAdmin: any) {
+function createDbAccess(supabaseAdmin: any, avantEcriture?: (avant: Record<string, unknown>, apres: Record<string, unknown>) => Promise<void>) {
   let loadedRev: number | null = null;
   let loadedSnapshot: Record<string, unknown> | null = null;
   let lectureRatee = false;
@@ -3049,6 +3132,9 @@ function createDbAccess(supabaseAdmin: any) {
     if (baseIncomplete(d)) {
       console.error("[saveDB] base incomplète : écriture refusée");
       return { error: "Base de données momentanément illisible : rien n'a été enregistré. Réessaie dans un instant." };
+    }
+    if (avantEcriture && loadedSnapshot) {
+      try { await avantEcriture(loadedSnapshot, d); } catch (e) { console.error("[journal] copie d'avant impossible", e); } // (la modification de l'admin passe avant tout)
     }
     let mine = d;
     let base = loadedSnapshot;
@@ -3085,6 +3171,7 @@ function createDbAccess(supabaseAdmin: any) {
         const { _rev: _b, ...m } = mine;
         const { _rev: _c, ...t } = theirs;
         mine = merge3(b, m, t) as Record<string, unknown>;
+        if (Array.isArray(m.adminJournal) && Array.isArray(t.adminJournal)) mine.adminJournal = fusionJournal(b.adminJournal, m.adminJournal, t.adminJournal);
       }
       base = structuredClone(theirs);
       expected = revOf(theirs);
@@ -3657,7 +3744,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
   // Chaque lecture mémorise la version (_rev) et une copie de la base. Une écriture
   // n'aboutit que si la version n'a pas bougé ; sinon on relit, on fusionne (merge3)
   // nos changements avec ceux de l'autre requête, et on réessaie. Rien n'est écrasé.
-  const dbAccess = createDbAccess(supabaseAdmin);
+  let retour: { action: string; qui: string } | null = null; // 💾 action d'un admin que le Journal peut annuler (choisie plus bas)
+  const dbAccess = createDbAccess(supabaseAdmin, async (avant, apres) => { if (retour) await garderRetour(supabaseAdmin, avant, apres, retour.action, retour.qui, ip); });
   const loadDB = dbAccess.loadDB;
   const saveDB = dbAccess.saveDB;
   // 👤 Admins = adhérents : partout où l'on vérifie un adhérent (email + code), le code
@@ -4056,6 +4144,13 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
   const action = body.action as string;
 
+  // 🕵️ Journal du propriétaire : tout ce que font les admins y est noté, et leurs modifications peuvent être annulées
+  const quiAdmin = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
+  // (liste « me prévenir » : l'adresse est promise effacée dès que le mail est parti, donc pas de copie d'avant)
+  if (ACTIONS_ANNULABLES.has(action) && !(action === "admin_prevenir_reouverture" && body.op !== "retirer")) retour = { action, qui: quiAdmin };
+  const noter = (d: Record<string, unknown>, ...lignes: string[]) => { d.adminJournal = noterJournal(d.adminJournal, quiAdmin, ip, lignes); };
+  const mailAuJournal = (e: EntreeHistorique) => logEmailToHistory(supabaseAdmin, { ...e, journal: { qui: quiAdmin, ip } });
+
   // ─── ACTION: Track view (analytics ultra-léger, sans cookie, anonyme) ───
   if (action === "track_view") {
     const rawPath = String(body.path || "/").slice(0, 100);
@@ -4389,6 +4484,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     });
     d.faqItems = faqItems;
     d.faqPending = pending.filter((p) => p.id !== pendingId);
+    noter(d, `❓ Réponse publiée dans la FAQ : ${extrait(entry.question)}`);
     await saveDB(d);
 
     // 📧 Notifier l'adhérent que sa question a été répondue — sauf si l'admin a refusé l'envoi
@@ -4437,6 +4533,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const d = data.data as Record<string, unknown>;
     const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
     if (authError) return authError;
+    const refusee = ((d.faqPending || []) as Record<string, unknown>[]).find((p) => p.id === pendingId);
+    if (refusee) noter(d, `❓ Question refusée pour la FAQ : ${refusee.membreNom || "?"} (« ${extrait(refusee.question)} »)`);
     d.faqPending = ((d.faqPending || []) as { id: string }[]).filter((p) => p.id !== pendingId);
     await saveDB(d);
     return json({ ok: true });
@@ -4790,7 +4888,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       ...dSansJournal,
       faqItems: questionsAide(d), // l'admin voit les mêmes questions que le site
       // 🕵️ Le journal des actions admin n'est envoyé qu'au propriétaire du site
-      ...(email === JOURNAL_PROPRIETAIRE ? { adminJournal: d.adminJournal ?? [], securiteBlocages: d.securiteBlocages ?? [] } : {}),
+      ...(email === JOURNAL_PROPRIETAIRE ? { adminJournal: journalAffiche(d.adminJournal), securiteBlocages: d.securiteBlocages ?? [] } : {}),
       // 🔑 Clé du PC : seulement ses dates, et seulement pour le propriétaire
       ...(email === JOURNAL_PROPRIETAIRE ? { clePC: { creee: !!clePCDe(d).empreinte, creeLe: clePCDe(d).creeLe, utiliseeLe: clePCDe(d).utiliseeLe } } : {}),
       // 📱 Téléphone de confiance : lequel et depuis quand, pour le propriétaire seul (jamais son empreinte)
@@ -4833,6 +4931,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const motif = body.motif === "reinitialisation" ? "avant-reinitialisation" : "avant-nouvelle-saison";
     const chemin = await copieSurServeur(currentData, motif);
     if (!chemin) return json({ ok: false, reason: "Copie impossible sur le serveur." }, 500);
+    noter(currentData, `💾 Copie de la base gardée sur le serveur (${motif.replaceAll("-", " ")})`);
+    await saveDB(currentData);
     return json({ ok: true, chemin });
   }
 
@@ -5191,10 +5291,10 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (sameValue(newData.faqItems, FAQ_ORIGINE)) { delete newData.faqItems; delete d.faqItems; } // questions du site inchangées : on ne les recopie pas dans la base
     // 🕵️ Journal : ce que cet admin vient de changer (le journal lui-même n'est jamais modifiable par le client)
     const changements = resumeChangements(d, newData);
-    newData.adminJournal = noterJournal(d.adminJournal, email, ip, changements, donneesAnnulation(d, newData));
+    newData.adminJournal = noterJournal(d.adminJournal, email, ip, changements); // (la copie d'avant est gardée par garderRetour, juste avant l'écriture)
 
     // 🚨 Alerte au propriétaire quand un AUTRE admin supprime quelque chose
-    const suppressions = changements.filter((c) => c.startsWith("🗑"));
+    const suppressions = changements.filter((c) => COLLECTIONS_JOURNAL.some((x) => x.alerte && c.startsWith(`🗑 ${x.libelle} supprimé(e) : `)));
     if (suppressions.length > 0) alerterProprietaire(d, "problemes", `🗑 ${email} a supprimé ${suppressions.length > 1 ? `${suppressions.length} éléments` : "un élément"}`, suppressions.map((c) => c.replace(/^🗑\s*/, "")).join(", "), "suppression", email);
     const brevoAlerte = Deno.env.get("BREVO_API_KEY");
     if (suppressions.length > 0 && email !== JOURNAL_PROPRIETAIRE && brevoAlerte) {
@@ -5439,7 +5539,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     d.attenteReouverture = liste.filter((x) => !partis.includes(x));
     if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
     if (body.op !== "retirer" && partis.length > 0) {
-      await logEmailToHistory(supabaseAdmin, { type: "reouverture", subject: mailReouverture(d).subject, recipients: partis.map(() => "(adresse effacée)"), sentBy: qui });
+      await mailAuJournal({ type: "reouverture", subject: mailReouverture(d).subject, recipients: partis.map(() => "(adresse effacée)"), sentBy: qui });
     }
     return json({ ok: true, envoyes: body.op === "retirer" ? 0 : partis.length, reste: listeDe(d, "attenteReouverture").length });
   }
@@ -5467,6 +5567,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         actif: typeof body.actif === "boolean" ? body.actif : avant.actif,
         mot: typeof body.mot === "string" ? body.mot.replace(/[<>]/g, "").trim().slice(0, 600) : avant.mot,
       } };
+      const apres = reglageFete(d, fete.id);
+      noter(d, `${fete.emoji} Mail « ${fete.nom} » ${apres.actif !== avant.actif ? (apres.actif ? "allumé" : "éteint") : "modifié"}`);
       if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
     }
     const moi = extractFirstName(String(listeDe(d, "membres").find((m) => String(m.email || "").toLowerCase() === qui)?.nom || "")) || "Camille";
@@ -5529,9 +5631,9 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     d.adminJournal = noterJournal(d.adminJournal, qui, ip, choisies.map((x) => `${accepter ? "✅ Inscription acceptée" : "🚫 Inscription refusée"} : ${x.nom}`));
     if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
 
-    if (!accepter) { // refusée : son justificatif de scolarité est effacé avec le reste
+    if (!accepter) { // refusée : son justificatif de scolarité est effacé avec le reste (au bout de 6 mois, le temps de pouvoir revenir en arrière)
       const fichiers = choisies.map((x) => (x.justificatif as { path?: string } | undefined)?.path).filter((p): p is string => !!p);
-      if (fichiers.length) await supabaseAdmin.storage.from("justificatifs").remove(fichiers).catch(() => {});
+      if (fichiers.length) await mettreALaCorbeille(supabaseAdmin, "justificatifs", fichiers);
     }
     const aEcrire = accepter ? acceptees.length > 0 : body.notify !== false;
     const mailEnvoye = aEcrire && await envoyerMailInscription(supabaseAdmin, accepter ? "demande_acceptee" : "demande_refusee", [email],
@@ -5989,7 +6091,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       return json({ ok: false, reason: "Aucun email envoyé. Erreur : " + lastError.slice(0, 200) });
     }
 
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "tournament_notification",
       subject: `Nouveau tournoi : ${tournoi.name}`,
       body: `Notification "nouveau tournoi" envoyée pour ${tournoi.name} (${tournoi.date || ""})`,
@@ -6096,7 +6198,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       return json({ ok: false, reason: "Aucun email envoyé. Erreur : " + lastErrorSeason.slice(0, 200) });
     }
 
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "new_season",
       subject: `Nouvelle saison ${d.y1}–${d.y2}`,
       body: `Notification "nouvelle saison" envoyée aux anciens adhérents (renouvellement)`,
@@ -6644,7 +6746,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       const t = await sendRes.text().catch(() => "");
       return json({ ok: false, reason: `Erreur envoi : ${sendRes.status} ${t.slice(0, 100)}` });
     }
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "virement_reminder",
       subject: `Rappel virement — ${String(membre.nom || "")}`,
       recipients: [email],
@@ -6730,7 +6832,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       `,
     });
     if (!sendRes.ok) return json({ ok: false, reason: "Erreur d'envoi : " + sendRes.status });
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "payment_reminder",
       subject: prenom ? `⏰ ${prenom}, pensez à finaliser votre adhésion SACCB` : `⏰ Pensez à finaliser votre adhésion SACCB`,
       body: `Rappel paiement adhésion saison ${y1}–${y2} envoyé à ${membre.nom}`,
@@ -6752,6 +6854,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const authError = await checkAdminAuth({ ...body, __ip: ip }, currentData);
     if (authError) return authError;
     clearLoginFailures(targetEmail);
+    noter(currentData, `🔓 Compte débloqué : ${targetEmail}`);
+    await saveDB(currentData);
     return json({ ok: true });
   }
 
@@ -6805,6 +6909,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const newPlainCode = code6Chiffres();
     membres[membreIdx] = { ...membre, code: await hashCode(newPlainCode), codeJustReset: true };
     currentData.membres = membres;
+    noter(currentData, `🔑 Nouveau code envoyé par mail : ${membre.nom}`);
     const { error: saveErr } = await saveDB(currentData);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
 
@@ -6942,6 +7047,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     remise.par = sanitize(String(body.adminEmail || body.email || "")).toLowerCase();
     if (accepter) m.type = "Adulte";
     d.membres = membres;
+    noter(d, `💶 Tarif remisé ${accepter ? "accepté" : "refusé"} : ${m.nom}`);
     const { error } = await saveDB(d);
     if (error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
 
@@ -7295,7 +7401,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       return json({ ok: false, reason: `Erreur Brevo ${sendRes.status} : ${errText.slice(0, 300)}` });
     }
 
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "payment_confirmation",
       subject: "🎉 Votre paiement est bien reçu, bienvenue au SACCB",
       body: `Confirmation paiement envoyée à ${membre.nom} (${prix}€, ${membre.type})`,
@@ -7432,6 +7538,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       messages[idx] = { ...messages[idx], respondedBy: adminEmail, respondedAt: new Date().toISOString() };
     }
     d.contactMessages = messages;
+    const recu = COLLECTIONS_JOURNAL.find((c) => c.cle === "contactMessages")!.nom(messages[idx]);
+    noter(d, unmark ? `📭 Message remis « à traiter » : ${recu}` : `✅ Message marqué comme traité : ${recu}`);
 
     const { error: saveError } = await saveDB(d);
     if (saveError) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
@@ -7452,6 +7560,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     const messages = (d.contactMessages || []) as Record<string, unknown>[];
     const action_kind = body.delete === true ? "delete" : "archive";
+    const vise = messages.find((m) => m.id === messageId);
+    if (vise) noter(d, `${action_kind === "delete" ? "🗑 Message supprimé" : body.archived !== false ? "🗄 Message archivé" : "📬 Message sorti des archives"} : ${COLLECTIONS_JOURNAL.find((c) => c.cle === "contactMessages")!.nom(vise)}`);
 
     if (action_kind === "delete") {
       d.contactMessages = messages.filter((m) => m.id !== messageId);
@@ -7493,6 +7603,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const membreCode = code6Chiffres();
     membres[membreIdx] = { ...membre, code: await hashCode(membreCode), codeJustReset: true }; // 🔑 à changer dès la première connexion
     currentData.membres = membres;
+    noter(currentData, `🔑 Mail de bienvenue envoyé avec un nouveau code : ${membre.nom}`);
     const { error: erreurCode } = await saveDB(currentData);
     if (erreurCode) return json({ ok: false, reason: "Erreur serveur : code pas enregistré, aucun mail envoyé." }, 500); // (sinon le mail donnerait un code qui ne marche pas)
 
@@ -8136,41 +8247,45 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const entree = journal.find((e) => e.at === String(body.at || ""));
     if (!entree) return json({ ok: false, reason: "Action introuvable dans le journal." }, 404);
     if (entree.annulee) return json({ ok: false, reason: "Cette action a déjà été annulée." }, 400);
-    type Trace = { t: "ajout" } | { t: "suppr"; avant: Record<string, unknown> } | { t: "modif"; champs: Record<string, [unknown, unknown]> };
-    const ann = entree.annulation as { items?: Record<string, Record<string, Trace>>; reglages?: Record<string, [unknown, unknown]> } | undefined;
-    const pareil = (a: unknown, b: unknown) => stableStringify(a === ABSENT ? undefined : a) === stableStringify(b === ABSENT ? undefined : b);
-    let gardes = 0; // changements faits APRÈS sur le même champ : on les garde
-    if (!ann) return json({ ok: false, reason: "Cette action est trop ancienne pour être annulée automatiquement (utilise une sauvegarde)." }, 400);
+    if (String(entree.at) <= limiteRetour()) return json({ ok: false, reason: "Cette action a plus de 6 mois : elle ne peut plus être annulée ici (utilise une sauvegarde)." }, 400);
+    const garde = entree.annulation as { delta?: Delta } | undefined;
+    const delta = typeof entree.trace === "string" ? (await lireCoffre<{ delta: Delta }>(supabaseAdmin, entree.trace))?.delta : garde?.delta ?? ancienDelta(garde);
+    if (!delta || !("o" in delta)) return json({ ok: false, reason: "La copie d'avant cette action est introuvable. Réessaie dans un instant, sinon utilise une sauvegarde." }, 400);
 
-    for (const [cle, parId] of Object.entries(ann.items || {})) {
-      let liste = (Array.isArray(d[cle]) ? d[cle] : []) as Record<string, unknown>[];
-      for (const [id, tr] of Object.entries(parId)) {
-        const idx = liste.findIndex((x) => String(x.id) === id);
-        if (tr.t === "ajout") {
-          if (idx >= 0) liste = liste.filter((_, i) => i !== idx); // ajouté par l'action → retiré
-        } else if (tr.t === "suppr") {
-          if (idx < 0) liste.push(tr.avant); // supprimé par l'action → remis
-        } else if (idx >= 0) {
-          // Modifié : on ne remet que les champs encore tels que l'action les a laissés
-          const el = { ...liste[idx] };
-          for (const [k, [av, ap]] of Object.entries(tr.champs)) {
-            if (!pareil(el[k], ap)) { gardes++; continue; }
-            if (av === ABSENT) delete el[k]; else el[k] = av;
-          }
-          liste[idx] = el;
-        }
-      }
-      d[cle] = liste;
+    const bilan = { remis: 0, gardes: 0 };
+    if (delta.o.faqItems && d.faqItems === undefined) d.faqItems = questionsAide(d);
+    const { actualites: actusAvant } = d;
+    const remise = annulerDelta(delta, d, bilan) as Record<string, unknown>;
+    if (bilan.remis === 0) return json({ ok: false, reason: bilan.gardes ? "Rien n'a été changé : quelqu'un a modifié la même chose depuis. Annule d'abord la modification la plus récente." : "Rien à remettre : tout est déjà comme avant cette action." }, 409);
+    for (const k of Object.keys(delta.o)) if (HORS_RETOUR.has(k)) continue; else if (remise[k] === undefined) delete d[k]; else d[k] = remise[k];
+
+    // 📷 Photo effacée du serveur entre-temps (floutage) : l'actualité garde ses photos actuelles, jamais une image cassée
+    const absentes: string[] = [];
+    if (delta.o.actualites) for (const p of (Array.isArray(entree.fichiers) ? entree.fichiers : []).map(String)) {
+      const dossier = p.split("/").slice(0, -1).join("/");
+      if (!(await listerFichiers(supabaseAdmin, "actualities", dossier)).some((f) => f.path === p)) absentes.push(p);
     }
-    for (const [k, [av, ap]] of Object.entries(ann.reglages || {})) {
-      if (!pareil(d[k], ap)) { gardes++; continue; }
-      if (av === ABSENT) delete d[k]; else d[k] = av;
+    if (absentes.length) for (const a of listeDe(d, "actualites")) {
+      const images = Array.isArray(a.images) ? a.images as Record<string, unknown>[] : [];
+      if (!images.some((x) => absentes.includes(String(x.path)))) continue;
+      const actuelle = ((Array.isArray(actusAvant) ? actusAvant : []) as Record<string, unknown>[]).find((x) => x.id === a.id);
+      a.images = actuelle ? actuelle.images : images.filter((x) => !absentes.includes(String(x.path)));
+      bilan.gardes++;
     }
-    entree.annulee = { at: new Date().toISOString(), par: qui };
-    const resume = (entree.actions as string[] | undefined)?.[0] || "action";
-    d.adminJournal = noterJournal(journal, qui, ip, [`↩️ Annulation de : « ${resume} »${((entree.actions as string[]) || []).length > 1 ? " (et le reste de cet enregistrement)" : ""} — faite par ${entree.email} le ${new Date(String(entree.at)).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}`]);
+
+    const quand = new Date(String(entree.at)).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
+    const faites = (entree.actions as string[] | undefined) || [];
+    const resume = `${faites[0] || "action"}${faites.length > 1 ? ` (+ ${faites.length - 1} autre${faites.length > 2 ? "s" : ""})` : ""}`;
+    entree.annulee = { at: new Date(Date.now()).toISOString(), par: qui };
+    const premiere = typeof entree.annule === "string" ? journal.find((e) => e.at === entree.annule) : undefined;
+    if (premiere) { // on revient sur une annulation : l'action d'origine est de nouveau en place, et peut être annulée
+      delete premiere.annulee;
+      retour = null;
+      d.adminJournal = noterJournal(journal, qui, ip, [`↪️ Remis en place : ${String((premiere.actions as string[] | undefined)?.[0] || "action")}`]);
+    } else d.adminJournal = noterJournal(journal, qui, ip, [`↩️ Annulation de : ${resume}`, `Fait par ${entree.email} le ${quand}`], { annule: entree.at });
     const { error: e } = await saveDB(d);
     if (e) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
+    const { gardes } = bilan;
     return json({ ok: true, gardes });
   }
 
@@ -8220,7 +8335,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       if (res && res.ok) envoyes++;
       await sleep(EMAIL_THROTTLE_MS);
     }
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "tournoi_interne_notification",
       subject: `Tournoi du club : ${nom}`,
       recipients: destinataires.map((m) => m.email),
@@ -9030,6 +9145,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const devientPaye = body.paid === true && o.paid !== true;
     if (body.paid === true) { o.paid = true; o.paidAt = new Date().toISOString(); }
     else { delete o.paid; delete o.paidAt; delete o.paidVia; delete o.paiementRef; }
+    noter(d, `💳 T-shirt de ${`${o.prenom || ""} ${o.nom || ""}`.trim() || "?"} : ${body.paid === true ? "payé" : "pas payé"}`);
     const { error } = await saveDB(d);
     if (error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
     // ✅ Mail « paiement confirmé » si l'admin l'a demandé
@@ -9092,7 +9208,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       await sleep(EMAIL_THROTTLE_MS);
     }
     if (sent > 0) await saveDB(d);
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "tshirt_payment_reminder",
       subject: "Rappel paiement t-shirt",
       recipients: [],
@@ -9265,7 +9381,9 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       const bucket = String(body.bucket || "");
       if (!cheminOk(path)) return json({ ok: false, reason: "Chemin invalide." }, 400);
       if (bucket !== "actualities" && !(bucket === "factures" && path.startsWith(PREFIXE_ORIGINAUX))) return json({ ok: false, reason: "Fichier non autorisé." }, 400);
-      if (fichierUtilise(JSON.stringify(d), path)) return json({ ok: false, reason: "Ce fichier est encore utilisé." }, 409);
+      // (le Journal cite l'ancienne photo pour pouvoir revenir en arrière : ça ne doit pas la laisser en ligne)
+      const { adminJournal: _j, ...sansJournal } = d;
+      if (fichierUtilise(JSON.stringify(sansJournal), path)) return json({ ok: false, reason: "Ce fichier est encore utilisé." }, 409);
       const { error } = await supabaseAdmin.storage.from(bucket).remove([path]);
       if (error) return json({ ok: false, reason: "Suppression impossible." }, 500);
       return json({ ok: true });
@@ -9347,8 +9465,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       return json({ ok: true, url: s.signedUrl });
     }
     if (op === "delete") {
-      const { error } = await supabaseAdmin.storage.from(bucket).remove([path]);
-      if (error) return json({ ok: false, reason: "Suppression impossible." }, 500);
+      const [note] = await mettreALaCorbeille(supabaseAdmin, bucket, [path]);
+      if (!note) return json({ ok: false, reason: "Suppression impossible." }, 500);
       return json({ ok: true });
     }
     return json({ ok: false, reason: "Opération inconnue." }, 400);
@@ -9621,14 +9739,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     const docs = (d.officialDocs || []) as Record<string, unknown>[];
     const target = docs.find((x) => x.id === docId);
-    // Suppression du PDF associé dans Storage (best-effort)
-    if (target?.pdfPath) {
-      try {
-        await supabaseAdmin.storage.from("public").remove([String(target.pdfPath)]);
-      } catch (e) {
-        console.warn("[admin_official_doc_delete] PDF removal failed:", e);
-      }
-    }
+    if (target?.pdfPath) await mettreALaCorbeille(supabaseAdmin, "reports", [String(target.pdfPath)]);
     d.officialDocs = docs.filter((x) => x.id !== docId);
     await saveDB(d);
     return json({ ok: true });
@@ -9937,6 +10048,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       if (consumedDraftId) {
         d.emailDrafts = ((d.emailDrafts || []) as { id: string }[]).filter((x) => x.id !== consumedDraftId);
       }
+      noter(d, `✉️ Mail envoyé : ${finalSubject} (${totalSent} personne${totalSent > 1 ? "s" : ""})`);
       await saveDB(d);
     } catch (e) {
       console.warn("[admin_send_email] Failed to log:", e);
@@ -10066,7 +10178,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     }
 
     if (sentCount === 0) return json({ ok: false, reason: "Aucun email envoyé. " + errors.slice(0, 3).join(" | ") });
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "poll_notification",
       subject: `Nouveau sondage : ${pollQuestion}`,
       body: `Notification d'un nouveau sondage envoyée aux adhérents (payés + news)`,
@@ -10201,7 +10313,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (sentCount === 0) {
       return json({ ok: false, reason: "Aucun email envoyé. " + errors.slice(0, 3).join(" | ") });
     }
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "engagement_notification",
       subject: `${topic} au SACCB`,
       body: `Notification "engagement ouvert" (${parts.join(" + ")}) envoyée aux adhérents`,
@@ -10317,7 +10429,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (sentCount === 0) {
       return json({ ok: false, reason: "Aucun email envoyé. " + errors.slice(0, 3).join(" | ") });
     }
-    await logEmailToHistory(supabaseAdmin, {
+    await mailAuJournal({
       type: "report_sent",
       subject: `Compte-rendu : ${reportTitle}`,
       body: `Envoi du compte-rendu "${reportTitle}" du ${reportDateFormatted} aux adhérents${reportPdfUrl ? " (avec PDF joint)" : ""}`,
@@ -10363,6 +10475,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       lastSentAt: new Date().toISOString(),
     };
     d.backupEmailConfig = updatedConfig;
+    noter(d, `💾 Sauvegarde de la base envoyée par mail à ${destEmail}`);
     await saveDB(d);
 
     return json({ ok: true });

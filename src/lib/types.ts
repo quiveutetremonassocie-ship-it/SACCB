@@ -581,7 +581,7 @@ export type DB = {
   // 🔐 Log des connexions admin réussies (50 dernières max)
   adminLoginLog?: { email: string; date: string; ip?: string }[];
   // 🕵️ Journal des actions admin (envoyé par le serveur au seul propriétaire du site)
-  adminJournal?: { at: string; email: string; ip?: string; actions: string[]; annulation?: unknown; annulee?: { at: string; par: string } }[];
+  adminJournal?: { at: string; email: string; ip?: string; actions: string[]; annulable?: boolean; annule?: string; annulee?: { at: string; par: string } }[]; // annule : cette ligne est l'annulation de l'action faite à cette heure-là
   lastBackupExport?: string; // dernière sauvegarde complète téléchargée
   securiteBlocages?: { ip: string; action: string; motif: string; n: number; debut: string; fin: string }[]; // 🚨 requêtes bloquées par le serveur (propriétaire uniquement)
   // 👔 Membres du bureau (visibles par les adhérents connectés)
