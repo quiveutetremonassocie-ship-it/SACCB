@@ -520,7 +520,7 @@ export default function AdminPanel({
       <>
         <div className="space-y-4">
                 <RapportAG db={db} />
-                <StatsAdhesions totals={totals} />
+                <StatsAdhesions totals={totals} membres={db.membres} />
                 <StatsVisites analyticsDaily={db.analyticsDaily} />
                 {adminEmail && adminCode && <LockedAccounts adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("saison")} />}
               </div>

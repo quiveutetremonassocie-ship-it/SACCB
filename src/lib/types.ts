@@ -824,6 +824,20 @@ export function getTshirtSizes(db: { tshirtSizes?: string[] }): string[] {
   return s.length > 0 ? s : TSHIRT_SIZES_DEFAULT;
 }
 
+// 👫 Hommes / femmes de la saison (page Statistiques) : inscrits et cotisations payées.
+// « sans » = fiches où l'information manque : comptées à part, jamais devinées.
+export function repartitionHommesFemmes(membres: Pick<Membre, "sexe" | "ok">[]) {
+  const de = (sexe: "H" | "F") => membres.filter((m) => m.sexe === sexe);
+  const h = de("H"), f = de("F"), connus = h.length + f.length;
+  const hPct = connus > 0 ? Math.round((h.length / connus) * 100) : 0;
+  return {
+    hTotal: h.length, hPayes: h.filter((m) => m.ok).length,
+    fTotal: f.length, fPayes: f.filter((m) => m.ok).length,
+    connus, sans: membres.length - connus,
+    hPct, fPct: connus > 0 ? 100 - hPct : 0,
+  };
+}
+
 // 📏 Tailles proposées pour un sexe donné (H = hommes, F = femmes).
 // Priorité : tshirtSizesH / tshirtSizesF (nouveau format) → tshirtSizes (ancien) → défaut.
 // Si aucun sexe donné : union des deux listes (si l'adhérent n'a pas précisé).

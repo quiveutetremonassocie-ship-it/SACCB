@@ -450,3 +450,14 @@ test("admin : la liste des connectés de la semaine est dans le Journal (propri�
   assert.ok(journal.includes("<VisitesSemaine membres={db.membres} />"));
   assert.ok(!source("src/components/admin/AdminAccueil.tsx").includes("vuLe"));
 });
+
+test("statistiques : hommes / femmes inscrits et payés, les fiches sans l'information sont comptées à part (jamais devinées)", () => {
+  const r = T.repartitionHommesFemmes([{ sexe: "H", ok: true }, { sexe: "H", ok: false }, { sexe: "F", ok: true }, { ok: true }]);
+  assert.deepEqual(r, { hTotal: 2, hPayes: 1, fTotal: 1, fPayes: 1, connus: 3, sans: 1, hPct: 67, fPct: 33 });
+  const vide = T.repartitionHommesFemmes([]);
+  assert.equal(vide.hPct + vide.fPct + vide.connus + vide.sans, 0, "aucun adhérent : pas de NaN");
+  assert.equal(T.repartitionHommesFemmes([{ sexe: "F", ok: true }]).fPct, 100);
+  const carte = fs.readFileSync("src/components/admin/StatsAdhesions.tsx", "utf8");
+  for (const mot of ["Hommes payés", "Femmes payées", "sans homme / femme renseigné"]) assert.ok(carte.includes(mot), mot);
+  assert.match(fs.readFileSync("src/components/admin/AdminPanel.tsx", "utf8"), /<StatsAdhesions totals=\{totals\} membres=\{db\.membres\} \/>/);
+});
