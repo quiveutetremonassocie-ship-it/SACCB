@@ -1,6 +1,6 @@
 // 📄 Documents de l'admin (tous en PDF téléchargé) : appelables depuis leur page ET depuis « Documents & PDF ».
 // Le code vient tel quel des pages de l'admin (Sondages & AG, Comptabilité, T-shirts, Adhérents).
-import { type DB, type Membre, type SeasonArchive, TSHIRT_SIZES_ALL, getEffectivePrix, getMontantMembre, getTshirtSizesFor } from "@/lib/types";
+import { type DB, type Membre, type SeasonArchive, TSHIRT_SIZES_ALL, getEffectivePrix, getMontantMembre, getTshirtSizesFor, texteHommesFemmes } from "@/lib/types";
 import { pdfBilan, pdfListeAdherents, pdfQuestionsAg, type DonneesBilan } from "@/lib/pdfDocuments";
 
 /** 🗂️ Une saison archivée remise en forme de base, pour refaire ses documents (questions AG, bilan, émargement) */
@@ -55,7 +55,7 @@ export function donneesBilan(db: DB): DonneesBilan {
       reduits: reduits.filter((r) => (r.type === "Adulte") === adulte).length,
     };
   };
-  return { y1: db.y1, y2: db.y2, adultes: cat(true), etudiants: cat(false), report: db.reportPrecedent ?? 0, reduits, factures: db.factures || [], recettes: db.recettes || [] };
+  return { y1: db.y1, y2: db.y2, adultes: cat(true), etudiants: cat(false), hommesFemmes: texteHommesFemmes(db.membres.filter((m) => m.ok)), report: db.reportPrecedent ?? 0, reduits, factures: db.factures || [], recettes: db.recettes || [] };
 }
 
 /** 💰 Bilan financier de la saison : fichier PDF téléchargé */
@@ -156,5 +156,5 @@ export async function telechargerCommandeTshirts(db: DB) {
 
 /** 📋 Adhérents en PDF (avant : fichier Excel, que l'iPhone n'ouvrait pas) */
 export async function telechargerTableurAdherents(liste: Membre[], saison?: string): Promise<void> {
-  await pdfListeAdherents(liste, { saison });
+  await pdfListeAdherents(liste, { saison, hommesFemmes: texteHommesFemmes(liste) });
 }

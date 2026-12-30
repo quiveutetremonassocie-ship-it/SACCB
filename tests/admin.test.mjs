@@ -361,6 +361,18 @@ test("documents : reçu, procuration, émargement, questions AG, bilan, liste de
   }
   assert.deepEqual(P.dbDeSaison({ y1: 2027, y2: 2028, membres: [], recettes: [] }, { y1: 2026, y2: 2027, membresCount: 0, config_tournois: [], inscrits_tournoi: [], recettes: [{ id: "r", montant: 30 }] }).recettes.map((r) => r.id), ["r"]);
   estPdf(await Doc.pdfListeAdherents(membres, { ...o, saison: "2026-2027" }), "liste des adhérents");
+  // 👫 Hommes / femmes : nombre et pourcentage dans la liste, le bilan et le rapport d'AG
+  const hf = [{ id: "1", nom: "A", type: "Adulte", ok: true, sexe: "H" }, { id: "2", nom: "B", type: "Adulte", ok: true, sexe: "F" }, { id: "3", nom: "C", type: "Adulte", ok: true, sexe: "F" }, { id: "4", nom: "D", type: "Adulte", ok: true }, { id: "5", nom: "E", type: "Adulte", ok: false, sexe: "H" }];
+  assert.equal(T.texteHommesFemmes(hf), "Hommes : 2 (40 %)  |  Femmes : 2 (40 %)  |  Non renseigné : 1 (20 %)");
+  assert.equal(T.texteHommesFemmes([hf[0], hf[1]]), "Hommes : 1 (50 %)  |  Femmes : 1 (50 %)", "tout est rempli : pas de « non renseigné »");
+  assert.equal(T.texteHommesFemmes([hf[3]]) + T.texteHommesFemmes([]), "", "vieille saison sans l'information : rien");
+  const saisonHf = { ...saisonAvecRecette, membres: hf };
+  assert.equal(P.donneesBilan(saisonHf).hommesFemmes, "Hommes : 1 (25 %)  |  Femmes : 2 (50 %)  |  Non renseigné : 1 (25 %)", "bilan : adhérents à jour seulement");
+  const dansPdf = (b) => texteDuPdf(b).replace(/\\([()])/g, "$1");
+  assert.match(dansPdf(await Doc.pdfBilan(P.donneesBilan(saisonHf), o)), /Femmes : 2 \(50 %\)/);
+  assert.match(dansPdf(await Doc.pdfListeAdherents(hf, { ...o, hommesFemmes: T.texteHommesFemmes(hf) })), /Hommes : 2 \(40 %\)/);
+  const rapport = dansPdf(await R.telechargerRapportAg(saisonHf, optAg, true));
+  for (const mot of ["Femmes", "Hommes", "Homme / femme non renseign", "50 %"]) assert.ok(rapport.includes(mot), "rapport d'AG : " + mot);
   estPdf(await Doc.pdfFichesQr("Inter-clubs", [1, 2, 3, 4, 5].map((i) => ({ surTitre: "Tournoi", titre: "Inter-clubs", club: "Club " + i, qr: "", aide: "Scannez", code: "AB12", lien: "https://saccb.fr/interclub/#x" + i })), o), "QR codes (2 pages)");
   assert.equal(Doc.t("Zoé Łukasz 🏸 − 1ʳᵉ"), "Zoé Lukasz - 1re", "lettres que le PDF sait afficher");
   assert.equal(Doc.nomFichier("Inter-clubs de mars !"), "Inter-clubs-de-mars");

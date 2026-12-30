@@ -838,6 +838,14 @@ export function repartitionHommesFemmes(membres: Pick<Membre, "sexe" | "ok">[]) 
   };
 }
 
+/** « Hommes : 30 (57 %)  |  Femmes : 23 (43 %) » pour les PDF ; vide si aucune fiche n'a l'information (vieilles saisons) */
+export function texteHommesFemmes(membres: Pick<Membre, "sexe" | "ok">[]): string {
+  const r = repartitionHommesFemmes(membres);
+  if (r.connus === 0) return "";
+  const part = (n: number) => `${n} (${Math.round((n / membres.length) * 100)} %)`;
+  return [`Hommes : ${part(r.hTotal)}`, `Femmes : ${part(r.fTotal)}`, ...(r.sans > 0 ? [`Non renseigné : ${part(r.sans)}`] : [])].join("  |  ");
+}
+
 // 📏 Tailles proposées pour un sexe donné (H = hommes, F = femmes).
 // Priorité : tshirtSizesH / tshirtSizesF (nouveau format) → tshirtSizes (ancien) → défaut.
 // Si aucun sexe donné : union des deux listes (si l'adhérent n'a pas précisé).

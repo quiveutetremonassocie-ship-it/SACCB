@@ -248,6 +248,7 @@ export type DonneesBilan = {
   y1: number; y2: number;
   adultes: { payes: number; total: number; recette: number; tarif: number; reduits: number };
   etudiants: { payes: number; total: number; recette: number; tarif: number; reduits: number };
+  hommesFemmes?: string; // 👫 répartition des adhérents à jour
   report: number;
   reduits: { nom: string; type: string; tarif: number; paye: number; ecart: number }[];
   factures: { date: string; desc: string; montant: number }[];
@@ -293,6 +294,12 @@ export async function pdfBilan(b: DonneesBilan, opts: OptionsPdf = {}) {
     ...(b.report > 0 ? [["Report saison précédente", "Trésorerie reportée", euros(b.report)]] : []),
     ...autres.map((r) => ["Autre recette", `${r.date} — ${r.desc}`, euros(r.montant)]),
   ], ["TOTAL RECETTES", "", euros(totalRecettes)], VERT, { 0: 48 });
+  if (b.hommesFemmes) {
+    if (y > H - 22) { doc.addPage(); y = 24; }
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...GRIS);
+    doc.text(t(`Adhérents à jour — ${b.hommesFemmes}`), 14, y - 3);
+    y += 7;
+  }
 
   if (b.reduits.length) {
     titre(`Tarifs réduits (${b.reduits.length})`);
@@ -327,12 +334,16 @@ export async function pdfBilan(b: DonneesBilan, opts: OptionsPdf = {}) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 📋 Liste des adhérents (remplace le fichier Excel que l'iPhone n'ouvrait pas)
-export async function pdfListeAdherents(liste: { nom: string; email?: string | null; tel?: string | null; type: string; ok?: boolean; paymentMethod?: string | null; paymentDate?: string | number | null }[], opts: OptionsPdf & { saison?: string } = {}) {
+export async function pdfListeAdherents(liste: { nom: string; email?: string | null; tel?: string | null; type: string; ok?: boolean; paymentMethod?: string | null; paymentDate?: string | number | null }[], opts: OptionsPdf & { saison?: string; hommesFemmes?: string } = {}) {
   const { doc, autoTable } = await nouveauDoc("l");
   const payes = liste.filter((m) => m.ok).length;
   const y = await entete(doc, `Liste des adhérents${opts.saison ? ` — Saison ${opts.saison}` : ""}`, `${liste.length} adhérent${liste.length > 1 ? "s" : ""}, dont ${payes} à jour | Généré le ${dateLongue(new Date())}`);
+  if (opts.hommesFemmes) {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(30, 41, 59);
+    doc.text(t(opts.hommesFemmes), 14, y + 1);
+  }
   autoTable(doc, {
-    startY: y - 2,
+    startY: opts.hommesFemmes ? y + 5 : y - 2,
     head: [["Nom", "Email", "Téléphone", "Catégorie", "Payé", "Mode de paiement", "Date de paiement"].map(t)],
     body: liste.map((m) => [m.nom, m.email || "", m.tel || "", m.type === "Etudiant" ? "Étudiant" : m.type, m.ok ? "oui" : "non",
       m.ok ? (m.paymentMethod === "virement" ? "virement" : "en ligne") : "", m.paymentDate ? new Date(m.paymentDate).toLocaleDateString("fr-FR") : ""].map(t)),

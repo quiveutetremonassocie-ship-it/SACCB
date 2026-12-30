@@ -153,7 +153,8 @@ export async function telechargerRapportAg(db: DB, opt: OptionsRapport, apercu =
     ["Adhérents à jour de cotisation", c.payes, "100 %"],
     ["Adultes", c.adultes, pct(c.adultes, c.payes)],
     ["Étudiants", c.etudiants, pct(c.etudiants, c.payes)],
-    ...(c.femmes + c.hommes > 0 ? [["Femmes", c.femmes, pct(c.femmes, c.payes)], ["Hommes", c.hommes, pct(c.hommes, c.payes)]] : []),
+    ...(c.femmes + c.hommes > 0 ? [["Femmes", c.femmes, pct(c.femmes, c.payes)], ["Hommes", c.hommes, pct(c.hommes, c.payes)],
+      ...(c.payes > c.femmes + c.hommes ? [["Homme / femme non renseigné", c.payes - c.femmes - c.hommes, pct(c.payes - c.femmes - c.hommes, c.payes)]] : [])] : []),
   ], { columnStyles: { 1: { halign: "center" }, 2: { halign: "center" } } });
 
   // Graphique : évolution sur les dernières saisons
