@@ -38,7 +38,7 @@ export default function MailsFetes({ adminEmail, adminCode, readOnly }: { adminE
       <h3 id="titre-fetes" className="font-display text-2xl text-encre">🎄 Mails de fête</h3>
       <p className="text-sm text-slate-600 mt-1">
         Écrits d&apos;avance, ils partent tout seuls à minuit, chaque année. Pour en arrêter un, éteins-le au moins 3 jours avant : après, il est déjà prêt à partir.
-        {mails && ` Aujourd'hui, ${nombre} adresse${nombre > 1 ? "s les recevraient" : " les recevrait"} (adhérents à jour qui acceptent les nouvelles du club).`}
+        {mails && ` Aujourd'hui, ${nombre} adresse${nombre > 1 ? "s les recevraient" : " les recevrait"} (tous les adhérents à jour, même sans les news : ce sont des vœux).`}
       </p>
       <p role="status" className={info ? "mt-3 rounded-xl bg-clair text-encre font-semibold px-4 py-3" : "sr-only"}>{info}</p>
       {!mails && !info && <p className="text-slate-600 mt-4">Chargement…</p>}

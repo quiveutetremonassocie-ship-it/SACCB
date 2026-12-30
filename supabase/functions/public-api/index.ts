@@ -2346,23 +2346,30 @@ const reglageFete = (d: Record<string, unknown>, id: string): { actif: boolean; 
   const r = isPlainObject(d.mailsFetes) ? (d.mailsFetes as Record<string, { actif?: boolean; mot?: string }>)[id] : undefined;
   return { actif: r?.actif !== false, mot: String(r?.mot || "") };
 };
-/** Un seul mail par adresse, même si deux personnes de la famille la partagent (« Bonjour Léa et Tom »). Rangés par adresse. */
-function destinatairesFete(d: Record<string, unknown>): { email: string; prenoms: string[] }[] {
-  const par = new Map<string, string[]>();
+/**
+ * Tous les adhérents à jour, même sans les « nouvelles du club » : ce sont des vœux, pas des nouvelles (demande du bureau, 2026-12-30).
+ * Un seul mail par adresse, même si deux personnes de la famille la partagent (« Bonjour Léa et Tom »). Rangés par adresse.
+ */
+function destinatairesFete(d: Record<string, unknown>): { email: string; prenoms: string[]; sansNews: boolean }[] {
+  const par = new Map<string, { prenoms: string[]; sansNews: boolean }>();
   for (const m of listeDe(d, "membres")) {
     const email = String(m.email || "").toLowerCase().trim();
-    if (!email || m.ok !== true || m.newsOptIn === false) continue;
-    par.set(email, [...(par.get(email) || []), extractFirstName(String(m.nom || ""))]);
+    if (!email || m.ok !== true) continue;
+    const deja = par.get(email);
+    par.set(email, { prenoms: [...(deja?.prenoms || []), extractFirstName(String(m.nom || ""))], sansNews: deja?.sansNews !== false && m.newsOptIn === false });
   }
-  return [...par].map(([email, prenoms]) => ({ email, prenoms })).sort((a, b) => (a.email < b.email ? -1 : 1));
+  return [...par].map(([email, x]) => ({ email, ...x })).sort((a, b) => (a.email < b.email ? -1 : 1));
 }
+/** Où en est l'envoi. « tous » : liste avec tout le monde. Sans lui, la liste a été commencée avant le 2026-12-30, sans ceux qui ont
+ *  coupé les nouvelles : ils sont rattrapés, et les autres, déjà servis jusqu'à l'adresse « avant », ne reçoivent rien en double. */
+type EnvoiFete = { date?: string; jusqua?: string; fini?: boolean; tous?: boolean; avant?: string };
 /** Mails allumés à programmer (avance), ou dont c'est le jour (ou la veille, si la tâche n'a pas tourné), et pas encore partis à tout le monde */
 function fetesAEnvoyer(d: Record<string, unknown>, jour: string): { fete: MailFete; date: string; avance: boolean }[] {
-  const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, { date?: string; fini?: boolean }>;
+  const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, EnvoiFete>;
   const an = Number(jour.slice(0, 4)); // (an + 1 : le 1er janvier se prépare en décembre)
   return MAILS_FETES.flatMap((fete) => [fete.date(an), fete.date(an + 1)].flatMap((date) => {
     const retard = joursEntre(date, jour);
-    if (!reglageFete(d, fete.id).actif || retard < -FETES_AVANCE || retard > 1 || (partis[fete.id]?.date === date && partis[fete.id]?.fini)) return [];
+    if (!reglageFete(d, fete.id).actif || retard < -FETES_AVANCE || retard > 1 || (partis[fete.id]?.date === date && partis[fete.id]?.fini && partis[fete.id]?.tous)) return [];
     return [{ fete, date, avance: retard < 0 }];
   }));
 }
@@ -6370,19 +6377,22 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       for (const { fete, date, avance } of fetesAEnvoyer(d, jourFete)) {
         if (!avance && (heure < RAPPELS_HEURES.debut || heure >= RAPPELS_HEURES.fin)) continue; // (programmer un mail ne réveille personne)
         const minuit = minuitParis(date);
-        const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, { date?: string; jusqua?: string; fini?: boolean }>;
+        const partis = (isPlainObject(d.mailsFetesPartis) ? d.mailsFetesPartis : {}) as Record<string, EnvoiFete>;
         const annee = Number(date.slice(0, 4)), { mot } = reglageFete(d, fete.id);
-        let reste = destinatairesFete(d).filter((x) => partis[fete.id]?.date !== date || x.email > (partis[fete.id]?.jusqua || ""));
+        const deja = partis[fete.id]?.date === date ? partis[fete.id] : undefined;
+        const avant = !deja || deja.tous ? deja?.avant : deja.fini ? "~" : deja.jusqua || ""; // (« ~ » : après toutes les adresses)
+        const depuis = deja?.tous ? deja.jusqua || "" : "";
+        let reste = destinatairesFete(d).filter((x) => x.email > depuis && (avant === undefined || x.sansNews || x.email > avant));
         const envoyesA: string[] = [];
         let essayes = 0;
         while (Date.now() - debutTache < 90_000) {
           const lot = reste.slice(0, 15), dejaPartis = d.mailsFetesPartis ?? {}, reglages = d.mailsFetes ?? {};
           reste = reste.slice(15);
-          d.mailsFetesPartis = { ...partis, [fete.id]: { date, jusqua: lot.at(-1)?.email ?? partis[fete.id]?.jusqua ?? "", fini: reste.length === 0 } };
+          d.mailsFetesPartis = { ...partis, [fete.id]: { date, jusqua: lot.at(-1)?.email ?? depuis, fini: reste.length === 0, tous: true, ...(avant === undefined ? {} : { avant }) } };
           // Le mot du bureau ne sert qu'une fois : « la salle rouvre le 4 janvier » serait faux l'année d'après
           if (reste.length === 0 && mot) d.mailsFetes = { ...(reglages as Record<string, unknown>), [fete.id]: { actif: true, mot: "" } };
           if ((await saveDB(d)).error) break;
-          const avant = envoyesA.length;
+          const nbAvant = envoyesA.length;
           for (const x of lot) {
             essayes++;
             const res = await sendBrevo(brevoKey, {
@@ -6392,7 +6402,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
             if (res?.ok) envoyesA.push(x.email);
             await sleep(EMAIL_THROTTLE_MS);
           }
-          if (avance && lot.length > 0 && envoyesA.length === avant) { // les deux services en panne : on a le temps, ce paquet repartira au prochain passage
+          if (avance && lot.length > 0 && envoyesA.length === nbAvant) { // les deux services en panne : on a le temps, ce paquet repartira au prochain passage
             d.mailsFetesPartis = dejaPartis;
             d.mailsFetes = reglages;
             await saveDB(d);
@@ -6408,7 +6418,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
           });
           results.mail_fete = { id: fete.id, envoyes: envoyesA.length, reste: reste.length };
           const s = envoyesA.length > 1;
-          if (reste.length === 0 && avance) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » prêt`, `${envoyesA.length} mail${s ? "s partiront tout seuls" : " partira tout seul"} aux adhérents ${quandFete(fete, date)}.`, "emailing");
+          if (reste.length === 0 && avance) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » prêt`, `${envoyesA.length} mail${s ? "s" : ""}${avant === undefined ? "" : " de plus"} ${s ? "partiront tout seuls" : "partira tout seul"} aux adhérents ${quandFete(fete, date)}.`, "emailing");
           else if (reste.length === 0) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » envoyé`, `${envoyesA.length} mail${s ? "s sont partis" : " est parti"} aux adhérents.`, "emailing");
         }
       }

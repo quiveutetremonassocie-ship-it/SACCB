@@ -22,7 +22,7 @@ const fetes = (op, id, plus = {}) => appeler({ action: "admin_mails_fetes", ...A
 const fiche = (n, plus = {}) => ({ id: "m" + n, nom: "Prenom" + n + " Test", email: `p${String(n).padStart(3, "0")}@exemple.fr`, tel: "0600000000", code: "x", type: "Adulte", ok: true, date: "2026-09-01", ...plus });
 
 test("allumés d'office : Noël part sans rien toucher, et pas si le bureau l'a éteint", async () => {
-  etat.base.membres = [fiche(1), { ...fiche(7), email: ADMIN.email, code: chiffrer(ADMIN.code), newsOptIn: false }];
+  etat.base.membres = [fiche(1), { ...fiche(7), email: ADMIN.email, code: chiffrer(ADMIN.code), ok: false }];
   const vue = (await fetes("voir")).json;
   assert.deepEqual(vue.mails.map((m) => m.id).sort(), ["noel", "nouvelan"], "Noël et bonne année, et rien d'autre (choix du bureau)");
   assert.ok(vue.mails.every((m) => m.actif === true));
@@ -34,12 +34,12 @@ test("allumés d'office : Noël part sans rien toucher, et pas si le bureau l'a 
   assert.deepEqual(mails().map((m) => m.a), [["p001@exemple.fr"]]);
 });
 
-test("allumé : un seul mail par adresse, aux adhérents à jour qui acceptent les nouvelles, et jamais deux fois", async () => {
+test("allumé : un seul mail par adresse, à tous les adhérents à jour (même sans les nouvelles du club), et jamais deux fois", async () => {
   etat.base.membres = [fiche(1), fiche(2, { nom: "Léa Famille", email: "famille@exemple.fr" }), fiche(3, { nom: "Tom Famille", email: "Famille@exemple.fr" }),
-    fiche(4, { ok: false }), fiche(5, { newsOptIn: false }), fiche(6, { email: "" }), { ...fiche(7), email: ADMIN.email, code: chiffrer(ADMIN.code), newsOptIn: false }];
+    fiche(4, { ok: false }), fiche(5, { newsOptIn: false }), fiche(6, { email: "" }), { ...fiche(7), email: ADMIN.email, code: chiffrer(ADMIN.code), ok: false }];
   assert.equal((await fetes("regler", "noel", { actif: true })).json.ok, true);
   await tache();
-  assert.deepEqual(mails().map((m) => m.a.join()).sort(), ["famille@exemple.fr", "p001@exemple.fr"]);
+  assert.deepEqual(mails().map((m) => m.a.join()).sort(), ["famille@exemple.fr", "p001@exemple.fr", "p005@exemple.fr"]);
   const famille = mails().find((m) => m.a[0] === "famille@exemple.fr");
   assert.ok(famille.texte.startsWith("Bonjour Léa et Tom,"));
   etat.appelsExterieurs = [];
@@ -55,11 +55,11 @@ test("jamais la nuit, ni un autre jour, ni quand un autre mail est allumé", asy
 });
 
 test("coupure au milieu : la suite part au passage d'après, personne n'en reçoit deux et personne n'est oublié", async () => {
-  etat.base.membres = [...etat.base.membres.map((m) => ({ ...m, newsOptIn: false })), ...Array.from({ length: 40 }, (_, i) => fiche(i))];
+  etat.base.membres = [...etat.base.membres.map((m) => ({ ...m, ok: false })), ...Array.from({ length: 40 }, (_, i) => fiche(i))];
   await fetes("regler", "noel", { actif: true });
   const jour = new Date().toLocaleDateString("sv", { timeZone: "Europe/Paris" }), an = Number(jour.slice(0, 4));
   const date = `${jour <= `${an}-12-25` ? an : an + 1}-12-25`; // (le Noël que tache() prépare)
-  etat.base.mailsFetesPartis = { noel: { date, jusqua: "p014@exemple.fr", fini: false } }; // les 15 premiers sont déjà partis
+  etat.base.mailsFetesPartis = { noel: { date, jusqua: "p014@exemple.fr", fini: false, tous: true } }; // les 15 premiers sont déjà partis
   await tache();
   assert.deepEqual(mails().map((m) => m.a[0]).sort(), Array.from({ length: 25 }, (_, i) => `p${String(i + 15).padStart(3, "0")}@exemple.fr`));
   assert.equal(etat.base.mailsFetesPartis.noel.fini, true);
@@ -130,7 +130,7 @@ test("tous les ans : Noël le 25 décembre à 00 h, bonne année le 1er janvier 
 });
 
 test("programmé : l'écran du bureau le dit et ne le change plus ; le mot du bureau ne ressort pas l'année d'après", async () => {
-  etat.base.membres = [fiche(1), { ...fiche(7), email: ADMIN.email, code: chiffrer(ADMIN.code), newsOptIn: false }];
+  etat.base.membres = [fiche(1), { ...fiche(7), email: ADMIN.email, code: chiffrer(ADMIN.code), ok: false }];
   await fetes("regler", "noel", { mot: "La salle rouvre le 4 janvier." });
   await passage("2026-12-23T12:00:00Z");
   assert.ok(programmes()[0][2].includes("La salle rouvre le 4 janvier."));
@@ -144,6 +144,35 @@ test("programmé : l'écran du bureau le dit et ne le change plus ; le mot du bu
   etat.appelsExterieurs = [];
   await passage("2027-12-24T12:00:00Z");
   assert.ok(programmes().length === 1 && !programmes()[0][2].includes("4 janvier"));
+});
+
+test("liste déjà prête sans ceux qui ont coupé les nouvelles : eux seuls sont ajoutés, pour minuit, une seule fois", async () => {
+  const lot = () => programmes().map((p) => p[2].match(/Bonjour ([^,]+),/)[1]);
+  const base = () => [fiche(1), fiche(2, { newsOptIn: false }), fiche(3), fiche(4, { newsOptIn: false }), fiche(5, { newsOptIn: false, ok: false }),
+    fiche(6, { nom: "Léa Famille", email: "famille@exemple.fr" }), fiche(7, { nom: "Tom Famille", email: "famille@exemple.fr", newsOptIn: false })];
+  // Tout était prêt : seuls 2 et 4 manquaient (la famille avait déjà le sien)
+  etat.base.membres = base();
+  etat.base.mailsFetesPartis = { nouvelan: { date: "2027-01-01", jusqua: "p003@exemple.fr", fini: true }, noel: { date: "2026-12-25", jusqua: "p003@exemple.fr", fini: true } };
+  await passage("2026-12-30T07:30:00Z");
+  assert.deepEqual(lot(), ["Prenom2", "Prenom4"]);
+  assert.ok(programmes().every((p) => p[1] === "2026-12-31T23:00:00.000Z" && p[2].includes("Bonne année 2027")));
+  etat.appelsExterieurs = [];
+  for (const quand of ["2026-12-30T09:00:00Z", "2026-12-31T10:00:00Z", "2027-01-01T09:00:00Z", "2027-01-02T09:00:00Z"]) await passage(quand);
+  assert.deepEqual(lot(), [], "plus rien ensuite, et Noël ne repart pas");
+  // Coupure pendant la première liste : la suite, plus ceux qui manquaient
+  etat.base.membres = base();
+  etat.base.mailsFetesPartis = { nouvelan: { date: "2027-01-01", jusqua: "p001@exemple.fr", fini: false } };
+  await passage("2026-12-30T07:30:00Z");
+  assert.deepEqual(lot(), ["Prenom2", "Prenom3", "Prenom4"]);
+  // Coupure pendant le rattrapage : on reprend où on en était
+  etat.appelsExterieurs = [];
+  etat.base.mailsFetesPartis = { nouvelan: { date: "2027-01-01", jusqua: "p002@exemple.fr", fini: false, tous: true, avant: "~" } };
+  await passage("2026-12-30T08:30:00Z");
+  assert.deepEqual(lot(), ["Prenom4"]);
+  // L'année d'après : tout le monde d'un coup
+  etat.appelsExterieurs = [];
+  await passage("2027-12-31T08:30:00Z");
+  assert.deepEqual(lot(), ["Léa et Tom", "Prenom1", "Prenom2", "Prenom3", "Prenom4"]);
 });
 
 test("services de mail en panne la veille : rien n'est perdu ; pas de passage avant minuit : il part le jour même, en journée", async () => {

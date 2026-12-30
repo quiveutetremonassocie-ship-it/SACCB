@@ -11,7 +11,7 @@ export default function Page() {
     <LegalLayout
       title="Politique de confidentialité"
       subtitle="Protection de vos données personnelles — Conforme RGPD"
-      majLe="2026-12-22"
+      majLe="2026-12-30"
     >
       <section>
         <h2>1. Responsable du traitement</h2>
@@ -77,7 +77,12 @@ export default function Page() {
           </li>
           <li>
             <strong>Votre accord</strong> (art. 6.1.a du RGPD) pour le droit à l&apos;image et les
-            nouvelles du club. Vous pouvez changer d&apos;avis à tout moment.
+            nouvelles du club. Vous pouvez changer d&apos;avis à tout moment ;
+          </li>
+          <li>
+            <strong>L&apos;intérêt légitime de l&apos;association</strong> (art. 6.1.f du RGPD) pour ses vœux :
+            deux mails par an, à Noël et au Nouvel An, envoyés à tous les adhérents. Pour ne plus les
+            recevoir, il suffit de répondre au mail.
           </li>
         </ul>
       </section>
