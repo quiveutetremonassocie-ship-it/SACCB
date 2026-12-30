@@ -824,17 +824,27 @@ export function getTshirtSizes(db: { tshirtSizes?: string[] }): string[] {
   return s.length > 0 ? s : TSHIRT_SIZES_DEFAULT;
 }
 
+/** Pourcentages arrondis dont le total fait TOUJOURS 100 (demande du bureau) : la dernière part non vide prend ce qui reste */
+export function pourcentages(nombres: number[]): number[] {
+  const total = nombres.reduce((s, n) => s + n, 0);
+  if (total === 0) return nombres.map(() => 0);
+  const p = nombres.map((n) => Math.round((n / total) * 100));
+  const dernier = nombres.reduce((d, n, i) => (n > 0 ? i : d), 0);
+  p[dernier] += 100 - p.reduce((s, x) => s + x, 0);
+  return p;
+}
+
 // 👫 Hommes / femmes de la saison (page Statistiques) : inscrits et cotisations payées.
 // « sans » = fiches où l'information manque : comptées à part, jamais devinées.
 export function repartitionHommesFemmes(membres: Pick<Membre, "sexe" | "ok">[]) {
   const de = (sexe: "H" | "F") => membres.filter((m) => m.sexe === sexe);
   const h = de("H"), f = de("F"), connus = h.length + f.length;
-  const hPct = connus > 0 ? Math.round((h.length / connus) * 100) : 0;
+  const [hPct, fPct] = pourcentages([h.length, f.length]);
   return {
     hTotal: h.length, hPayes: h.filter((m) => m.ok).length,
     fTotal: f.length, fPayes: f.filter((m) => m.ok).length,
     connus, sans: membres.length - connus,
-    hPct, fPct: connus > 0 ? 100 - hPct : 0,
+    hPct, fPct,
   };
 }
 
@@ -842,8 +852,8 @@ export function repartitionHommesFemmes(membres: Pick<Membre, "sexe" | "ok">[]) 
 export function texteHommesFemmes(membres: Pick<Membre, "sexe" | "ok">[]): string {
   const r = repartitionHommesFemmes(membres);
   if (r.connus === 0) return "";
-  const part = (n: number) => `${n} (${Math.round((n / membres.length) * 100)} %)`;
-  return [`Hommes : ${part(r.hTotal)}`, `Femmes : ${part(r.fTotal)}`, ...(r.sans > 0 ? [`Non renseigné : ${part(r.sans)}`] : [])].join("  |  ");
+  const [h, f, s] = pourcentages([r.hTotal, r.fTotal, r.sans]);
+  return [`Hommes : ${r.hTotal} (${h} %)`, `Femmes : ${r.fTotal} (${f} %)`, ...(r.sans > 0 ? [`Non renseigné : ${r.sans} (${s} %)`] : [])].join("  |  ");
 }
 
 // 📏 Tailles proposées pour un sexe donné (H = hommes, F = femmes).

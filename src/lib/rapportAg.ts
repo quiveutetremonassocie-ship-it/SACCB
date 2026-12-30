@@ -1,5 +1,5 @@
 // 📄 Rapport d'activité de la saison pour l'assemblée générale (PDF prêt à présenter)
-import { DB, getMontantMembre, lireResultat } from "./types";
+import { DB, getMontantMembre, lireResultat, pourcentages } from "./types";
 import { dateISO } from "./agenda";
 import { premierDuMois } from "@/lib/premierDuMois";
 
@@ -11,7 +11,6 @@ export type OptionsRapport = { finances: boolean; detailDepenses: boolean; palma
 
 // Espaces insécables du format français → espaces simples (sinon jsPDF affiche « / »)
 const euros = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u202f\u00a0]/g, " ") + " €";
-const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) + " %" : "-");
 // jsPDF (police standard) n'affiche pas les emojis : on les retire des textes saisis
 const propre = (s: string) => s.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
 const joliDate = (iso: string) => (iso ? premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : "");
@@ -149,12 +148,14 @@ export async function telechargerRapportAg(db: DB, opt: OptionsRapport, apercu =
 
   // ── 1. Adhérents ──
   titre("1. Les adhérents");
+  const sansHf = c.payes - c.femmes - c.hommes;
+  const [pAdultes, pEtudiants] = pourcentages([c.adultes, c.etudiants]), [pHommes, pFemmes, pSans] = pourcentages([c.hommes, c.femmes, sansHf]);
   tableau([["", "Nombre", "Part"]], [
     ["Adhérents à jour de cotisation", c.payes, "100 %"],
-    ["Adultes", c.adultes, pct(c.adultes, c.payes)],
-    ["Étudiants", c.etudiants, pct(c.etudiants, c.payes)],
-    ...(c.femmes + c.hommes > 0 ? [["Femmes", c.femmes, pct(c.femmes, c.payes)], ["Hommes", c.hommes, pct(c.hommes, c.payes)],
-      ...(c.payes > c.femmes + c.hommes ? [["Homme / femme non renseigné", c.payes - c.femmes - c.hommes, pct(c.payes - c.femmes - c.hommes, c.payes)]] : [])] : []),
+    ["Adultes", c.adultes, `${pAdultes} %`],
+    ["Étudiants", c.etudiants, `${pEtudiants} %`],
+    ...(c.femmes + c.hommes > 0 ? [["Femmes", c.femmes, `${pFemmes} %`], ["Hommes", c.hommes, `${pHommes} %`],
+      ...(sansHf > 0 ? [["Homme / femme non renseigné", sansHf, `${pSans} %`]] : [])] : []),
   ], { columnStyles: { 1: { halign: "center" }, 2: { halign: "center" } } });
 
   // Graphique : évolution sur les dernières saisons

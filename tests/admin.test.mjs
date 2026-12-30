@@ -366,6 +366,13 @@ test("documents : reçu, procuration, émargement, questions AG, bilan, liste de
   assert.equal(T.texteHommesFemmes(hf), "Hommes : 2 (40 %)  |  Femmes : 2 (40 %)  |  Non renseigné : 1 (20 %)");
   assert.equal(T.texteHommesFemmes([hf[0], hf[1]]), "Hommes : 1 (50 %)  |  Femmes : 1 (50 %)", "tout est rempli : pas de « non renseigné »");
   assert.equal(T.texteHommesFemmes([hf[3]]) + T.texteHommesFemmes([]), "", "vieille saison sans l'information : rien");
+  assert.deepEqual(T.pourcentages([37, 24, 3]), [58, 38, 4], "le total fait 100, pas 101");
+  for (let h = 0; h <= 40; h++) for (let f = 0; f <= 40; f++) for (const s of [0, 1, 2, 7]) if (h + f + s > 0) {
+    const p = T.pourcentages([h, f, s]), quoi = `${h} / ${f} / ${s} : ${p}`;
+    assert.equal(p[0] + p[1] + p[2], 100, quoi);
+    p.forEach((x, i) => assert.ok(x >= 0 && Math.abs(x - ([h, f, s][i] / (h + f + s)) * 100) <= 1, quoi));
+    if (h === f && s > 0) assert.equal(p[0], p[1], quoi);
+  }
   const saisonHf = { ...saisonAvecRecette, membres: hf };
   assert.equal(P.donneesBilan(saisonHf).hommesFemmes, "Hommes : 1 (25 %)  |  Femmes : 2 (50 %)  |  Non renseigné : 1 (25 %)", "bilan : adhérents à jour seulement");
   const dansPdf = (b) => texteDuPdf(b).replace(/\\([()])/g, "$1");
