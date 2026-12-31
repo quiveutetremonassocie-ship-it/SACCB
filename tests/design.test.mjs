@@ -245,10 +245,10 @@ test("🌅 textes lisibles sur le ciel, à chaque saison et à chaque heure ; la
 
 test("💡 Le saviez-vous ? : une anecdote par jour, toutes avec leur source et leur dessin", async () => {
   const A = await import(compiler("src/lib/anecdotes.ts", "anecdotes.mjs")), vue = lire("src/components/decor/VueAnecdote.tsx");
-  assert.ok(A.ANECDOTES.length >= 12);
+  assert.ok(A.ANECDOTES.length >= 50, "plus d'un mois et demi sans revoir la même");
   assert.equal(new Set(A.ANECDOTES.map((a) => a.titre)).size, A.ANECDOTES.length);
   A.ANECDOTES.forEach((a, i) => {
-    assert.match(a.source, /^\[[123]\]( \[[123]\])*$/, a.titre);
+    assert.match(a.source, /^\[[1-5]\]( \[[1-5]\])*$/, a.titre);
     assert.ok(a.texte.length <= 190 && a.titre.length <= 42, a.titre);
     assert.ok(vue.includes(`\n  ${a.dessin}: `), a.dessin);
     assert.notEqual(a.dessin, A.ANECDOTES[(i + 1) % A.ANECDOTES.length].dessin, "deux fois le même dessin de suite : " + a.titre);
@@ -258,4 +258,7 @@ test("💡 Le saviez-vous ? : une anecdote par jour, toutes avec leur source et 
   assert.equal(n(2026, 11, 24, 22, 59), n(2026, 11, 24, 3)); assert.equal(n(2026, 11, 24, 23, 1), (n(2026, 11, 24, 3) + 1) % A.ANECDOTES.length);
   assert.equal(A.insecable("Son nom : « le cap »"), "Son nom\u00a0: «\u00a0le cap\u00a0»");
   assert.ok(lire("src/components/Presentation.tsx").includes("<Anecdote />"));
+  // Une seule par jour : aucun bouton pour passer à la suivante, et relue au retour sur le site
+  const carte = lire("src/components/Anecdote.tsx");
+  assert.ok(!/<button|onClick/.test(carte)); assert.ok(carte.includes('addEventListener("visibilitychange", lire)'));
 });

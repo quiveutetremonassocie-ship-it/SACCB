@@ -304,7 +304,7 @@
 .qs-anec h3 { font-size: 36px; font-size: clamp(30px, 2.75vw, 42px); line-height: 1; letter-spacing: -.03em; font-weight: 700; color: var(--fort); }
 .qs-anec p { font-size: 19px; line-height: 1.45; margin-top: 6px; max-width: 52ch; }
 .qs-anec .titre { font-weight: 700; font-size: 23px; line-height: 1.2; margin-top: 18px; }
-.qs-anec [aria-live] { min-height: 158px; }
+.qs-anec .demain { font-size: 16px; font-weight: 600; margin-top: 20px; color: var(--fort); }
 @media (max-width: 760px) {
   .qs-anec { grid-template-columns: 1fr; margin-top: 12px; }
   .qs-anec .vue { min-height: 0; height: 200px; }
@@ -313,7 +313,7 @@
   .qs-anec .vue .bat { width: 118px; margin-left: -56px; }
   .qs-anec .vue .blason { height: 138px; margin-top: -69px; }
   .qs-anec p { font-size: 18px; }
-  .qs-anec [aria-live] { min-height: 206px; }
+  .qs-anec .demain { font-size: 16px; margin-top: 16px; }
 }
 
 /* La salle : photo en forme de fenêtre arrondie */
