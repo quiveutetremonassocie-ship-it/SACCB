@@ -456,7 +456,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh, lig
           <option value="">Tous les admins</option>
           {admins.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
-        <label className="flex items-center gap-2 text-xs text-slate-600 px-2 cursor-pointer select-none">
+        <label className="flex flex-nowrap-keep items-center gap-2 text-xs text-slate-600 px-2 cursor-pointer select-none">
           <input type="checkbox" checked={avecConnexions} onChange={(e) => setAvecConnexions(e.target.checked)} />
           Afficher les connexions 🔑
         </label>

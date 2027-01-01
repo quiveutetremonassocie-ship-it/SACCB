@@ -77,8 +77,14 @@ body {
 }
 /* Tous les containers flex doivent pouvoir wrapper sur petit écran */
 @media (max-width: 1023px) {
+  /* (« flex-nowrap-keep » : une icône et son texte restent côte à côte, c'est le texte qui passe à la ligne) */
   .admin-shell .flex:not(.flex-nowrap-keep) {
     flex-wrap: wrap;
+  }
+  .admin-shell .flex-nowrap-keep > svg,
+  .admin-shell .flex-nowrap-keep > input[type="checkbox"],
+  .admin-shell .flex-nowrap-keep > input[type="radio"] {
+    flex-shrink: 0;
   }
   /* Empêche un enfant flex de forcer son parent à grandir */
   .admin-shell .flex > * {

@@ -313,7 +313,7 @@ export default function ArchivesSaisons({
     <section className="bg-white rounded-xl border border-trait overflow-hidden" aria-label={titre ?? "Archives"}>
       {titre && (
         <div className="px-5 py-3 border-b border-trait bg-slate-50">
-          <h3 className="font-display text-2xl text-encre leading-none flex items-center gap-2">
+          <h3 className="font-display text-2xl text-encre leading-none flex flex-nowrap-keep items-center gap-2">
             <Archive className="w-5 h-5 text-fort" aria-hidden="true" /> {titre}
           </h3>
           {intro && <p className="text-sm text-slate-600 mt-1">{intro}</p>}
@@ -327,7 +327,7 @@ export default function ArchivesSaisons({
             : presentes.map((p) => RESUME[p]).join(", ");
           return (
             <details key={`${a.y1}-${a.y2}`} open={ouverte && i === 0} className="group">
-              <summary className="list-none cursor-pointer px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-50">
+              <summary className="list-none cursor-pointer px-5 py-4 flex flex-nowrap-keep items-center justify-between gap-3 hover:bg-slate-50">
                 <span>
                   <span className="block font-bold text-encre">Saison {a.y1}-{a.y2}</span>
                   <span className="block text-xs text-slate-500 mt-0.5">{seule ? resume : `Gardé : ${resume}`}{a.archiveeLe ? ` · archivée le ${dateFr(a.archiveeLe)}` : ""}</span>
@@ -371,7 +371,7 @@ export function AnciensAdherents({ db }: { db: DB }) {
           const ms = l.filter((m) => m.saison === s);
           return (
             <details key={s} className="group">
-              <summary className="list-none cursor-pointer px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-50">
+              <summary className="list-none cursor-pointer px-5 py-4 flex flex-nowrap-keep items-center justify-between gap-3 hover:bg-slate-50">
                 <span className="font-bold text-encre">Saison {s} <span className="font-normal text-slate-500 text-sm">· {ms.length}</span></span>
                 <ChevronDown className="w-5 h-5 text-slate-500 transition-transform group-open:rotate-180" aria-hidden="true" />
               </summary>

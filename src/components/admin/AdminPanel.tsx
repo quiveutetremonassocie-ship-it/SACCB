@@ -441,7 +441,7 @@ export default function AdminPanel({
     { id: "admin-archives", label: "Archives", icon: IconeArchives, groupe: "", visible: true, render: () => (
       <div className="space-y-5">
         <div>
-          <h2 className="font-display text-3xl md:text-4xl text-encre leading-none flex items-center gap-2">
+          <h2 className="font-display text-3xl md:text-4xl text-encre leading-none flex flex-nowrap-keep items-center gap-2">
             <IconeArchives className="w-7 h-7 text-fort" aria-hidden="true" /> Archives
           </h2>
           <p className="text-slate-600 mt-2">
@@ -629,8 +629,8 @@ export default function AdminPanel({
             {!readOnly && (
               <div className={`mt-3 p-3 rounded-xl border ${db.maintenanceMode ? "bg-red-50 border-red-300" : "bg-slate-50 border-slate-200"}`}>
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-lg">🔧</span>
+                  <div className="flex flex-nowrap-keep items-center gap-2 min-w-0">
+                    <span className="text-lg shrink-0">🔧</span>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-slate-700">Mode maintenance</p>
                       <p className="text-xs text-slate-500">Bloque l&apos;acces au site pour les visiteurs</p>
@@ -700,7 +700,7 @@ export default function AdminPanel({
                   <li key={it.id}>
                     <button
                       onClick={() => aller(it.id)}
-                      className={`w-full flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-[0.95rem] text-left transition-colors ${actif ? "bg-white text-encre font-bold" : "text-white hover:bg-white/10"}`}
+                      className={`w-full flex flex-nowrap-keep items-center gap-3 px-3 min-h-[44px] rounded-xl text-[0.95rem] text-left transition-colors ${actif ? "bg-white text-encre font-bold" : "text-white hover:bg-white/10"}`}
                     >
                       <Icone className="w-4 h-4 shrink-0" />
                       <span className="flex-1 truncate">{it.label}</span>
@@ -732,13 +732,19 @@ export default function AdminPanel({
   );
 
   return (
-    <div className="admin-shell fixed inset-0 z-[2000] flex" onInput={noterSaisie} style={{ backgroundColor: "var(--c1)" }}>
+    <div
+      className="admin-shell fixed inset-0 z-[2000] flex"
+      onInput={noterSaisie}
+      // Seule la page défile, jamais l'admin entière : sinon une zone vide apparaît en bas de l'écran
+      onScroll={(e) => { if (e.target === e.currentTarget && e.currentTarget.scrollTop) e.currentTarget.scrollTop = 0; }}
+      style={{ backgroundColor: "var(--c1)" }}
+    >
       {/* ── Menu latéral (ordinateur) ── */}
       <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-encre text-white">
         {enteteMenu}
         {navigation}
         <div className="p-3 border-t border-white/10">
-          <button onClick={onClose} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-white/80 hover:bg-white/10"><X className="w-4 h-4" /> Quitter l&apos;admin</button>
+          <button onClick={onClose} className="w-full flex flex-nowrap-keep items-center gap-2 px-3 py-2 rounded-xl text-sm text-white/80 hover:bg-white/10"><X className="w-4 h-4" /> Quitter l&apos;admin</button>
         </div>
       </aside>
 
@@ -788,7 +794,7 @@ export default function AdminPanel({
         >
           <div className="max-w-6xl mx-auto p-3 md:p-6 pb-24 md:pb-10 space-y-4">
             {readOnly && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-2">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-nowrap-keep items-center gap-2">
                 <Eye className="w-4 h-4 text-amber-600 shrink-0" />
                 <p className="text-sm text-amber-700 font-medium">Mode lecture seule — les modifications ne sont pas autorisées.</p>
               </div>
@@ -797,8 +803,8 @@ export default function AdminPanel({
             {/* 🔧 Bandeau mode maintenance */}
             {db.maintenanceMode && (
               <div className="bg-red-50 border-2 border-red-400 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl">🔧</span>
+                <div className="flex flex-nowrap-keep items-center gap-2">
+                  <span className="text-2xl shrink-0">🔧</span>
                   <div>
                     <p className="text-sm text-red-700 font-bold uppercase tracking-wide">Site en maintenance</p>
                     <p className="text-xs text-red-600">Les visiteurs ne peuvent pas accéder au site. Pense à désactiver le mode maintenance quand tu as terminé.</p>
@@ -898,7 +904,7 @@ function HelloAssoQR({ helloassoPageUrl }: { helloassoPageUrl?: string }) {
 
   return (
     <div className="lg:col-span-2 glass p-4 md:p-6">
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex flex-nowrap-keep items-center gap-3 mb-4">
         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-green-500 to-emerald-500 flex items-center justify-center shrink-0">
           <QrCode className="w-5 h-5 text-white" />
         </div>
@@ -988,13 +994,13 @@ function BackupEmailSection({
 
   return (
     <div className="mt-4 bg-sky-50 border border-sky-200 rounded-xl p-4">
-      <h4 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2">
+      <h4 className="text-sm font-semibold text-slate-800 mb-3 flex flex-nowrap-keep items-center gap-2">
         <Mail className="w-4 h-4 text-sky-600" />
         Sauvegarde automatique par email (mensuelle)
       </h4>
       <div className="space-y-3">
         <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 cursor-pointer">
+          <label className="flex flex-nowrap-keep items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
               checked={enabled}
@@ -1079,7 +1085,7 @@ function PresentationModeButton({ isActive, onRefresh, hidden }: { isActive: boo
 
   return (
     <div className={`mt-4 rounded-xl p-4 border ${isActive ? "bg-amber-50 border-amber-300" : "bg-slate-50 border-slate-200"}`}>
-      <h4 className="text-sm font-semibold text-slate-800 mb-2 flex items-center gap-2">
+      <h4 className="text-sm font-semibold text-slate-800 mb-2 flex flex-nowrap-keep items-center gap-2">
         <Eye className="w-4 h-4 text-amber-600" />
         Mode Presentation
       </h4>
@@ -1119,12 +1125,12 @@ function SessionExpiry() {
   if (info.daysLeft > 5) return null;
   const isUrgent = info.daysLeft <= 2;
   return (
-    <div className={`mb-4 rounded-xl px-4 py-2.5 flex items-center gap-2 ${
+    <div className={`mb-4 rounded-xl px-4 py-2.5 flex flex-nowrap-keep items-center gap-2 ${
       isUrgent
         ? "bg-red-50 border border-red-200 text-red-700"
         : "bg-amber-50 border border-amber-200 text-amber-700"
     }`}>
-      <span className="text-base">🕐</span>
+      <span className="text-base shrink-0">🕐</span>
       <p className="text-xs font-medium">
         Ta session admin {info.daysLeft <= 0 ? "expire bientôt" : info.daysLeft === 1 ? "expire dans 1 jour" : `expire dans ${info.daysLeft} jours`}.
         Tu devras te reconnecter (avec un nouveau code 2FA).

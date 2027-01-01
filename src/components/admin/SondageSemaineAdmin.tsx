@@ -42,8 +42,8 @@ export default function SondageSemaineAdmin({ adminEmail, adminCode, readOnly }:
 
   return (
     <section className="rounded-2xl bg-clair p-4 mb-4" aria-labelledby="titre-sondage-semaine">
-      <div className="flex items-center gap-3">
-        <span aria-hidden="true" className="text-2xl">🏸</span>
+      <div className="flex flex-nowrap-keep items-center gap-3">
+        <span aria-hidden="true" className="text-2xl shrink-0">🏸</span>
         <div className="flex-1 min-w-0">
           <h4 id="titre-sondage-semaine" className="font-bold text-lg leading-tight text-encre">Sondage de la semaine</h4>
           <p className="text-sm text-slate-600">{!s ? "Chargement…" : s.actif ? "Allumé : les adhérents connectés le voient en haut de la page d'accueil. Les autres voient les horaires." : "Éteint : la page d'accueil montre les horaires, comme d'habitude."}</p>

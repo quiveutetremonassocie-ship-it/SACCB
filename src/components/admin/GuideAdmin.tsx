@@ -9,8 +9,8 @@ export default function GuideAdmin() {
 
   return (
     <div className="glass p-4 md:p-6">
-      <div className="flex items-center gap-3 mb-4">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center">
+      <div className="flex flex-nowrap-keep items-center gap-3 mb-4">
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center shrink-0">
           <BookOpen className="w-5 h-5 text-white" />
         </div>
         <div>
@@ -128,13 +128,13 @@ export default function GuideAdmin() {
         <ul className="space-y-2 text-sm text-slate-700">
           <li className="flex items-start gap-2"><kbd className="bg-slate-100 border border-slate-300 rounded px-1.5 py-0.5 text-xs shrink-0">Ctrl+K</kbd><span>Recherche globale (adhérents, factures, inscriptions tournois, messages, emails) : un clic ouvre directement la bonne page</span></li>
           <li className="flex items-start gap-2"><kbd className="bg-slate-100 border border-slate-300 rounded px-1.5 py-0.5 text-xs shrink-0">Échap</kbd><span>Fermer une fenêtre ouverte</span></li>
-          <li className="flex items-start gap-2 mt-3 pt-3 border-t border-slate-200"><span className="text-base">🏠</span><span>Le tableau de bord (en haut du menu) liste ce qu&apos;il reste à faire : clique sur une ligne pour y aller directement</span></li>
-          <li className="flex items-start gap-2"><span className="text-base">✉️</span><span>Sur un message reçu, l&apos;enveloppe ouvre l&apos;envoi d&apos;email pré-rempli (destinataire et sujet « Re: »)</span></li>
-          <li className="flex items-start gap-2"><span className="text-base">📥</span><span>Exports : CSV des adhérents et émargement (Réglages → Sauvegarde &amp; export), PDF des t-shirts pour le fabricant, PDF du classement d&apos;un tournoi inter-clubs</span></li>
-          <li className="flex items-start gap-2"><span className="text-base">📋</span><span>Inscriptions aux tournois : bouton pour copier la liste des binômes</span></li>
-          <li className="flex items-start gap-2"><span className="text-base">📎</span><span>Sur un document officiel, le trombone le joint automatiquement aux mails de bienvenue + paiement confirmé ; l&apos;œil le masque aux adhérents sans le supprimer</span></li>
-          <li className="flex items-start gap-2"><span className="text-base">✍️</span><span>Signature commune des mails : Réglages → Paramètres saison</span></li>
-          <li className="flex items-start gap-2"><span className="text-base">📝</span><span>Brouillons d&apos;emails partagés entre admins : « Enregistrer comme brouillon » dans Envoyer un mail</span></li>
+          <li className="flex flex-nowrap-keep items-start gap-2 mt-3 pt-3 border-t border-slate-200"><span className="text-base shrink-0">🏠</span><span>Le tableau de bord (en haut du menu) liste ce qu&apos;il reste à faire : clique sur une ligne pour y aller directement</span></li>
+          <li className="flex flex-nowrap-keep items-start gap-2"><span className="text-base shrink-0">✉️</span><span>Sur un message reçu, l&apos;enveloppe ouvre l&apos;envoi d&apos;email pré-rempli (destinataire et sujet « Re: »)</span></li>
+          <li className="flex flex-nowrap-keep items-start gap-2"><span className="text-base shrink-0">📥</span><span>Exports : CSV des adhérents et émargement (Réglages → Sauvegarde &amp; export), PDF des t-shirts pour le fabricant, PDF du classement d&apos;un tournoi inter-clubs</span></li>
+          <li className="flex flex-nowrap-keep items-start gap-2"><span className="text-base shrink-0">📋</span><span>Inscriptions aux tournois : bouton pour copier la liste des binômes</span></li>
+          <li className="flex flex-nowrap-keep items-start gap-2"><span className="text-base shrink-0">📎</span><span>Sur un document officiel, le trombone le joint automatiquement aux mails de bienvenue + paiement confirmé ; l&apos;œil le masque aux adhérents sans le supprimer</span></li>
+          <li className="flex flex-nowrap-keep items-start gap-2"><span className="text-base shrink-0">✍️</span><span>Signature commune des mails : Réglages → Paramètres saison</span></li>
+          <li className="flex flex-nowrap-keep items-start gap-2"><span className="text-base shrink-0">📝</span><span>Brouillons d&apos;emails partagés entre admins : « Enregistrer comme brouillon » dans Envoyer un mail</span></li>
         </ul>
       </Section>
 
@@ -195,9 +195,9 @@ function Section({
     <div className="mb-3">
       <button
         onClick={onToggle}
-        className={`w-full flex items-center justify-between border rounded-xl px-4 py-3 transition ${colors}`}
+        className={`w-full flex flex-nowrap-keep items-center justify-between border rounded-xl px-4 py-3 transition ${colors}`}
       >
-        <div className="flex items-center gap-3 text-left">
+        <div className="flex flex-nowrap-keep items-center gap-3 text-left">
           {icon}
           <div>
             <p className="text-sm font-semibold text-slate-800">{title}</p>
@@ -217,7 +217,7 @@ function Section({
 
 function AutoItem({ icon, title, desc }: { icon: React.ReactNode; title: string; desc: string }) {
   return (
-    <div className="flex items-start gap-2.5 bg-slate-50 border border-slate-200 rounded-lg p-3">
+    <div className="flex flex-nowrap-keep items-start gap-2.5 bg-slate-50 border border-slate-200 rounded-lg p-3">
       <div className="shrink-0 mt-0.5">{icon}</div>
       <div className="min-w-0">
         <p className="text-sm font-semibold text-slate-800 mb-0.5">{title}</p>

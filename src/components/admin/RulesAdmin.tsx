@@ -131,8 +131,8 @@ export default function RulesAdmin({
 
   return (
     <div className="glass p-4 md:p-6">
-      <div className="flex items-center gap-3 mb-4">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center">
+      <div className="flex flex-nowrap-keep items-center gap-3 mb-4">
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center shrink-0">
           <ScrollText className="w-5 h-5 text-white" />
         </div>
         <div>
@@ -178,7 +178,7 @@ export default function RulesAdmin({
               href={db.clubRulesPdfUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-2 text-sm text-blue-700 hover:text-blue-900 min-w-0 truncate"
+              className="flex flex-nowrap-keep items-center gap-2 text-sm text-blue-700 hover:text-blue-900 min-w-0 truncate"
             >
               <FileText className="w-4 h-4 shrink-0" />
               <span className="truncate">{db.clubRulesPdfName || "Voir le PDF"}</span>
@@ -230,7 +230,7 @@ export default function RulesAdmin({
         </p>
         <div className="flex items-center gap-2">
           {savedAt && (
-            <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
+            <span className="text-xs text-emerald-600 font-medium flex flex-nowrap-keep items-center gap-1">
               <Check className="w-3.5 h-3.5" /> Enregistré
             </span>
           )}

@@ -151,8 +151,8 @@ export default function FaqAdmin({
   return (
     <div className="glass p-4 md:p-6">
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-500 flex items-center justify-center">
+        <div className="flex flex-nowrap-keep items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-500 flex items-center justify-center shrink-0">
             <HelpCircle className="w-5 h-5 text-white" />
           </div>
           <div>
@@ -166,7 +166,7 @@ export default function FaqAdmin({
               <button
                 onClick={startAdd}
                 disabled={addingNew || editingId !== null}
-                className="text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 rounded-lg disabled:opacity-50 flex items-center gap-1"
+                className="text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 rounded-lg disabled:opacity-50 flex flex-nowrap-keep items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" /> Ajouter
               </button>
@@ -197,7 +197,7 @@ export default function FaqAdmin({
       {/* 📥 Questions en attente posées par les adhérents */}
       {pending.length > 0 && (
         <div className="mb-4 bg-amber-50 border-2 border-amber-300 rounded-xl p-4">
-          <div className="flex items-center gap-2 mb-3">
+          <div className="flex flex-nowrap-keep items-center gap-2 mb-3">
             <MessageCircleQuestion className="w-5 h-5 text-amber-700" />
             <h4 className="text-sm font-bold text-amber-900">
               {pending.length} question{pending.length > 1 ? "s" : ""} en attente de réponse
@@ -340,7 +340,7 @@ export default function FaqAdmin({
               <button
                 onClick={saveItem}
                 disabled={saving}
-                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg py-2 disabled:opacity-50 flex items-center justify-center gap-1"
+                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg py-2 disabled:opacity-50 flex flex-nowrap-keep items-center justify-center gap-1"
               >
                 <Save className="w-3.5 h-3.5" />
                 {saving ? "Enregistrement…" : (editingId ? "Enregistrer" : "Ajouter")}

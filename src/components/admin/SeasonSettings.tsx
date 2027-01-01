@@ -357,8 +357,8 @@ export default function SeasonSettings({
 
   return (
     <div className="glass p-4 md:p-6 border border-emerald-200">
-      <div className="flex items-center gap-3 mb-5">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center">
+      <div className="flex flex-nowrap-keep items-center gap-3 mb-5">
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center shrink-0">
           <CalendarCog className="w-5 h-5 text-white" />
         </div>
         <h3 className="font-display text-2xl tracking-wider text-slate-800">Paramètres saison</h3>
@@ -393,7 +393,7 @@ export default function SeasonSettings({
           <span className="text-slate-400 text-sm whitespace-nowrap">{db.membres.length} / {quota} inscrits</span>
         </div>
         {db.membres.length >= currentQuota && (
-          <p className="text-amber-600 text-xs mt-1 flex items-center gap-1">
+          <p className="text-amber-600 text-xs mt-1 flex flex-nowrap-keep items-center gap-1">
             <UserPlus className="w-3 h-3" /> Association complète — augmentez le quota pour accepter de nouveaux membres
           </p>
         )}
@@ -408,7 +408,7 @@ export default function SeasonSettings({
       </div>
 
       <div className="mb-3">
-        <label className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex items-center gap-1">
+        <label className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex flex-nowrap-keep items-center gap-1">
           <MessageCircle className="w-3 h-3" /> Lien groupe WhatsApp
         </label>
         <input type="url" className="input w-full" placeholder="https://chat.whatsapp.com/..." value={whatsappLink} onChange={(e) => setWhatsappLink(e.target.value)} disabled={readOnly} />
@@ -416,7 +416,7 @@ export default function SeasonSettings({
       </div>
 
       <div className="mb-3">
-        <label className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex items-center gap-1">
+        <label className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex flex-nowrap-keep items-center gap-1">
           <ShieldCheck className="w-3 h-3" /> Nom du président
         </label>
         <input
@@ -477,7 +477,7 @@ export default function SeasonSettings({
       {onglet === "admins" && (<>
       {/* 🔑 Toggle 2FA admin */}
       <div className="mb-3 p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
-        <label className="flex items-start gap-2 cursor-pointer">
+        <label className="flex flex-nowrap-keep items-start gap-2 cursor-pointer">
           <input
             type="checkbox"
             checked={db.require2FA === true}
@@ -539,7 +539,7 @@ export default function SeasonSettings({
       {/* Gestion des archives */}
       {db.archives && db.archives.length > 0 && (
         <div className="mt-6 pt-5 border-t border-slate-200">
-          <p className="text-xs uppercase tracking-widest text-slate-400 mb-3 flex items-center gap-1">
+          <p className="text-xs uppercase tracking-widest text-slate-400 mb-3 flex flex-nowrap-keep items-center gap-1">
             <Archive className="w-3 h-3" /> Archives des saisons
           </p>
           <div className="space-y-2">
@@ -609,7 +609,7 @@ export default function SeasonSettings({
       {onglet === "admins" && (<>
       {/* Accès admin via espace membre — visible uniquement par le super-admin */}
       {isSuperAdmin && <div className="mt-6 pt-5 border-t border-slate-200">
-        <p className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex items-center gap-1">
+        <p className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex flex-nowrap-keep items-center gap-1">
           <ShieldCheck className="w-3 h-3" /> Accès admin via espace adhérent
         </p>
         <p className="text-xs text-slate-400 mb-3">
@@ -697,7 +697,7 @@ export default function SeasonSettings({
                       {ADMIN_SECTIONS.map((s) => {
                         const checked = !entry.readOnly && perms.includes(s.key);
                         return (
-                          <label key={s.key} title={s.hint} className="flex items-center gap-2 cursor-pointer text-sm text-slate-700 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200 hover:bg-slate-100 transition">
+                          <label key={s.key} title={s.hint} className="flex flex-nowrap-keep items-center gap-2 cursor-pointer text-sm text-slate-700 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200 hover:bg-slate-100 transition">
                             <input
                               type="checkbox"
                               checked={checked}
@@ -803,7 +803,7 @@ export default function SeasonSettings({
 
       {/* Codes admin indépendants (sans être adhérent) */}
       {isSuperAdmin && <div className="mt-6 pt-5 border-t border-slate-200">
-        <p className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex items-center gap-1">
+        <p className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex flex-nowrap-keep items-center gap-1">
           <KeyRound className="w-3 h-3" /> Codes admin (accès sans être adhérent)
         </p>
         <p className="text-xs text-slate-400 mb-3">
@@ -892,7 +892,7 @@ export default function SeasonSettings({
                       {ADMIN_SECTIONS.map((s) => {
                         const checked = !cred.readOnly && perms.includes(s.key);
                         return (
-                          <label key={s.key} title={s.hint} className="flex items-center gap-2 cursor-pointer text-sm text-slate-700 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200 hover:bg-slate-100 transition">
+                          <label key={s.key} title={s.hint} className="flex flex-nowrap-keep items-center gap-2 cursor-pointer text-sm text-slate-700 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200 hover:bg-slate-100 transition">
                             <input
                               type="checkbox"
                               checked={checked}
@@ -987,7 +987,7 @@ export default function SeasonSettings({
             <Plus className="w-4 h-4" />
           </button>
         </div>
-        <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer mt-1">
+        <label className="flex flex-nowrap-keep items-center gap-2 text-xs text-slate-600 cursor-pointer mt-1">
           <input
             type="checkbox"
             checked={credReadOnly}
@@ -1002,7 +1002,7 @@ export default function SeasonSettings({
       {onglet === "mails" && (<>
       {/* Emails recevant les messages du formulaire de contact — visible uniquement par les super-admins */}
       {isSuperAdmin && <div className="mt-6 pt-5 border-t border-slate-200">
-        <p className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex items-center gap-1">
+        <p className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex flex-nowrap-keep items-center gap-1">
           <Mail className="w-3 h-3" /> Emails de contact
         </p>
         <p className="text-xs text-slate-400 mb-3">
@@ -1165,14 +1165,14 @@ function SectionVisibilityToggles({
               key={s.key}
               onClick={() => toggle(s.key)}
               disabled={readOnly}
-              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium border transition ${
+              className={`flex flex-nowrap-keep items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium border transition ${
                 visible
                   ? "bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100"
                   : "bg-slate-100 border-slate-300 text-slate-500 hover:bg-slate-200"
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0 text-left">
-                <span>{s.emoji}</span>
+              <span className="flex flex-nowrap-keep items-center gap-2 min-w-0 text-left">
+                <span className="shrink-0">{s.emoji}</span>
                 <span className="min-w-0">
                   <span className="block truncate">{s.label}</span>
                   {s.description && <span className="block text-[12px] opacity-70 truncate">{s.description}</span>}
@@ -1279,9 +1279,9 @@ function ClubConfigSection({
     <div className="mb-4 mt-4 bg-blue-50 border border-blue-200 rounded-xl p-3">
       <button
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center justify-between"
+        className="w-full flex flex-nowrap-keep items-center justify-between"
       >
-        <p className="text-xs uppercase tracking-widest text-blue-700 font-semibold flex items-center gap-1">
+        <p className="text-xs uppercase tracking-widest text-blue-700 font-semibold flex flex-nowrap-keep items-center gap-1">
           <Building2 className="w-3 h-3" /> Configuration du club — tarifs, liens HelloAsso, horaires, salle
         </p>
         <ChevronDown className={`w-4 h-4 text-blue-500 transition-transform ${expanded ? "rotate-180" : ""}`} />
@@ -1378,7 +1378,7 @@ function ClubConfigSection({
             {!readOnly && (
               <button
                 onClick={addSlot}
-                className="mt-2 text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 transition"
+                className="mt-2 text-xs text-blue-600 hover:text-blue-800 flex flex-nowrap-keep items-center gap-1 transition"
               >
                 <Plus className="w-3 h-3" /> Ajouter un créneau
               </button>
@@ -1592,7 +1592,7 @@ function RibUploadField({
         💳 RIB de l&apos;association (PDF)
       </label>
       {db.ribPdfUrl ? (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex items-center gap-2">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex flex-nowrap-keep items-center gap-2">
           <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
           <a href={db.ribPdfUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-emerald-700 hover:text-emerald-900 truncate flex-1 font-medium">
             {db.ribPdfName || "RIB enregistré"}

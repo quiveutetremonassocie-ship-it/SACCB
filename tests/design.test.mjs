@@ -166,7 +166,7 @@ test("admin : les mêmes bâtiments que l'accueil en haut de l'écran, sur tél�
   assert.ok(largeur("plage") <= largeur("ville") * 0.85);
   // iPhone : la bande derrière l'heure reprend la couleur unie du haut de l'admin, donc celle du ciel
   assert.match(css, /\.qs-cap \{[^}]*background: var\(--c1\) linear-gradient/);
-  assert.match(panneau, /admin-shell fixed inset-0[^>]*backgroundColor: "var\(--c1\)"/);
+  assert.match(panneau, /admin-shell fixed inset-0[\s\S]{0,500}?backgroundColor: "var\(--c1\)"/);
 });
 
 test("🌅 lever et coucher du soleil à Sainte-Adresse : à moins de 4 minutes des vraies heures, toute l'année", () => {

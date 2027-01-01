@@ -205,7 +205,7 @@ export default function Accounting({
   return (
     <div className="glass p-4 md:p-6 border border-blue-200">
       <div className="flex items-center justify-between gap-3 mb-5">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex flex-nowrap-keep items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center shrink-0">
             <Wallet className="w-5 h-5 text-white" />
           </div>
@@ -213,7 +213,7 @@ export default function Accounting({
         </div>
         <button
           onClick={exportBilan}
-          className="btn-ghost !px-3 !py-2 !text-xs shrink-0 flex items-center gap-1.5 text-blue-700 border-blue-300 hover:bg-blue-50"
+          className="btn-ghost !px-3 !py-2 !text-xs shrink-0 flex flex-nowrap-keep items-center gap-1.5 text-blue-700 border-blue-300 hover:bg-blue-50"
           title="Télécharger le bilan PDF"
         >
           <FileDown className="w-4 h-4" />
@@ -328,7 +328,7 @@ export default function Accounting({
               <Plus className="w-4 h-4" /> Ajouter
             </button>
           </div>
-          <label className="flex items-center gap-3 text-sm text-slate-500 cursor-pointer hover:text-slate-700 transition">
+          <label className="flex flex-nowrap-keep items-center gap-3 text-sm text-slate-500 cursor-pointer hover:text-slate-700 transition">
             <Upload className="w-4 h-4" />
             <span>
               Joindre PDF / images (factures, justificatifs)
@@ -385,7 +385,7 @@ export default function Accounting({
             {(f.files || []).length > 0 && (
               <div className="space-y-1 mt-2">
                 {(f.files || []).map((file) => (
-                  <div key={file.path} className="flex items-center gap-2 bg-white rounded-lg px-2 py-1 text-xs border border-slate-100">
+                  <div key={file.path} className="flex flex-nowrap-keep items-center gap-2 bg-white rounded-lg px-2 py-1 text-xs border border-slate-100">
                     <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                     <span className="truncate flex-1 text-slate-600">{file.name}</span>
                     <button onClick={() => viewFile(file.path)} className="text-slate-400 hover:text-slate-700" title="Voir">
@@ -429,7 +429,7 @@ function Stat({ label, value, accent }: { label: string; value: string; accent: 
   return (
     <div className="bg-slate-50 rounded-xl p-4 border border-slate-200">
       <p className="text-[12px] uppercase tracking-widest text-slate-400 font-semibold">{label}</p>
-      <p className={`text-3xl font-display tracking-wider mt-1 ${accent}`}>{value}</p>
+      <p className={`text-[1.35rem] sm:text-3xl whitespace-nowrap font-display tracking-wider mt-1 ${accent}`}>{value}</p>
     </div>
   );
 }

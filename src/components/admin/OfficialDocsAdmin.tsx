@@ -194,8 +194,8 @@ export default function OfficialDocsAdmin({
   return (
     <div className="glass p-4 md:p-6">
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center">
+        <div className="flex flex-nowrap-keep items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center shrink-0">
             <FileText className="w-5 h-5 text-white" />
           </div>
           <div>
@@ -286,7 +286,7 @@ export default function OfficialDocsAdmin({
               Fichier PDF (optionnel, max 10 Mo)
             </label>
             {form.pdfUrl ? (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex items-center gap-2">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex flex-nowrap-keep items-center gap-2">
                 <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
                 <a href={form.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-emerald-700 hover:text-emerald-900 truncate flex-1">
                   {form.pdfName || "Document PDF"}

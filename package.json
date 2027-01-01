@@ -8,7 +8,7 @@
     "build": "next build",
     "postbuild": "node scripts/csp.mjs",
     "start": "next start",
-    "test": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/outils/rapport.mjs --test-reporter-destination=stdout tests/tournoi.test.mjs tests/jourj.test.mjs tests/serveur.test.mjs tests/classement.test.mjs tests/noms.test.mjs tests/admin.test.mjs tests/pages.test.mjs tests/faq.test.mjs tests/design.test.mjs tests/fetes.test.mjs tests/sondage.test.mjs tests/ag.test.mjs tests/mails.test.mjs tests/inscriptions.test.mjs tests/alertes.test.mjs tests/partenaires.test.mjs tests/desinscription.test.mjs tests/profils.test.mjs tests/double-verification.test.mjs tests/droits-admin.test.mjs tests/cle-session.test.mjs tests/csp.test.mjs tests/retour.test.mjs tests/notifs.test.mjs"
+    "test": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/outils/rapport.mjs --test-reporter-destination=stdout tests/tournoi.test.mjs tests/jourj.test.mjs tests/serveur.test.mjs tests/classement.test.mjs tests/noms.test.mjs tests/admin.test.mjs tests/pages.test.mjs tests/faq.test.mjs tests/design.test.mjs tests/fetes.test.mjs tests/sondage.test.mjs tests/ag.test.mjs tests/affichage.test.mjs tests/mails.test.mjs tests/inscriptions.test.mjs tests/alertes.test.mjs tests/partenaires.test.mjs tests/desinscription.test.mjs tests/profils.test.mjs tests/double-verification.test.mjs tests/droits-admin.test.mjs tests/cle-session.test.mjs tests/csp.test.mjs tests/retour.test.mjs tests/notifs.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.121.0",

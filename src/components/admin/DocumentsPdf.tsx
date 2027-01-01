@@ -268,7 +268,7 @@ export default function DocumentsPdf({ groupes, aller }: { groupes: GroupeDocume
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="font-display text-3xl md:text-4xl text-encre leading-none flex items-center gap-2">
+        <h2 className="font-display text-3xl md:text-4xl text-encre leading-none flex flex-nowrap-keep items-center gap-2">
           <FileDown className="w-7 h-7 text-fort" aria-hidden="true" /> Documents &amp; PDF
         </h2>
         <p className="text-slate-600 mt-2">
@@ -301,7 +301,7 @@ export default function DocumentsPdf({ groupes, aller }: { groupes: GroupeDocume
                   ))}
                   <div className="flex flex-wrap gap-2 mt-3">
                     {boutons.filter((b) => !b.groupe).map((b, i) => <BoutonTelecharger key={i} b={b} />)}
-                    <button onClick={() => aller(d.cible)} className="btn-ghost !min-h-[44px] !py-2 !px-4 !text-sm flex items-center gap-1">
+                    <button onClick={() => aller(d.cible)} className="btn-ghost !min-h-[44px] !py-2 !px-4 !text-sm flex flex-nowrap-keep items-center gap-1">
                       Y aller <ChevronRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>

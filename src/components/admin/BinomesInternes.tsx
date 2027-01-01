@@ -85,7 +85,7 @@ export default function BinomesInternes({
               ))}
             </div>
           )}
-          <button onClick={ajouter} disabled={busy || !j1 || !j2} className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 hover:bg-emerald-100 flex items-center gap-1 disabled:opacity-50">
+          <button onClick={ajouter} disabled={busy || !j1 || !j2} className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 hover:bg-emerald-100 flex flex-nowrap-keep items-center gap-1 disabled:opacity-50">
             <Plus className="w-3.5 h-3.5" /> Ajouter ce binôme
           </button>
         </div>

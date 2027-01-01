@@ -216,7 +216,7 @@ export default function FloutageModal({
         <div className="flex-1 overflow-y-auto grid md:grid-cols-[1fr_16rem] gap-4 p-4">
           <div className="flex items-start justify-center bg-slate-100 rounded-xl overflow-hidden min-h-[12rem]">
             {!image && !erreur && (
-              <p className="m-auto py-16 text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Chargement de la photo…</p>
+              <p className="m-auto py-16 text-slate-500 flex flex-nowrap-keep items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Chargement de la photo…</p>
             )}
             <canvas
               ref={canvasRef}

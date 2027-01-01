@@ -140,8 +140,8 @@ export default function MessagesAdmin({
   return (
     <div className="glass p-4 md:p-6">
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center">
+        <div className="flex flex-nowrap-keep items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shrink-0">
             <Inbox className="w-5 h-5 text-white" />
           </div>
           <div>
@@ -177,7 +177,7 @@ export default function MessagesAdmin({
       </div>
 
       {/* 💡 Notice explicative : les réponses email n'arrivent PAS ici */}
-      <div className="mb-4 bg-blue-50 border border-blue-200 rounded-xl p-3 md:p-4 flex gap-3">
+      <div className="mb-4 bg-blue-50 border border-blue-200 rounded-xl p-3 md:p-4 flex flex-nowrap-keep gap-3">
         <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
           <span className="text-base">💡</span>
         </div>
@@ -297,7 +297,7 @@ export default function MessagesAdmin({
                   )}
                   {isResponded && (
                     <p
-                      className="text-[12.5px] text-emerald-700 mt-1 flex items-center gap-1"
+                      className="text-[12.5px] text-emerald-700 mt-1 flex flex-nowrap-keep items-center gap-1"
                       title={`Email enregistré : ${m.respondedBy}`}
                     >
                       <User className="w-3 h-3" />

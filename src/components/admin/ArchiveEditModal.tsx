@@ -177,7 +177,7 @@ export default function ArchiveEditModal({
       <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-2xl my-auto max-h-[90vh] overflow-hidden flex flex-col">
         {/* En-tête */}
         <div className="flex items-center justify-between p-5 border-b border-slate-200">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex flex-nowrap-keep items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-700 to-slate-900 flex items-center justify-center shrink-0">
               <Pencil className="w-5 h-5 text-white" />
             </div>
@@ -259,7 +259,7 @@ export default function ArchiveEditModal({
                         <div className="flex items-center justify-between gap-2 p-3">
                           <button
                             onClick={() => setExpandedTournoiId(isExpanded ? null : t.id)}
-                            className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                            className="flex flex-nowrap-keep items-center gap-3 min-w-0 flex-1 text-left"
                           >
                             <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
                             <div className="min-w-0">
@@ -355,7 +355,7 @@ export default function ArchiveEditModal({
               {reports.slice().reverse().map((r) => (
                 <div key={r.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex flex-nowrap-keep items-center gap-3 min-w-0 flex-1">
                       <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
                       <div className="min-w-0">
                         <p className="font-medium text-slate-800 text-sm truncate">{r.title}</p>
@@ -400,7 +400,7 @@ export default function ArchiveEditModal({
               ) : (
                 <>
                   {/* Total */}
-                  <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between">
+                  <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-xl p-4 flex flex-nowrap-keep items-center justify-between">
                     <div>
                       <p className="text-[12px] uppercase tracking-widest text-emerald-700 font-bold">Total des dépenses</p>
                       <p className="text-2xl font-display text-emerald-900 tabular-nums">{facturesTotal.toFixed(2).replace(".", ",")} €</p>
@@ -412,7 +412,7 @@ export default function ArchiveEditModal({
                   {factures.slice().sort((a, b) => parDate(b, a)).map((f) => (
                     <div key={f.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <div className="flex flex-nowrap-keep items-start gap-3 min-w-0 flex-1">
                           <Receipt className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                           <div className="min-w-0">
                             <p className="font-medium text-slate-800 text-sm">{f.desc}</p>

@@ -71,7 +71,7 @@ export default function ProgrammeEditor({
               <select className="input !py-1.5 !text-sm w-auto" value={p.format.points} disabled={bloque} onChange={(e) => maj(i, { format: { ...p.format, points: Number(e.target.value) } })}>
                 {POINTS.map((n) => <option key={n} value={n}>{n} pts</option>)}
               </select>
-              <label className="flex items-center gap-1 text-xs text-slate-600">
+              <label className="flex flex-nowrap-keep items-center gap-1 text-xs text-slate-600">
                 <input type="checkbox" checked={p.format.cassant} disabled={bloque} onChange={(e) => maj(i, { format: { ...p.format, cassant: e.target.checked } })} />
                 cassants
               </label>
@@ -95,7 +95,7 @@ export default function ProgrammeEditor({
               const der = programme[programme.length - 1] || PROGRAMME_DEFAUT[0];
               onChange([...programme, { nom: `Tour ${programme.length + 1}`, poules: der.poules, format: { ...der.format } }]);
             }}
-            className="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-1"
+            className="text-xs font-semibold text-emerald-700 hover:underline flex flex-nowrap-keep items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" /> Ajouter un tour
           </button>

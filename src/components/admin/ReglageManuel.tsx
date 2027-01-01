@@ -96,7 +96,7 @@ export default function ReglageManuel({
               <label className="text-sm text-slate-600 flex items-center gap-1">
                 en <NombreInput min={5} max={30} className="input !py-1.5 !text-sm w-16" valeur={points} onChange={setPoints} /> points
               </label>
-              <label className="text-sm text-slate-600 flex items-center gap-1.5">
+              <label className="text-sm text-slate-600 flex flex-nowrap-keep items-center gap-1.5">
                 <input type="checkbox" checked={cassant} onChange={(e) => setCassant(e.target.checked)} /> point cassant
               </label>
               <button
@@ -139,7 +139,7 @@ export default function ReglageManuel({
 
           {poule.ordreManuel?.length ? (
             <button onClick={() => majPoule({ ...poule, ordreManuel: undefined })} disabled={busy}
-              className="text-xs font-semibold text-blue-700 hover:underline flex items-center gap-1">
+              className="text-xs font-semibold text-blue-700 hover:underline flex flex-nowrap-keep items-center gap-1">
               <RotateCcw className="w-3.5 h-3.5" /> Revenir au classement calculé automatiquement
             </button>
           ) : (

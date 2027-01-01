@@ -125,7 +125,7 @@ export default function QuestionsBureauAdmin({
           {!readOnly && enCours === q.id && (
             <div className="mt-3 space-y-2">
               <textarea className="input w-full min-h-[90px]" placeholder="Réponse du bureau…" value={texte} onChange={(e) => setTexte(e.target.value)} autoFocus />
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+              <label className="flex flex-nowrap-keep items-center gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} />
                 Envoyer la réponse par mail à {q.auteurNom?.split(" ")[0] || "l'adhérent"}
               </label>

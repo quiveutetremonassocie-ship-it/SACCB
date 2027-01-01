@@ -19,7 +19,7 @@ export default function StatsAdhesions({
 
   return (
     <div className="glass p-4 md:p-6 border border-blue-200 text-center">
-      <div className="flex items-center justify-center gap-3 mb-4">
+      <div className="flex flex-nowrap-keep items-center justify-center gap-3 mb-4">
         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shrink-0">
           <TrendingUp className="w-5 h-5 text-white" />
         </div>
@@ -70,7 +70,7 @@ function Repartition({ a, b }: { a: Part; b: Part }) {
       <PieChart a={a} b={b} />
       <div className="text-left space-y-2 w-28">
         {[a, b].map((p) => (
-          <div key={p.nom} className="flex items-center gap-2">
+          <div key={p.nom} className="flex flex-nowrap-keep items-center gap-2">
             <span className="w-3 h-3 rounded-full shrink-0" style={{ background: p.couleur }} />
             <span className="text-xs text-slate-600">{p.nom} <strong className="text-slate-800">{p.pct}%</strong></span>
           </div>

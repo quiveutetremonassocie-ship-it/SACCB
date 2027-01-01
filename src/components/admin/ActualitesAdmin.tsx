@@ -347,8 +347,8 @@ export default function ActualitesAdmin({
   return (
     <div className="glass p-6 border border-amber-200">
       <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center">
+        <div className="flex flex-nowrap-keep items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center shrink-0">
             <Newspaper className="w-5 h-5 text-white" />
           </div>
           <h3 className="font-display text-2xl tracking-wider text-slate-800">Actualités</h3>
@@ -427,7 +427,7 @@ export default function ActualitesAdmin({
               <input className="input w-full" placeholder={`Texte du bouton : « ${lienActu(lien)?.bouton} »`} value={lienTexte} onChange={(e) => setLienTexte(e.target.value)} maxLength={50} />
             )}
           </div>
-          <label className="flex items-center gap-2 cursor-pointer select-none">
+          <label className="flex flex-nowrap-keep items-center gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={isPrivate}
@@ -438,7 +438,7 @@ export default function ActualitesAdmin({
               🔒 <strong>Membres uniquement</strong> — visible uniquement par les adhérents connectés
             </span>
           </label>
-          <label className="flex items-center gap-3 text-sm text-slate-500 cursor-pointer hover:text-slate-700 transition">
+          <label className="flex flex-nowrap-keep items-center gap-3 text-sm text-slate-500 cursor-pointer hover:text-slate-700 transition">
             <Upload className="w-4 h-4" />
             <span>
               {pendingFiles.length > 0 ? (
@@ -502,7 +502,7 @@ export default function ActualitesAdmin({
               {/* En-tête cliquable (toujours visible) */}
               <button
                 onClick={() => toggleExpanded(a.id)}
-                className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-100 transition text-left"
+                className="w-full flex flex-nowrap-keep items-center gap-3 px-3 py-2.5 hover:bg-slate-100 transition text-left"
               >
                 <div className="relative w-10 h-10 shrink-0 rounded-lg overflow-hidden bg-slate-200">
                   {imgs[0] ? (
@@ -526,7 +526,7 @@ export default function ActualitesAdmin({
                     )}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-nowrap-keep items-center gap-1.5 shrink-0">
                   {!readOnly && (
                     <>
                       <span
@@ -674,7 +674,7 @@ export default function ActualitesAdmin({
                               Principale
                             </div>
                           )}
-                          <div className="absolute inset-0 bg-black/70 rounded-lg opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center gap-1">
+                          <div className="hidden lg:flex absolute inset-0 bg-black/70 rounded-lg opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition flex-col items-center justify-center gap-1">
                             {idx !== 0 && (
                               <button
                                 onClick={() => setMainImage(a.id, idx)}
@@ -692,6 +692,15 @@ export default function ActualitesAdmin({
                             </button>
                           </div>
                         </div>
+                          {/* Téléphone : pas de souris à passer sur la photo, donc les deux boutons sont dessous */}
+                          <div className="lg:hidden flex flex-nowrap-keep w-full gap-1">
+                            {idx !== 0 && (
+                              <button onClick={() => setMainImage(a.id, idx)} aria-label="Mettre en photo principale" className="flex-1 min-h-[36px] rounded-md border border-yellow-400 bg-yellow-50 text-yellow-800 font-bold">★</button>
+                            )}
+                            <button onClick={() => removeImage(a.id, idx)} aria-label="Supprimer la photo" className="flex-1 min-h-[36px] rounded-md border border-red-300 bg-red-50 text-red-700 flex items-center justify-center">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                           <button
                             onClick={() => setPeopleFor({ actuId: a.id, idx })}
                             className={`w-full text-[12px] font-semibold rounded-md px-1 py-0.5 border transition ${
@@ -767,7 +776,7 @@ export default function ActualitesAdmin({
       {/* APERCU LIVE */}
       {showPreview && list.length > 0 && (
         <div className="mt-6 pt-6 border-t border-slate-200">
-          <p className="text-xs uppercase tracking-widest text-amber-600 font-semibold mb-4 flex items-center gap-2">
+          <p className="text-xs uppercase tracking-widest text-amber-600 font-semibold mb-4 flex flex-nowrap-keep items-center gap-2">
             <Eye className="w-3.5 h-3.5" /> Aperçu du rendu côté site (temps réel)
           </p>
           <div className="rounded-3xl overflow-hidden bg-slate-50 p-4 border border-slate-200">

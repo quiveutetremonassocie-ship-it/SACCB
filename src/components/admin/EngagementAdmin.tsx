@@ -94,13 +94,13 @@ export default function EngagementAdmin({
         <button
           onClick={togglePolls}
           disabled={readOnly}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition ${
+          className={`w-full flex flex-nowrap-keep items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition ${
             pollsOpen
               ? "bg-purple-50 border-purple-300 text-purple-800 hover:bg-purple-100"
               : "bg-white border-slate-300 text-slate-600 hover:bg-slate-50"
           }`}
         >
-          <span className="flex items-center gap-2">
+          <span className="flex flex-nowrap-keep items-center gap-2">
             <BarChart3 className="w-4 h-4" />
             Sondages
           </span>
@@ -112,13 +112,13 @@ export default function EngagementAdmin({
         <button
           onClick={toggleAG}
           disabled={readOnly}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition ${
+          className={`w-full flex flex-nowrap-keep items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition ${
             agOpen
               ? "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100"
               : "bg-white border-slate-300 text-slate-600 hover:bg-slate-50"
           }`}
         >
-          <span className="flex items-center gap-2">
+          <span className="flex flex-nowrap-keep items-center gap-2">
             <MessageSquare className="w-4 h-4" />
             Questions & idées AG
           </span>
@@ -130,13 +130,13 @@ export default function EngagementAdmin({
         <button
           onClick={toggleReports}
           disabled={readOnly}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition ${
+          className={`w-full flex flex-nowrap-keep items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition ${
             reportsOpen
               ? "bg-blue-50 border-blue-300 text-blue-800 hover:bg-blue-100"
               : "bg-white border-slate-300 text-slate-600 hover:bg-slate-50"
           }`}
         >
-          <span className="flex items-center gap-2">
+          <span className="flex flex-nowrap-keep items-center gap-2">
             <FileText className="w-4 h-4" />
             Documents officiels
           </span>
@@ -157,7 +157,7 @@ export default function EngagementAdmin({
           <button
             onClick={notifyAdherents}
             disabled={notifying}
-            className="w-full mt-2 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-blue-50 border-2 border-blue-300 text-blue-800 hover:bg-blue-100 transition disabled:opacity-50"
+            className="w-full mt-2 flex flex-nowrap-keep items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-blue-50 border-2 border-blue-300 text-blue-800 hover:bg-blue-100 transition disabled:opacity-50"
           >
             <Mail className="w-4 h-4" />
             {notifying ? "Envoi en cours..." : "📣 Notifier les adhérents par email"}
@@ -331,7 +331,7 @@ function PollsTab({ db, onPersist, adminEmail, adminCode, readOnly }: { db: DB; 
                   + Ajouter une option
                 </button>
               </div>
-              <label className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+              <label className="flex flex-nowrap-keep items-center gap-2 text-sm text-slate-600 cursor-pointer">
                 <input type="checkbox" checked={multipleChoice} onChange={(e) => setMultipleChoice(e.target.checked)} className="w-4 h-4" />
                 Choix multiples (les adhérents peuvent voter pour plusieurs options)
               </label>
@@ -469,7 +469,7 @@ function AGTab({ db, onPersist, readOnly }: { db: DB; onPersist: (db: DB) => Pro
         </p>
         <button
           onClick={exportPdf}
-          className="btn-ghost !text-xs !px-3 !py-1.5 flex items-center gap-1.5 text-blue-700 border-blue-300 hover:bg-blue-50"
+          className="btn-ghost !text-xs !px-3 !py-1.5 flex flex-nowrap-keep items-center gap-1.5 text-blue-700 border-blue-300 hover:bg-blue-50"
           title="Télécharger un PDF de toutes les questions et idées"
         >
           <FileDown className="w-3.5 h-3.5" /> Exporter en PDF
@@ -854,7 +854,7 @@ function ReportsTab({
                   href={form.pdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-2 text-sm text-blue-700 hover:text-blue-900 min-w-0 truncate"
+                  className="flex flex-nowrap-keep items-center gap-2 text-sm text-blue-700 hover:text-blue-900 min-w-0 truncate"
                 >
                   <FileText className="w-4 h-4 shrink-0" />
                   <span className="truncate">{form.pdfName || "Voir le PDF"}</span>
@@ -873,7 +873,7 @@ function ReportsTab({
                 type="button"
                 onClick={() => pdfInputRef.current?.click()}
                 disabled={uploading}
-                className="w-full flex items-center justify-center gap-2 text-sm text-slate-500 hover:text-blue-600 border border-dashed border-slate-300 hover:border-blue-400 rounded-lg py-3 transition disabled:opacity-50"
+                className="w-full flex flex-nowrap-keep items-center justify-center gap-2 text-sm text-slate-500 hover:text-blue-600 border border-dashed border-slate-300 hover:border-blue-400 rounded-lg py-3 transition disabled:opacity-50"
               >
                 {uploading ? (
                   <>Envoi en cours...</>
@@ -914,7 +914,7 @@ function ReportsTab({
             <div className="flex items-center justify-between gap-2 p-3">
               <button
                 onClick={() => setOpenReport(openReport === r.id ? null : r.id)}
-                className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                className="flex flex-nowrap-keep items-center gap-3 min-w-0 flex-1 text-left"
               >
                 <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
                 <div className="min-w-0">
@@ -1043,7 +1043,7 @@ function ArchivedReportsBlock({
     <div className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
       <button
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-100 transition text-left"
+        className="w-full flex flex-nowrap-keep items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-100 transition text-left"
       >
         <div className="min-w-0">
           <p className="text-sm font-semibold text-slate-700">Saison {archive.y1}–{archive.y2}</p>
@@ -1060,7 +1060,7 @@ function ArchivedReportsBlock({
               <div className="flex items-center justify-between gap-2 p-3">
                 <button
                   onClick={() => setOpenReport(openReport === r.id ? null : r.id)}
-                  className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                  className="flex flex-nowrap-keep items-center gap-3 min-w-0 flex-1 text-left"
                 >
                   <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
                   <div className="min-w-0">

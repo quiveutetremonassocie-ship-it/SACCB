@@ -149,7 +149,7 @@ export default function AlertesTelephone({ adminEmail, adminCode }: { adminEmail
   if (etat === "actives") {
     return (
       <div>
-        <p className="flex items-center gap-3 text-sm text-slate-600 px-1">
+        <p className="flex flex-nowrap-keep items-center gap-3 text-sm text-slate-600 px-1">
           <Bell className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
           <span className="flex-1">Alertes activées sur cet appareil.</span>
           {coupees && <button onClick={() => setChoix(!choix)} aria-expanded={choix} className="font-semibold text-fort underline underline-offset-4">Choisir</button>}

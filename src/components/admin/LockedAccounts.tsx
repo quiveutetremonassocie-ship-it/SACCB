@@ -37,7 +37,7 @@ export default function LockedAccounts({
 
   return (
     <div className="glass p-3 md:p-4 border border-rose-200">
-      <div className="flex items-center gap-3 mb-2">
+      <div className="flex flex-nowrap-keep items-center gap-3 mb-2">
         <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-red-500 flex items-center justify-center shrink-0">
           <Lock className="w-4 h-4 text-white" />
         </div>

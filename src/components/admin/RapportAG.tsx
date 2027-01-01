@@ -18,7 +18,7 @@ export default function RapportAG({ db }: { db: DB }) {
   }
 
   const caseOpt = (k: keyof OptionsRapport, label: string, disabled = false) => (
-    <label className={`flex items-center gap-2 text-sm ${disabled ? "opacity-40" : "text-slate-700"} cursor-pointer select-none`}>
+    <label className={`flex flex-nowrap-keep items-center gap-2 text-sm ${disabled ? "opacity-40" : "text-slate-700"} cursor-pointer select-none`}>
       <input type="checkbox" checked={opt[k] && !disabled} disabled={disabled} onChange={(e) => setOpt({ ...opt, [k]: e.target.checked })} />
       {label}
     </label>
@@ -26,7 +26,7 @@ export default function RapportAG({ db }: { db: DB }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5">
-      <div className="flex items-start gap-3 mb-4">
+      <div className="flex flex-nowrap-keep items-start gap-3 mb-4">
         <div className="w-10 h-10 rounded-xl bg-encre text-white flex items-center justify-center shrink-0"><FileText className="w-5 h-5" /></div>
         <div>
           <p className="font-semibold text-encre">Rapport d&apos;activité pour l&apos;AG</p>
@@ -50,10 +50,10 @@ export default function RapportAG({ db }: { db: DB }) {
 
       <p className="text-xs uppercase tracking-widest text-slate-500 font-semibold mb-2">Contenu du rapport</p>
       <div className="grid sm:grid-cols-2 gap-1.5 mb-4">
-        <label className="flex items-center gap-2 text-sm text-slate-400 select-none"><input type="checkbox" checked disabled /> Adhérents et évolution (toujours inclus)</label>
+        <label className="flex flex-nowrap-keep items-center gap-2 text-sm text-slate-400 select-none"><input type="checkbox" checked disabled /> Adhérents et évolution (toujours inclus)</label>
         {caseOpt("tournois", "Tournois joués et organisés")}
         {caseOpt("palmares", "Palmarès (podiums)")}
-        <label className="flex items-center gap-2 text-sm text-slate-400 select-none"><input type="checkbox" checked disabled /> Vie du club (toujours incluse)</label>
+        <label className="flex flex-nowrap-keep items-center gap-2 text-sm text-slate-400 select-none"><input type="checkbox" checked disabled /> Vie du club (toujours incluse)</label>
         {caseOpt("finances", "Bilan financier")}
         {caseOpt("detailDepenses", "Détail des dépenses", !opt.finances)}
       </div>

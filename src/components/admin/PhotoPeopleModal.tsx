@@ -62,7 +62,7 @@ export default function PhotoPeopleModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200">
-          <p className="font-bold text-slate-800 flex items-center gap-2">
+          <p className="font-bold text-slate-800 flex flex-nowrap-keep items-center gap-2">
             <Users className="w-4 h-4 text-amber-600" /> Personnes sur la photo
           </p>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" title="Fermer">
@@ -77,14 +77,14 @@ export default function PhotoPeopleModal({
 
             {refus.length > 0 ? (
               <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-300 text-red-700 text-xs">
-                <p className="font-bold flex items-center gap-1.5 mb-1">
+                <p className="font-bold flex flex-nowrap-keep items-center gap-1.5 mb-1">
                   <AlertTriangle className="w-4 h-4" />
                   {refus.length} personne{refus.length > 1 ? "s n'ont" : " n'a"} pas accepté d&apos;apparaître sur le site
                 </p>
                 <p>Floute-la ou retire cette photo avant de la publier.</p>
               </div>
             ) : choisis.length > 0 ? (
-              <div className="mt-3 p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-700 text-xs font-semibold flex items-center gap-1.5">
+              <div className="mt-3 p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-700 text-xs font-semibold flex flex-nowrap-keep items-center gap-1.5">
                 <Check className="w-4 h-4" /> Tout le monde a donné son accord photo
               </div>
             ) : null}
@@ -135,7 +135,7 @@ export default function PhotoPeopleModal({
                 return (
                   <label
                     key={m.id}
-                    className={`flex items-center gap-2.5 px-3 py-2 text-sm cursor-pointer transition ${
+                    className={`flex flex-nowrap-keep items-center gap-2.5 px-3 py-2 text-sm cursor-pointer transition ${
                       on ? (ok ? "bg-emerald-50" : "bg-red-50") : "hover:bg-slate-50"
                     } ${readOnly ? "pointer-events-none" : ""}`}
                   >

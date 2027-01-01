@@ -397,8 +397,8 @@ export default function EmailingAdmin({
 
   return (
     <div className="glass p-4 md:p-6" id="emailing-form-top">
-      <div className="flex items-center gap-3 mb-5">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center">
+      <div className="flex flex-nowrap-keep items-center gap-3 mb-5">
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shrink-0">
           <Mail className="w-5 h-5 text-white" />
         </div>
         <div>
@@ -490,15 +490,17 @@ export default function EmailingAdmin({
               {filteredMembres.map((m) => {
                 const checked = selectedMembreIds.has(m.id);
                 return (
-                  <label key={m.id} className={`flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer transition ${checked ? "bg-blue-100" : "hover:bg-white"}`}>
+                  <label key={m.id} className={`flex flex-nowrap-keep items-center gap-2 px-2 py-1.5 rounded cursor-pointer transition ${checked ? "bg-blue-100" : "hover:bg-white"}`}>
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleMembre(m.id)}
-                      className="w-4 h-4"
+                      className="w-4 h-4 shrink-0"
                     />
-                    <span className="text-sm text-slate-700 flex-1 truncate">{m.nom}</span>
-                    <span className="text-xs text-slate-400 truncate">{m.email}</span>
+                    <span className="flex-1 min-w-0 lg:flex lg:items-center lg:gap-2">
+                      <span className="block text-sm text-slate-700 lg:flex-1 truncate">{m.nom}</span>
+                      <span className="block text-xs text-slate-400 truncate">{m.email}</span>
+                    </span>
                     {m.ok === true ? (
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     ) : (
@@ -599,7 +601,7 @@ export default function EmailingAdmin({
           <div className="space-y-1.5 mb-2">
             {attachments.map((att, i) => (
               <div key={i} className="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-1.5">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex flex-nowrap-keep items-center gap-2 min-w-0">
                   <Paperclip className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                   <span className="text-sm text-slate-700 truncate">{att.filename}</span>
                   <span className="text-xs text-slate-400 shrink-0">({formatSize(att.size)})</span>
@@ -617,7 +619,7 @@ export default function EmailingAdmin({
         {!readOnly && (
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="w-full flex items-center justify-center gap-2 text-sm text-slate-500 hover:text-blue-600 border border-dashed border-slate-300 hover:border-blue-400 rounded-lg py-2 transition"
+            className="w-full flex flex-nowrap-keep items-center justify-center gap-2 text-sm text-slate-500 hover:text-blue-600 border border-dashed border-slate-300 hover:border-blue-400 rounded-lg py-2 transition"
           >
             <Paperclip className="w-4 h-4" />
             Ajouter une pièce jointe
@@ -681,9 +683,9 @@ export default function EmailingAdmin({
         <div className="mt-6 border-t border-slate-200 pt-4">
           <button
             onClick={() => setDraftsOpen(!draftsOpen)}
-            className="w-full flex items-center justify-between bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl px-4 py-3 transition"
+            className="w-full flex flex-nowrap-keep items-center justify-between bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl px-4 py-3 transition"
           >
-            <span className="flex items-center gap-2 text-sm font-semibold text-amber-900">
+            <span className="flex flex-nowrap-keep items-center gap-2 text-sm font-semibold text-amber-900">
               <FileText className="w-4 h-4 text-amber-700" />
               📝 Brouillons ({drafts.length})
             </span>
@@ -726,7 +728,7 @@ export default function EmailingAdmin({
         <div className="mt-6 border-t border-slate-200 pt-4 flex justify-end">
           <button
             onClick={clearHistory}
-            className="text-xs text-red-600 hover:text-red-800 font-medium flex items-center gap-1 px-2 py-1"
+            className="text-xs text-red-600 hover:text-red-800 font-medium flex flex-nowrap-keep items-center gap-1 px-2 py-1"
           >
             <Trash2 className="w-3.5 h-3.5" /> Vider tout l&apos;historique
           </button>
@@ -738,9 +740,9 @@ export default function EmailingAdmin({
         <div className="mt-3">
           <button
             onClick={() => setHistoryManualOpen(!historyManualOpen)}
-            className="w-full flex items-center justify-between bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl px-4 py-3 transition"
+            className="w-full flex flex-nowrap-keep items-center justify-between bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl px-4 py-3 transition"
           >
-            <span className="flex items-center gap-2 text-sm font-semibold text-emerald-800">
+            <span className="flex flex-nowrap-keep items-center gap-2 text-sm font-semibold text-emerald-800">
               <Mail className="w-4 h-4 text-emerald-600" />
               👤 Emails envoyés manuellement ({manualHistory.length})
             </span>
@@ -759,9 +761,9 @@ export default function EmailingAdmin({
         <div className="mt-3">
           <button
             onClick={() => setHistoryAutoOpen(!historyAutoOpen)}
-            className="w-full flex items-center justify-between bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl px-4 py-3 transition"
+            className="w-full flex flex-nowrap-keep items-center justify-between bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl px-4 py-3 transition"
           >
-            <span className="flex items-center gap-2 text-sm font-semibold text-sky-800">
+            <span className="flex flex-nowrap-keep items-center gap-2 text-sm font-semibold text-sky-800">
               <History className="w-4 h-4 text-sky-600" />
               🤖 Emails envoyés automatiquement ({autoHistory.length})
             </span>
@@ -787,7 +789,7 @@ export default function EmailingAdmin({
         <div className="flex items-center gap-2 p-3">
           <button
             onClick={() => setOpenLogId(isOpen ? null : log.id)}
-            className="flex-1 flex items-center gap-3 min-w-0 text-left"
+            className="flex-1 flex flex-nowrap-keep items-center gap-3 min-w-0 text-left"
           >
             <div className={`w-2 h-2 rounded-full shrink-0 ${log.status === "sent" ? "bg-emerald-500" : log.status === "partial" ? "bg-amber-500" : "bg-red-500"}`} />
             <div className="min-w-0 flex-1">
@@ -831,7 +833,7 @@ export default function EmailingAdmin({
               </div>
             )}
             {log.attachmentNames && log.attachmentNames.length > 0 && (
-              <div className="text-xs text-slate-500 flex items-center gap-1">
+              <div className="text-xs text-slate-500 flex flex-nowrap-keep items-center gap-1">
                 <Paperclip className="w-3 h-3" />
                 {log.attachmentNames.join(", ")}
               </div>

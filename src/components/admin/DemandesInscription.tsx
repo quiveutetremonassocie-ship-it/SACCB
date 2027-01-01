@@ -43,7 +43,7 @@ export function DemandesInscription({ db, onRefresh, adminEmail, adminCode, read
 
   return (
     <section className="mb-4 rounded-xl border-2 border-[#C62828] bg-red-50/60 p-3" aria-labelledby="titre-demandes">
-      <h3 id="titre-demandes" className="font-bold text-red-900 flex items-center gap-2"><UserPlus className="w-5 h-5" aria-hidden="true" /> {demandes.length} demande{demandes.length > 1 ? "s" : ""} d&apos;inscription</h3>
+      <h3 id="titre-demandes" className="font-bold text-red-900 flex flex-nowrap-keep items-center gap-2"><UserPlus className="w-5 h-5" aria-hidden="true" /> {demandes.length} demande{demandes.length > 1 ? "s" : ""} d&apos;inscription</h3>
       <p className="text-sm text-slate-600 mb-3">Le club ne connaît pas encore {demandes.length > 1 ? "ces personnes" : "cette personne"}. Rien n&apos;est à payer tant que tu n&apos;as pas répondu.</p>
       <ul className="space-y-3">
         {groupes.map((g) => {
@@ -72,7 +72,7 @@ export function DemandesInscription({ db, onRefresh, adminEmail, adminCode, read
                 <div className="mt-3 border-t border-clair pt-3">
                   <label className="block text-sm font-semibold text-slate-700" htmlFor={`refus-${g[0].id}`}>Un mot pour expliquer (facultatif)</label>
                   <textarea id={`refus-${g[0].id}`} className="input w-full mt-1 min-h-[70px]" maxLength={1000} placeholder="Ex : le club est complet cette saison." value={message} onChange={(e) => setMessage(e.target.value)} disabled={!prevenir} />
-                  <label className="mt-2 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="w-5 h-5" checked={prevenir} onChange={(e) => setPrevenir(e.target.checked)} /> Prévenir par mail</label>
+                  <label className="mt-2 flex flex-nowrap-keep items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="w-5 h-5" checked={prevenir} onChange={(e) => setPrevenir(e.target.checked)} /> Prévenir par mail</label>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button disabled={enCours} onClick={() => repondre(g, false)} className="btn-danger !text-sm disabled:opacity-50">{enCours ? "Envoi…" : "Confirmer le refus"}</button>
                     <button disabled={enCours} onClick={() => setRefus(null)} className="btn-ghost !text-sm">Annuler</button>
@@ -80,8 +80,8 @@ export function DemandesInscription({ db, onRefresh, adminEmail, adminCode, read
                 </div>
               ) : (
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button disabled={enCours} onClick={() => repondre(g, true)} className="min-h-[44px] rounded-xl bg-[#157A55] hover:bg-[#0F6144] text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50"><Check className="w-4 h-4" aria-hidden="true" /> Accepter</button>
-                  <button disabled={enCours} onClick={() => { setRefus(email); setMessage(""); setPrevenir(true); }} className="min-h-[44px] rounded-xl bg-white border-2 border-[#C62828] text-[#C62828] hover:bg-red-50 font-bold flex items-center justify-center gap-2 disabled:opacity-50"><X className="w-4 h-4" aria-hidden="true" /> Refuser</button>
+                  <button disabled={enCours} onClick={() => repondre(g, true)} className="min-h-[44px] rounded-xl bg-[#157A55] hover:bg-[#0F6144] text-white font-bold flex flex-nowrap-keep items-center justify-center gap-2 disabled:opacity-50"><Check className="w-4 h-4" aria-hidden="true" /> Accepter</button>
+                  <button disabled={enCours} onClick={() => { setRefus(email); setMessage(""); setPrevenir(true); }} className="min-h-[44px] rounded-xl bg-white border-2 border-[#C62828] text-[#C62828] hover:bg-red-50 font-bold flex flex-nowrap-keep items-center justify-center gap-2 disabled:opacity-50"><X className="w-4 h-4" aria-hidden="true" /> Refuser</button>
                 </div>
               ))}
             </li>

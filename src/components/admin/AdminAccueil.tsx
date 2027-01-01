@@ -177,7 +177,7 @@ export default function AdminAccueil({
       )}
 
       {interclubEnCours && peutVoir("tournois") && (
-        <button onClick={() => aller("admin-interclubs")} className="w-full text-left rounded-xl p-4 bg-[#C62828] text-white flex items-center gap-3 hover:bg-[#A91F1F] transition-colors">
+        <button onClick={() => aller("admin-interclubs")} className="w-full text-left rounded-xl p-4 bg-[#C62828] text-white flex flex-nowrap-keep items-center gap-3 hover:bg-[#A91F1F] transition-colors">
           <Radio className="w-6 h-6" aria-hidden="true" />
           <span className="flex-1">
             <span className="block font-bold text-lg">Tournoi inter-clubs en cours</span>
@@ -194,7 +194,7 @@ export default function AdminAccueil({
           {aFaire.length > 0 && <span className="text-lg font-bold">{pluriel(aFaire.length, "point")}</span>}
         </div>
         {aFaire.length === 0 ? (
-          <p className="px-1 pb-2 text-lg flex items-center gap-3"><CheckCircle2 className="w-6 h-6 text-[#157A55]" aria-hidden="true" /> Tout est à jour.</p>
+          <p className="px-1 pb-2 text-lg flex flex-nowrap-keep items-center gap-3"><CheckCircle2 className="w-6 h-6 text-[#157A55]" aria-hidden="true" /> Tout est à jour.</p>
         ) : (
           <ul className="grid gap-2">
             {aFaire.map((x, i) => (

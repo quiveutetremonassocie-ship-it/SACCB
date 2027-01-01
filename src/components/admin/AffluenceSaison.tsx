@@ -65,7 +65,7 @@ export default function AffluenceSaison({ seances }: { seances: SeancePassee[] }
 
       {liste.some((x) => x.nb === 0) && <p className="text-sm text-slate-600">Un petit trait : personne ce jour-là.</p>}
 
-      <button type="button" className="btn-primary mt-3 !min-h-[44px] !py-2 !px-4 flex items-center gap-2" disabled={enCours} onClick={async () => {
+      <button type="button" className="btn-primary mt-3 !min-h-[44px] !py-2 !px-4 flex flex-nowrap-keep items-center gap-2" disabled={enCours} onClick={async () => {
         setEnCours(true);
         try { await pdfAffluence(seances, saison); } catch { alert("Impossible de créer le PDF. Réessaie dans un instant."); }
         setEnCours(false);

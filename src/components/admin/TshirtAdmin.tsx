@@ -370,8 +370,8 @@ export default function TshirtAdmin({
   return (
     <div className="glass p-4 md:p-6">
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center">
+        <div className="flex flex-nowrap-keep items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center shrink-0">
             <Shirt className="w-5 h-5 text-white" />
           </div>
           <div>
@@ -381,7 +381,7 @@ export default function TshirtAdmin({
         </div>
         <div className="flex items-center gap-2">
           {orders.length > 0 && (
-            <button onClick={exportFabricantPdf} className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg flex items-center gap-1">
+            <button onClick={exportFabricantPdf} className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg flex flex-nowrap-keep items-center gap-1">
               <Download className="w-3.5 h-3.5" /> PDF
             </button>
           )}
@@ -649,7 +649,7 @@ export default function TshirtAdmin({
         <div className="mb-4 bg-blue-50 border border-blue-200 rounded-xl p-3">
           <p className="text-xs uppercase tracking-widest text-blue-700 font-semibold mb-1">🏭 Bon de commande fabricant</p>
           <p className="text-[12.5px] text-slate-600 mb-2">PDF avec le récapitulatif par couleur et par taille, puis la taille, la couleur, le floquage et le nom de chaque t-shirt, à envoyer au fabricant.</p>
-          <button onClick={exportFabricantPdf} className="text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg flex items-center gap-1">
+          <button onClick={exportFabricantPdf} className="text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg flex flex-nowrap-keep items-center gap-1">
             <Download className="w-3.5 h-3.5" /> Télécharger le PDF
           </button>
         </div>
@@ -789,7 +789,7 @@ export default function TshirtAdmin({
                   <input value={ajout.nomFloque} onChange={(e) => setAjout({ ...ajout, nomFloque: e.target.value })} maxLength={12} className="mt-0.5 w-full text-sm border border-slate-300 rounded-lg px-2 py-1.5 bg-white" />
                 </label>
               </div>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+              <label className="flex flex-nowrap-keep items-center gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={ajout.paid} onChange={(e) => setAjout({ ...ajout, paid: e.target.checked })} className="w-4 h-4" />
                 Déjà payé{price !== null ? ` (${price} €)` : ""}
               </label>
@@ -804,7 +804,7 @@ export default function TshirtAdmin({
           </div>
         </div>
       ) : (
-        <button onClick={() => setAjout(COMMANDE_VIDE)} className="mb-3 w-full text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white rounded-xl py-2.5 flex items-center justify-center gap-1.5">
+        <button onClick={() => setAjout(COMMANDE_VIDE)} className="mb-3 w-full text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white rounded-xl py-2.5 flex flex-nowrap-keep items-center justify-center gap-1.5">
           <Plus className="w-4 h-4" /> Ajouter une commande pour un adhérent
         </button>
       ))}

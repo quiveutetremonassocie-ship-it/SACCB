@@ -86,7 +86,7 @@ export default function AdminNotes({
   return (
     <div className="bg-white border border-slate-200 rounded-2xl shadow-md overflow-hidden">
       <div className="bg-gradient-to-r from-amber-50 to-yellow-50 border-b border-amber-200 px-6 py-4">
-        <h3 className="font-display text-lg tracking-wider text-slate-800 flex items-center gap-2">
+        <h3 className="font-display text-lg tracking-wider text-slate-800 flex flex-nowrap-keep items-center gap-2">
           <StickyNote className="w-5 h-5 text-amber-600" />
           Bloc-notes
         </h3>
@@ -168,14 +168,12 @@ export default function AdminNotes({
                     {note.content}
                   </p>
                   <div className="flex items-center justify-between mt-2">
-                    <div className="flex items-center gap-2 text-[12.5px] text-slate-400">
+                    <div className="flex flex-nowrap-keep items-center gap-2 text-[12.5px] text-slate-400">
                       <Clock className="w-3 h-3" />
-                      <span>{note.author}</span>
-                      <span>·</span>
-                      <span>{formatDate(note.updatedAt || note.createdAt)}</span>
+                      <span>{note.author} · {formatDate(note.updatedAt || note.createdAt)}</span>
                     </div>
                     {!readOnly && (
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                      <div className="flex items-center gap-1 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition">
                         <button
                           onClick={() => startEdit(note)}
                           className="text-blue-400 hover:text-blue-600 transition p-1"

@@ -27,9 +27,9 @@ function FormatChoix({ f, set }: { f: LiveFormat; set: (f: LiveFormat) => void }
       <select className="input !py-1.5 !text-sm w-auto" value={f.points} onChange={(e) => set({ ...f, points: Number(e.target.value) })}>
         {POINTS.map((p) => <option key={p} value={p}>{p} points</option>)}
       </select>
-      <label className="flex items-center gap-1.5 text-slate-600 cursor-pointer">
+      <label className="flex flex-nowrap-keep items-center gap-1.5 text-slate-600 cursor-pointer">
         <input type="checkbox" checked={f.cassant} onChange={(e) => set({ ...f, cassant: e.target.checked })} />
-        points cassants <span className="text-[12.5px] text-slate-400">(sans 2 points d&apos;écart)</span>
+        <span>points cassants <span className="text-[12.5px] text-slate-400">(sans 2 points d&apos;écart)</span></span>
       </label>
     </div>
   );
@@ -403,18 +403,18 @@ Pour éviter de mélanger deux tournois, il ne peut pas être restauré ici. Ouv
         ) : (
           <div className="flex justify-center gap-2">
             {aValider && (
-              <button onClick={() => majMatch(ph.id, m.id, { etat: "valide", conteste: undefined, corrige: undefined, ancien: undefined }, "validé par la table de marque")} disabled={busy} className="text-[12.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-0.5 hover:bg-emerald-100 flex items-center gap-1">
+              <button onClick={() => majMatch(ph.id, m.id, { etat: "valide", conteste: undefined, corrige: undefined, ancien: undefined }, "validé par la table de marque")} disabled={busy} className="text-[12.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-0.5 hover:bg-emerald-100 flex flex-nowrap-keep items-center gap-1">
                 <Check className="w-3 h-3" /> Valider
               </button>
             )}
-            <button onClick={() => setEdition(m.id)} className="text-[12.5px] font-semibold text-slate-600 bg-white border border-slate-200 rounded-md px-2 py-0.5 hover:bg-slate-100 flex items-center gap-1">
+            <button onClick={() => setEdition(m.id)} className="text-[12.5px] font-semibold text-slate-600 bg-white border border-slate-200 rounded-md px-2 py-0.5 hover:bg-slate-100 flex flex-nowrap-keep items-center gap-1">
               <Pencil className="w-3 h-3" /> {matchJoue(m) ? "Corriger" : "Saisir"}
             </button>
             {matchJoue(m) && (
               <button
                 onClick={() => { if (confirm("Effacer ce score ? Le match repassera « à jouer ».")) majMatch(ph.id, m.id, { sa: undefined, sb: undefined, etat: undefined, par: undefined, conteste: undefined, corrige: undefined, ancien: undefined }, "effacé par la table de marque"); }}
                 disabled={busy}
-                className="text-[12.5px] font-semibold text-red-600 bg-white border border-red-200 rounded-md px-2 py-0.5 hover:bg-red-50 flex items-center gap-1"
+                className="text-[12.5px] font-semibold text-red-600 bg-white border border-red-200 rounded-md px-2 py-0.5 hover:bg-red-50 flex flex-nowrap-keep items-center gap-1"
               >
                 <Trash2 className="w-3 h-3" /> Effacer
               </button>
@@ -474,7 +474,7 @@ Pour éviter de mélanger deux tournois, il ne peut pas être restauré ici. Ouv
                     <p className="font-bold text-encre mb-2">📋 Programme de la journée ({nbEquipes} binômes)</p>
                     <ol className="space-y-1 text-sm">
                       {programme.map((p, i) => (
-                        <li key={i} className="flex gap-2 items-center">
+                        <li key={i} className="flex flex-nowrap-keep gap-2 items-center">
                           <span className="w-6 h-6 shrink-0 rounded-full bg-encre text-white text-xs font-bold flex items-center justify-center">{i + 1}</span>
                           <span><strong>{p.nom}</strong> — {p.poules} poule{p.poules > 1 ? "s" : ""} · {formatTexte(p.format)}</span>
                         </li>
@@ -570,7 +570,7 @@ Pour éviter de mélanger deux tournois, il ne peut pas être restauré ici. Ouv
               <button onClick={() => copier(lienEcran, "ecran")} className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-md px-2 py-1 flex items-center gap-1">
                 {copie === "ecran" ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} {copie === "ecran" ? "Copié" : "Copier le lien"}
               </button>
-              <a href={lienEcran} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 flex items-center gap-1">
+              <a href={lienEcran} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 flex flex-nowrap-keep items-center gap-1">
                 <ExternalLink className="w-3 h-3" /> Ouvrir
               </a>
               <button onClick={() => exporterResultatsPdf(t)} className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-1 flex items-center gap-1" title="Classement final de toutes les équipes, prêt à imprimer ou envoyer">
@@ -583,13 +583,13 @@ Pour éviter de mélanger deux tournois, il ne peut pas être restauré ici. Ouv
                 🖨 QR codes
               </button>
               {adminEmail && adminCode && !readOnly && (
-                <label className="w-full sm:w-auto order-last sm:order-none text-[12.5px] text-slate-600 flex items-center gap-1.5 cursor-pointer select-none" title="Le PDF « Tous les scores » (restaurable) est envoyé par mail au propriétaire du site toutes les 5 minutes, s'il y a du nouveau">
+                <label className="w-full sm:w-auto order-last sm:order-none text-[12.5px] text-slate-600 flex flex-nowrap-keep items-center gap-1.5 cursor-pointer select-none" title="Le PDF « Tous les scores » (restaurable) est envoyé par mail au propriétaire du site toutes les 5 minutes, s'il y a du nouveau">
                   <input type="checkbox" checked={mailAuto} onChange={(e) => setMailAuto(e.target.checked)} />
                   💾 Sauvegarde par mail toutes les 5 min{dernierMail ? ` · dernière à ${dernierMail}` : ""}
                 </label>
               )}
               {onRefresh && (
-                <button onClick={() => onRefresh()} className="ml-auto text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1">
+                <button onClick={() => onRefresh()} className="ml-auto text-xs text-slate-500 hover:text-slate-700 flex flex-nowrap-keep items-center gap-1">
                   <RefreshCw className="w-3 h-3" /> Actualiser (auto toutes les 5 s)
                 </button>
               )}
@@ -662,7 +662,7 @@ Pour éviter de mélanger deux tournois, il ne peut pas être restauré ici. Ouv
                   </button>
                 ) : (
                 <div className="rounded-2xl border border-slate-200 p-4 space-y-3">
-                  <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"><ChevronRight className="w-4 h-4" /> Réglages du prochain tour</p>
+                  <p className="text-sm font-semibold text-slate-700 flex flex-nowrap-keep items-center gap-1.5"><ChevronRight className="w-4 h-4" /> Réglages du prochain tour</p>
                   <p className="text-xs text-slate-500">
                     Les équipes sont regroupées selon leur classement : la poule A réunit les meilleures, la dernière poule les suivantes (comme dans votre tableau : 1A, 1B, 2A, 2B…).
                   </p>

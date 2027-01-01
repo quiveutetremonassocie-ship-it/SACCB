@@ -58,7 +58,7 @@ export default function StatsVisites({
     <div className="glass p-3 md:p-4 border border-purple-200">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center gap-3 text-left"
+        className="w-full flex flex-nowrap-keep items-center gap-3 text-left"
         aria-expanded={open}
       >
         <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500 to-violet-500 flex items-center justify-center shrink-0">
