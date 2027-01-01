@@ -217,23 +217,46 @@ const passer = (heure = 10) => appeler({ action: "check_reminders", heure, ...CR
 const aPaul = () => mails().filter((m) => m.a.includes("paul.attente@exemple.fr"));
 
 test("rappels de cotisation : rien la nuit, un seul mail même si la tâche passe dix fois, rien hors des jours prévus", async () => {
-  etat.base.insc_close_date = jour(5);
+  etat.base.insc_close_date = jour(10);
   for (const h of [1, 5, 7]) await passer(h);
   assert.equal(aPaul().length, 0);
   for (const h of [9, 11, 13, 21]) await passer(h);
   assert.equal(aPaul().length, 1);
-  etat.appelsExterieurs = [];
-  etat.base = { ...baseDeTest(), insc_close_date: jour(6) };
+  for (const [n, attendus] of [[30, 0], [15, 0], [11, 0], [5, 0], [2, 0], [1, 1]]) { // (10 jours et 1 jour avant, rien d'autre)
+    etat.appelsExterieurs = [];
+    etat.base = { ...baseDeTest(), insc_close_date: jour(n) };
+    await passer();
+    assert.equal(aPaul().length, attendus, `${n} jours avant`);
+  }
+});
+
+test("10 jours et 1 jour avant la date limite, le bureau reçoit la liste de ceux qui n'ont pas payé", async () => {
+  activer({ proprio: PROPRIO });
+  const alerte = () => recues.filter((r) => /pas encore payé/.test(r.titre));
+  const preparer = (n, plus = {}) => { etat.base = { ...baseDeTest(), adminEmails: [ADMIN.email, PROPRIO], insc_close_date: jour(n), ...plus }; recues = []; };
+  preparer(10);
+  etat.base.membres.push(
+    { id: "m-vir", nom: "Vera Virement", email: "vera@exemple.fr", type: "Adulte", ok: false, paymentMethod: "virement" },
+    { id: "m-att", nom: "Anna Attente", email: "anna@exemple.fr", type: "Adulte", ok: false, enAttente: true }, // mise de côté : gardée
+    { id: "m-non", nom: "Nora Arrête", email: "nora@exemple.fr", type: "Adulte", ok: false, renewalSkippedFor: "2026-2027" }); // ne se réinscrit pas
+  await passer(); await passer(12);
+  assert.equal(alerte().length, 1, "une seule fois dans la journée");
+  assert.match(alerte()[0].titre, /2 adhérents pas encore payés/);
+  assert.match(alerte()[0].corps, /dans 10 jours, puis ils seront retirés : Paul Attente, Vera Virement\. 1 paie d'habitude par virement/);
+  preparer(1, { seasonRemindersDisabled: true }); // mails coupés : les non-payés seront retirés quand même, le bureau doit le savoir
   await passer();
-  assert.equal(aPaul().length, 0, "J-6 : rien");
+  assert.equal(aPaul().length, 1, "(le mail des 10 jours seulement)");
+  assert.match(alerte()[0].corps, /demain soir, puis il sera retiré : Paul Attente/);
+  preparer(5); await passer(); assert.equal(alerte().length, 0);
+  preparer(10); etat.base.membres.forEach((m) => { m.ok = true; }); await passer(); assert.equal(alerte().length, 0, "tout le monde a payé : rien");
 });
 
 test("rappel : si GitHub saute une journée, il part le lendemain avec le bon nombre de jours", async () => {
-  etat.base.insc_close_date = jour(4); // J-5 était hier, et la tâche n'a pas tourné
+  etat.base.insc_close_date = jour(9); // le 10e jour était hier, et la tâche n'a pas tourné
   etat.base.rappels = { jour: jour(-2), file: [] };
   await passer();
   assert.equal(aPaul().length, 1);
-  assert.match(aPaul()[0].html, /4 jours/);
+  assert.match(aPaul()[0].html, /9 jours/);
   await passer(12);
   assert.equal(aPaul().length, 1);
 });
@@ -246,7 +269,7 @@ test("rappel : payé entre-temps, date repoussée ou rappels coupés → pas de 
   ];
   for (const changer of cas) {
     etat.appelsExterieurs = [];
-    etat.base = { ...baseDeTest(), insc_close_date: jour(5) };
+    etat.base = { ...baseDeTest(), insc_close_date: jour(10) };
     await passer(6); // rangé dans la file, trop tôt pour écrire
     changer(etat.base);
     await passer(10);

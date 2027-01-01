@@ -783,7 +783,7 @@ export default function AdminPanel({
         {/* ── Contenu de la page ── */}
         <main
           ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50"
+          className="relative flex-1 overflow-y-auto overflow-x-hidden bg-slate-50" /* relative : sans lui, les textes cachés (sr-only) agrandissaient l'admin vers le bas */
           style={{ WebkitOverflowScrolling: "touch", overscrollBehavior: "contain" }}
         >
           <div className="max-w-6xl mx-auto p-3 md:p-6 pb-24 md:pb-10 space-y-4">

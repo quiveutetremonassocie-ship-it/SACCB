@@ -29,6 +29,8 @@ export default function GuideAdmin() {
         accent="violet"
       >
         <div className="space-y-3 text-sm">
+          <AutoItem icon={<MailIcon className="w-4 h-4 text-blue-600" />} title="🏛️ Assemblée générale : la convocation"
+            desc="Dans « Sondages & AG → Assemblée générale » : la date, le lieu et l'ordre du jour, un essai sur ta boîte mail, puis l'envoi à tous les adhérents à jour avec la convocation en PDF. Chacun répond dans son espace adhérent : il vient, ou il donne son pouvoir à quelqu'un. Tu vois les réponses au fur et à mesure, tu peux relancer ceux qui n'ont pas répondu, et la feuille de présence sort avec les pouvoirs déjà écrits. Rien ne part tout seul." />
           <AutoItem icon={<Sparkles className="w-4 h-4 text-emerald-600" />} title="🏸 Sondage de la semaine"
             desc="Dans « Sondages & AG », un bouton allume ou éteint le sondage en haut de la page d'accueil. Seuls les adhérents connectés le voient. Un nouveau part tout seul chaque dimanche à 9 h, avec les dates de la semaine et les horaires de Paramètres saison. Si la salle est fermée un jour, « Pas de séance » le retire. « Ajouter une séance » en met une en plus, juste pour une date." />
           <AutoItem icon={<Compass className="w-4 h-4 text-indigo-600" />} title="🧭 Nouvelle admin : un menu, une page à la fois"
@@ -93,8 +95,8 @@ export default function GuideAdmin() {
             desc="Envoyé quand un paiement HelloAsso aboutit OU quand un admin valide un virement (bouton « Marquer payé »). Les PDF marqués « 📎 Joindre » sont aussi attachés." />
           <AutoItem icon={<MailIcon className="w-4 h-4 text-amber-600" />} title="👕 T-shirt payé sur HelloAsso"
             desc="Quand un adhérent paie son t-shirt sur la campagne HelloAsso, sa commande passe toute seule en « payée » et il reçoit un mail avec son bon de retrait en PDF, à présenter au magasin. Quand les t-shirts arrivent, le bouton « 📦 Prévenir… » (page T-shirts) envoie un deuxième mail, avec le même bon. L'argent des t-shirts ne compte pas dans la comptabilité des adhésions." />
-          <AutoItem icon={<Bell className="w-4 h-4 text-rose-600" />} title="🚨 Rappels de cotisation J-30 / J-15 / J-5 / J-1"
-            desc="Envoyés aux adhérents NON PAYÉS quand la date limite d'inscription approche (Paramètres saison). Exclus : ceux qui ont coché « Je ne souhaite pas reconduire » dans leur espace adhérent." />
+          <AutoItem icon={<Bell className="w-4 h-4 text-rose-600" />} title="⏰ Rappels de cotisation : 10 jours et 1 jour avant"
+            desc="Deux mails seulement aux adhérents NON PAYÉS, 10 jours puis 1 jour avant la date limite d'inscription (Paramètres saison). Exclus : ceux qui ont coché « Je ne souhaite pas reconduire » dans leur espace adhérent. Les mêmes jours, le bureau reçoit une notification avec les noms de ceux qui n'ont pas payé : pense à cocher « Payé » pour les virements reçus, sinon ils seront retirés." />
           <AutoItem icon={<Bell className="w-4 h-4 text-amber-600" />} title="🏆 Rappel tournoi 5 jours avant la fin des inscriptions (un seul)"
             desc="Un seul mail par tournoi, envoyé aux adhérents payés (news activées) quand la date limite d'un tournoi approche. Les tournois Dames / Hommes ne sont envoyés qu'aux filles / garçons (d'où l'intérêt de remplir fille/garçon sur chaque fiche). Exclus : déjà inscrits et « Pas intéressé(e) »." />
           <AutoItem icon={<Clock className="w-4 h-4 text-blue-600" />} title="🗓️ Suppression auto des non-payés après la date limite"
@@ -146,7 +148,7 @@ export default function GuideAdmin() {
         accent="emerald"
       >
         <ul className="space-y-2 text-sm text-slate-700 list-disc list-inside">
-          <li><strong>Ne jamais</strong> envoyer à la main les mails de confirmation d&apos;inscription, de bienvenue, de paiement confirmé ni les rappels J-30/15/5/1 : c&apos;est automatique.</li>
+          <li><strong>Ne jamais</strong> envoyer à la main les mails de confirmation d&apos;inscription, de bienvenue, de paiement confirmé ni les rappels de cotisation : c&apos;est automatique.</li>
           <li>Avant un mail à <strong>tous les adhérents</strong>, vérifier 2 fois la cible (Tous / Payés / Non-payés / Newsletter / Sélection).</li>
           <li>Quand on rouvre temporairement les inscriptions (pour un retardataire), cocher <strong>« Pas de rappels J-X »</strong>.</li>
           <li>Avant de marquer un adhérent « Payé » (virement), vérifier la trace bancaire : le mail de confirmation part tout de suite.</li>

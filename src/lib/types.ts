@@ -32,11 +32,11 @@ export type Membre = {
   paiementAlerte?: { le: string; recu?: number; attendu: number; formulaire?: string; motif: "montant" | "formulaire" };
   vuLe?: string; // 👀 jour de la dernière visite sur l'espace adhérent (AAAA-MM-JJ) — noté par le serveur, visible par le propriétaire seul
   // 🔕 Ids de tournois pour lesquels le membre a explicitement dit "pas intéressé".
-  // Le système n'enverra pas les rappels J-30/J-15/J-5/J-1 pour ces tournois.
+  // Le système n'enverra pas le rappel de ces tournois.
   tournoisIgnored?: string[];
   // 🚪 Le membre a indiqué qu'il ne souhaite PAS renouveler son adhésion pour
   // cette saison-là (format "y1-y2", ex: "2024-2025"). Le système n'envoie plus
-  // les rappels J-30/J-15/J-5/J-1 de cotisation pour cette saison.
+  // les rappels de cotisation (10 jours et 1 jour avant) pour cette saison.
   // À la saison suivante, la valeur ne matche plus → les rappels reprennent.
   renewalSkippedFor?: string;
   // 💳 Historique des envois du mail « Rappel virement » avec le RIB en PJ.
@@ -438,6 +438,23 @@ export type AgendaEvent = {
   description?: string;
 };
 
+/** 🏛️ Assemblée générale préparée par le bureau. Les réponses et les envois sont tenus par le serveur (supabase/functions/public-api/assemblees.ts) */
+export type Assemblee = {
+  id: string;
+  genre: "ordinaire" | "extraordinaire";
+  date: string; // YYYY-MM-DD
+  heure: string; // HH:MM
+  lieu: string;
+  ordre: string[]; // ordre du jour, un point par élément
+  mot: string; // mot du bureau, facultatif
+  maxPouvoirs: number; // pouvoirs par personne (0 : pas de maximum)
+  quorum: number; // présents + pouvoirs qu'il faut (0 : pas de minimum)
+  tous: boolean; // convoque aussi ceux qui n'ont pas encore payé la saison
+  saison: string;
+  creeLe: string;
+  annulee?: string;
+};
+
 /** 🚪 Demande d'inscription d'une personne que le club ne connaît pas encore (action add_membre) */
 export interface DemandeInscription {
   id: string;
@@ -484,7 +501,7 @@ export type DB = {
   adminCredentials?: { email: string; code: string; readOnly?: boolean; permissions?: string[] }[]; // codes admin indépendants des adhérents
   contactEmails?: string[]; // emails recevant les messages du formulaire de contact
   reportPrecedent?: number; // report de trésorerie des saisons précédentes
-  // Si true, les rappels saison J-30/15/5/1 ne sont PAS envoyés (utile lors d'une
+  // Si true, les rappels de cotisation ne sont PAS envoyés (utile lors d'une
   // réouverture temporaire des inscriptions pour un nouvel adhérent — pas la peine
   // de spammer tous les adhérents avec des rappels qui ne les concernent pas)
   seasonRemindersDisabled?: boolean;
@@ -514,6 +531,9 @@ export type DB = {
   tshirtSizesH?: string[]; // 👕 Tailles proposées aux hommes
   tshirtSizesF?: string[]; // 👚 Tailles proposées aux femmes
   agendaEvents?: AgendaEvent[]; // 📅 événements ajoutés à la main dans l'agenda
+  assemblees?: Assemblee[]; // 🏛️ assemblées générales (Sondages & AG → Assemblée générale)
+  reponsesAG?: { id: string; choix: string; a?: string; le: string }[]; // 🏛️ « je viens », « je donne mon pouvoir »… (id : « assemblée|adhérent »)
+  envoisAG?: Record<string, { le: string }>; // 🏛️ convocations parties
   agendaMasques?: string[]; // 📅 tournois retirés de l'agenda (ids « t-… » / « ic-… »), le tournoi lui-même reste
   tshirtColors?: string[]; // 🎨 Couleurs proposées (vide = pas de choix de couleur)
   tshirtCatalogue?: { url: string; path: string; name: string }; // 📄 catalogue PDF des couleurs/modèles, visible par les adhérents

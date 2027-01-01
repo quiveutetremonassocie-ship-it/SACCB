@@ -69,7 +69,7 @@ const CAS = [
   { nom: "bienvenue", action: { action: "send_welcome", ...ADM, membreId: "m-camille" } },
   { nom: "RIB", action: { action: "admin_send_virement_reminder", ...ADM, membreId: "m-sacha" } },
   { nom: "relance cotisation (bouton)", action: { action: "admin_send_payment_reminder", ...ADM, membreId: "m-sacha" } },
-  ...[30, 15, 5, 1].map((n) => ({ nom: `rappel cotisation J-${n}`, avant: (b) => { b.insc_close_date = jour(n); b.config_tournois = []; }, action: { action: "check_reminders", heure: 10, ...CRON } })),
+  ...[10, 1].map((n) => ({ nom: `rappel cotisation J-${n}`, avant: (b) => { b.insc_close_date = jour(n); b.config_tournois = []; }, action: { action: "check_reminders", heure: 10, ...CRON } })),
   { nom: "tarif remisé accepté", avant: (b) => { b.membres[2].remise = { saison: "2026-2027", statut: "demandee", demandeLe: "2026-12-01T10:00:00Z", origine: "inscription" }; }, action: { action: "admin_remise_decision", ...ADM, membreId: "m-sacha", accepter: true } },
   { nom: "tarif remisé refusé", avant: (b) => { b.membres[2].remise = { saison: "2026-2027", statut: "demandee", demandeLe: "2026-12-01T10:00:00Z", origine: "inscription" }; }, action: { action: "admin_remise_decision", ...ADM, membreId: "m-sacha", accepter: false } },
   { nom: "code oublié", action: { action: "forgot_code", email: "camille@exemple.fr" } },
@@ -86,6 +86,14 @@ const CAS = [
   { nom: "nouveau tournoi", groupe: true, action: { action: "notify_membres", ...ADM, tournoiId: "t1", tournoiName: "Tournoi de Noël" } },
   { nom: "rappel tournoi", groupe: true, action: { action: "check_reminders", heure: 10, ...CRON } },
   { nom: "tournoi du club", groupe: true, action: { action: "admin_interne_notifier", ...ADM, tournoiId: "int1" } },
+  ...[["convocation", "envoyer"], ["convocation corrigée", "envoyer", { contenu: "avant", partis: [], rates: [] }], ["rappel", "relancer", { contenu: "avant", partis: [], rates: [] }]].map(([nom, op, envoi]) => ({
+    nom: `assemblée générale : ${nom}`,
+    avant: (b) => {
+      b.assemblees = [{ id: "ag1", genre: "ordinaire", date: jour(20), heure: "19:30", lieu: "Salle Paul Vatine, 30bis Rue Georges Boissaye du Bocage, 76310 Sainte-Adresse", ordre: ["Bilan de la saison (rapport moral et d'activité)", "Comptes de la saison (rapport financier)", "Cotisations de la saison prochaine", "Élection du bureau", "Questions des adhérents"], mot: "Un verre de l'amitié sera servi après l'assemblée.", maxPouvoirs: 2, quorum: 0, tous: false, saison: "2026-2027", creeLe: "2026-12-01T10:00:00Z" }];
+      if (envoi) b.envoisAG = { ag1: { le: "2026-12-01T10:00:00Z", ...envoi } };
+    },
+    action: { action: "admin_convocation_ag", ...ADM, op, id: "ag1", debut: true, pdf: Buffer.from("%PDF-1.3 test").toString("base64") },
+  })),
   ...["noel", "nouvelan"].map((id) => ({ nom: `fête : ${id}`, avant: (b) => { b.config_tournois = []; b.mailsFetes = { [id]: { actif: true } }; }, action: { action: "check_reminders", heure: 10, fete: id, ...CRON } })),
   { nom: "nouvelle saison", groupe: true, action: { action: "notify_new_season", ...ADM } },
   { nom: "sondage", groupe: true, action: { action: "notify_new_poll", ...ADM, pollId: "p1" } },

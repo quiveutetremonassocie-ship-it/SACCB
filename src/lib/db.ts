@@ -1,5 +1,5 @@
 import { SUPA_URL, SUPA_KEY, EDGE_FUNCTION_URL } from "./supabase";
-import { DB, SeasonArchive, inscritsAvecNoms } from "./types";
+import { Assemblee, DB, SeasonArchive, inscritsAvecNoms } from "./types";
 import { aReessayer } from "./interclubPage";
 import { jetonSession, enregistrerJetonSession, ficheSession, estCleSession, getMemberSession, remplacerMotDePasseGarde, CLE_ONGLET, type MemberSession } from "./useMemberSession";
 
@@ -23,7 +23,7 @@ const cleSiSansJeton = (email: string): string | undefined => {
 // ─── Données publiques (via Edge Function sécurisée) ───
 /** Données du site. Avec un adhérent connecté (`lecteur`), le serveur ajoute ce qui lui est réservé
  *  (noms des binômes, covoiturages, sondages, questions AG, comptes-rendus) ; sinon, seulement des nombres. */
-export async function fetchPublicDB(lecteur?: { email: string; membreId: string; code?: string } | null): Promise<Partial<DB> & { membresCount: number; membreNoms?: string[]; nbEngagementReserve?: number; sondageSemaine?: SondageSemaine | null }> {
+export async function fetchPublicDB(lecteur?: { email: string; membreId: string; code?: string } | null): Promise<Partial<DB> & { membresCount: number; membreNoms?: string[]; nbEngagementReserve?: number; sondageSemaine?: SondageSemaine | null; assembleesAG?: AssembleeAdherent[] }> {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
@@ -74,6 +74,7 @@ export async function fetchPublicDB(lecteur?: { email: string; membreId: string;
     officialDocs: Array.isArray(d.officialDocs) ? d.officialDocs : [],
     smashUrl: typeof d.smashUrl === "string" && d.smashUrl ? d.smashUrl : undefined,
     sondageSemaine: Array.isArray(d.sondageSemaine?.seances) ? d.sondageSemaine : null,
+    assembleesAG: Array.isArray(d.assemblees) ? d.assemblees : [],
     nbEngagementReserve: typeof d.nbEngagementReserve === "number" ? d.nbEngagementReserve : undefined,
   };
 }
@@ -190,7 +191,7 @@ export async function adminDraftDelete(adminEmail: string, adminCode: string, dr
 }
 
 // 🚪 Membre indique qu'il ne souhaite pas renouveler sa cotisation pour la saison
-// (ou annule cette décision). Désactive les rappels J-30/15/5/1 de cotisation.
+// (ou annule cette décision). Désactive les rappels de cotisation.
 export async function memberToggleRenewalSkip(
   email: string,
   code: string,
@@ -206,7 +207,7 @@ export async function memberToggleRenewalSkip(
 }
 
 // 🔕 Membre marque un tournoi comme "pas intéressé(e)" (ou réactive les rappels)
-// → utilisé pour ne plus recevoir les rappels J-30/15/5/1 pour ce tournoi
+// → utilisé pour ne plus recevoir le rappel de ce tournoi
 export async function memberToggleTournoiIgnored(
   email: string,
   code: string,
@@ -430,6 +431,25 @@ export const memberRepondreSondage = (moi: { email: string; membreId: string }, 
   appelServeur<{ sondage?: SondageSemaine | null }>({ action: "sondage_repondre", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), seance, oui });
 export const adminSondageSemaine = (adminEmail: string, adminCode: string, op: "voir" | "regler" | "ajouter" | "enlever", plus: { actif?: boolean; question?: string; jour?: number; heure?: number; date?: string; ferme?: boolean; horaire?: string; id?: string } = {}) =>
   appelServeur<SondageSemaineAdmin>({ action: "admin_sondage_semaine", adminEmail, adminCode, op, ...plus });
+
+// 🏛️ Assemblée générale : la convocation, ma réponse, et la page du bureau
+export type ChoixAG = "viens" | "pouvoir" | "absent" | "";
+/** Ce que reçoit un adhérent convoqué. perdu : pourquoi son pouvoir ne compte plus ("" : il compte) */
+export type AssembleeAdherent = Pick<Assemblee, "id" | "genre" | "date" | "heure" | "lieu" | "saison"> & (
+  | { annulee: true }
+  | { annulee?: undefined; ordre: string[]; mot: string; maxPouvoirs: number; ouverte: boolean; choix: ChoixAG; a?: string; perdu?: string; recus: string[]; possibles: string[] });
+export type LigneAG = { nom: string; choix: ChoixAG; a?: string; perdu?: string };
+export type AssembleeAdmin = Assemblee & {
+  passee: boolean; rangee: boolean; lignes: LigneAG[]; mails: number; aRelancer: number;
+  envoi?: { le: string; partis: number; rates: string[]; reste: number; corrigee: boolean; modifiee: boolean; rappel?: { le: string; partis: number; rates: string[]; fini: boolean } };
+};
+export type PageAG = { assemblees: AssembleeAdmin[]; lieuHabituel: string; aJour: number; nonPayes: number; id?: string; reste?: number };
+export const memberRepondreAG = (moi: { email: string; membreId: string }, ag: string, choix: ChoixAG, a = "") =>
+  appelServeur<{ assemblees?: AssembleeAdherent[] }>({ action: "ag_repondre", email: moi.email.toLowerCase().trim(), membreId: moi.membreId, jeton: jetonSession(moi.email), ag, choix, a });
+export const adminVoirAG = (adminEmail: string, adminCode: string) => appelServeur<PageAG>({ action: "admin_ag_voir", adminEmail, adminCode });
+export const adminConvocationAG = (adminEmail: string, adminCode: string, op: "enregistrer" | "annuler" | "remettre" | "essai" | "envoyer" | "relancer",
+  plus: { id?: string; ag?: Omit<Assemblee, "id" | "saison" | "creeLe" | "annulee">; pdf?: string; debut?: boolean; reessayer?: boolean }) =>
+  appelServeur<PageAG>({ action: "admin_convocation_ag", adminEmail, adminCode, op, ...plus });
 
 // 🤝 « Je cherche un partenaire » et ⏳ liste d'attente d'un tournoi complet
 export type ListesTournois = Pick<DB, "cherchePartenaire" | "attenteTournois">;

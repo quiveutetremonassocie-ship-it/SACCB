@@ -39,7 +39,8 @@ import { EnTetePage, Paysage } from "./decor/Paysage";
 import type { NomObjet } from "./decor/dessins";
 import ClassementAccueil from "./ClassementAccueil";
 import SondageSemaine from "./SondageSemaine";
-import type { SondageSemaine as Sondage } from "@/lib/db";
+import BandeauAG from "./BandeauAG";
+import type { AssembleeAdherent, SondageSemaine as Sondage } from "@/lib/db";
 
 type SiteMode = "full" | "actualites" | "tournois" | "inscription" | "contact" | "faq";
 
@@ -57,6 +58,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   const [publicCharge, setPublicCharge] = useState(false); // ✅ vraies infos (saison, inscriptions) arrivées du serveur
   const [membresCount, setMembresCount] = useState(0);
   const [sondage, setSondage] = useState<Sondage | null>(null); // 🏸 sondage de la semaine (null : éteint)
+  const [assemblees, setAssemblees] = useState<AssembleeAdherent[]>([]); // 🏛️ assemblées générales à venir où l'adhérent connecté est convoqué
   const [nbEngagementReserve, setNbEngagementReserve] = useState(0); // visiteur : sondages / questions / comptes-rendus réservés
   const [adminOpen, setAdminOpen] = useState(false);
   // 🔒 L'administration passe uniquement par /admin (code admin + vérification par mail).
@@ -182,6 +184,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
       setMembresCount(d.membresCount);
       setNbEngagementReserve(d.nbEngagementReserve ?? 0);
       setSondage(d.sondageSemaine ?? null);
+      setAssemblees(d.assembleesAG ?? []);
       setPublicCharge(true);
       setPublicErreur(false);
       essaisRef.current = 0;
@@ -203,6 +206,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   useEffect(() => {
     if (lecteurDemandeRef.current === null) return;
     if (lecteurDemandeRef.current === cleLecteur(memberSession || getMemberSession())) return;
+    setAssemblees([]); // (la convocation de la personne d'avant, jamais montrée à la suivante)
     refreshPublic();
   }, [memberSession?.email, memberSession?.membreId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -497,6 +501,10 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     </div>
   ) : null;
 
+  // 🏛️ Assemblée générale : tant que l'adhérent connecté n'a pas répondu (le renouvellement passe avant)
+  const agSansReponse = memberSession ? assemblees.find((ag) => !ag.annulee && ag.ouverte && (!ag.choix || !!ag.perdu)) : undefined;
+  const bandeauAG = agSansReponse ? <BandeauAG ag={agSansReponse} onRepondre={() => { setOuvrirMembre("ag"); setMemberPanelOpen(true); }} /> : null;
+
   // Titre principal (h1) et petit dessin de chaque page
   const connu = publicCharge || !!adminBaseRef.current;
   const entete = mode === "full" ? null : ENTETES[mode](!connu ? "" : db.insc_open
@@ -521,10 +529,10 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
         onAdminLogin={() => memberSession?.isAdmin ? setMemberLoginOpen(true) : ouvrirAdmin()}
       />
       <main className={mode !== "full" ? "qs-seule" : ""}>
-        {entete && <EnTetePage {...entete} panneau={!connu ? "Bienvenue" : db.insc_open ? "Ouvert" : "Fermé"} bandeau={aRenouveler} />}
+        {entete && <EnTetePage {...entete} panneau={!connu ? "Bienvenue" : db.insc_open ? "Ouvert" : "Fermé"} bandeau={aRenouveler || bandeauAG} />}
         {mode === "full" && (
           <AccueilHero
-            bandeau={aRenouveler}
+            bandeau={aRenouveler || bandeauAG}
             seasonY1={db.y1}
             seasonY2={db.y2}
             inscOpen={db.insc_open}
@@ -740,6 +748,8 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
           smashUrl={db.smashUrl}
           lienReglement={db.clubRulesPdfUrl || (db.clubRules?.trim() ? "/#rules" : "")}
           onSessionChange={setMemberSession}
+          assemblees={assemblees}
+          onAssemblees={setAssemblees}
           ouvrirSur={ouvrirMembre}
           onOuvert={() => setOuvrirMembre(null)}
         />

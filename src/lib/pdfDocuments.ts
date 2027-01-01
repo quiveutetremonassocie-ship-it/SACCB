@@ -3,6 +3,7 @@
 // Restent dans leur format, car il le faut pour que ça marche : sauvegardes (.json), dates d'agenda (.ics),
 // photos / QR HelloAsso (.png), justificatifs (fichier d'origine), export Excel de « Sauvegarde & export ».
 import type { jsPDF as JsPDF } from "jspdf";
+import { heureFr, jourComplet } from "@/lib/assemblee";
 import { premierDuMois } from "@/lib/premierDuMois";
 import { parDate } from "@/lib/archivesSaison";
 
@@ -183,6 +184,96 @@ export async function pdfProcuration(p: { nomComplet: string; mandataire: string
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 🏛️ Assemblée générale : la convocation (jointe au mail, et dans l'espace adhérent) et la feuille de présence
+export type DonneesConvocation = { genre: string; date: string; heure: string; lieu: string; ordre: string[]; mot: string; maxPouvoirs: number; saison: string; president?: string };
+export async function pdfConvocation(p: DonneesConvocation, opts: OptionsPdf = {}) {
+  const { doc, L, H } = await nouveauDoc();
+  let y = await entete(doc, "SACCB - SAINTE ADRESSE", "Association de Badminton — Salle Paul Vatine", { centre: true, couleur: BLEU_VIF });
+  const place = (h: number) => { if (y + h > H - 18) { doc.addPage(); y = 22; } };
+  const extra = p.genre === "extraordinaire";
+  y += 4;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(0);
+  doc.text(t(`CONVOCATION — ASSEMBLÉE GÉNÉRALE${extra ? " EXTRAORDINAIRE" : ""}`), L / 2, y, { align: "center" });
+  y += 11;
+  y = paragraphe(doc, `Chère adhérente, cher adhérent,`, 22, y, L - 44);
+  y += 1;
+  y = paragraphe(doc, `Vous êtes convoqué(e) à l'assemblée générale ${extra ? "extraordinaire" : "ordinaire"} de l'association **SACCB** (Sainte-Adresse Club Compétition Badminton), pour la saison **${p.saison.replace("-", "–")}** :`, 22, y, L - 44);
+  y += 2;
+  // Le rendez-vous, encadré
+  const quand = `${jourComplet(p.date)} à ${heureFr(p.heure)}`;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11);
+  const lieu = doc.splitTextToSize(t(p.lieu), L - 60) as string[];
+  const hauteur = 15 + lieu.length * 5.5;
+  doc.setFillColor(241, 245, 249); doc.roundedRect(22, y, L - 44, hauteur, 3, 3, "F");
+  doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.setTextColor(...BLEU);
+  doc.text(t(quand.charAt(0).toUpperCase() + quand.slice(1)), L / 2, y + 9, { align: "center" });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(0);
+  doc.text(lieu, L / 2, y + 16, { align: "center" });
+  y += hauteur + 9;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...BLEU); doc.text(t("Ordre du jour"), 22, y);
+  doc.setTextColor(0);
+  y += 7;
+  p.ordre.forEach((point, i) => {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(11);
+    const lignes = doc.splitTextToSize(t(point), L - 54) as string[];
+    place(lignes.length * 5.5);
+    doc.text(`${i + 1}.`, 30, y, { align: "right" });
+    doc.text(lignes, 32, y, { lineHeightFactor: 1.42 });
+    y += lignes.length * 5.5 + 1.2;
+  });
+  y += 4;
+  for (const ligne of p.mot.split("\n").filter((x) => x.trim())) { place(12); y = paragraphe(doc, ligne.replace(/\*\*/g, ""), 22, y, L - 44); }
+  if (p.mot.trim()) y += 2;
+  place(20);
+  y = paragraphe(doc, `Si vous ne pouvez pas venir, vous pouvez donner votre pouvoir à un autre adhérent, qui votera à votre place : dans votre espace adhérent sur **saccb.fr**, ou avec le papier ci-dessous.${p.maxPouvoirs > 0 ? ` Une même personne peut recevoir ${p.maxPouvoirs} pouvoir${p.maxPouvoirs > 1 ? "s" : ""} au plus.` : ""}`, 22, y, L - 44);
+  y += 4;
+  place(16);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11);
+  doc.text([`Fait à Sainte-Adresse, le ${dateLongue(new Date())}`, ...(p.president?.trim() ? [`${p.president.trim()}, pour le bureau`] : ["Le bureau du SACCB"])].map(t), L - 22, y, { align: "right", lineHeightFactor: 1.5 });
+  y += 15;
+  // ✂️ Le pouvoir sur papier, pour ceux qui n'utilisent pas le site
+  place(52);
+  doc.setDrawColor(...GRIS); doc.setLineWidth(0.25); doc.setLineDashPattern([2, 1.6], 0); doc.line(14, y, L - 14, y); doc.setLineDashPattern([], 0);
+  y += 8;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11.5); doc.setTextColor(0); doc.text(t("POUVOIR"), L / 2, y, { align: "center" });
+  y += 8;
+  const points = (n: number) => ".".repeat(n);
+  y = paragraphe(doc, `Je soussigné(e) ${points(62)} donne pouvoir à ${points(62)}, également adhérent(e), pour me représenter à l'assemblée générale du ${jourComplet(p.date)} et voter à ma place.`, 22, y, L - 44, 10.5, 1.75);
+  y += 3;
+  doc.setFontSize(10.5);
+  doc.text(t(`Fait le ${points(28)}`), 22, y); doc.text(t("Signature :"), L / 2 + 10, y);
+  return finir(doc, `Convocation-AG-SACCB-${p.date}.pdf`, opts);
+}
+
+/** Feuille de présence : chacun signe sa ligne ; qui a reçu un pouvoir signe aussi celle de la personne représentée */
+export async function pdfPresenceAG(p: { genre: string; date: string; heure: string; lieu: string; saison: string; lignes: { nom: string; choix: string; a?: string; perdu?: string }[] }, opts: OptionsPdf = {}) {
+  const { doc, autoTable, L, H, finY } = await nouveauDoc();
+  const y = await entete(doc, "SACCB - FEUILLE DE PRÉSENCE", `Assemblée générale${p.genre === "extraordinaire" ? " extraordinaire" : ""} du ${jourComplet(p.date)} à ${heureFr(p.heure)}`, { centre: true, couleur: BLEU_VIF });
+  const bons = p.lignes.filter((x) => x.choix === "pouvoir" && !x.perdu);
+  autoTable(doc, {
+    startY: y - 2,
+    head: [["NOM / PRÉNOM", "POUVOIR", "SIGNATURE"].map(t)],
+    body: p.lignes.map((x) => {
+      const recus = bons.filter((b) => b.a === x.nom).map((b) => b.nom);
+      const pouvoir = [x.choix === "pouvoir" && !x.perdu ? `Donné à ${x.a}` : "", recus.length ? `A le pouvoir de ${recus.join(", ")}` : ""].filter(Boolean).join("\n");
+      return [t(x.nom), t(pouvoir), ""];
+    }),
+    theme: "grid",
+    rowPageBreak: "avoid", // (jamais une ligne coupée en deux entre deux pages)
+    styles: { fontSize: 10, textColor: 0, lineColor: 0, lineWidth: 0.25, minCellHeight: 10, valign: "middle", overflow: "linebreak" },
+    headStyles: { fillColor: [243, 244, 246], textColor: 0, fontStyle: "bold" },
+    columnStyles: { 1: { cellWidth: 68, fontSize: 9 }, 2: { cellWidth: 52 } },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+  let b = finY() + 12;
+  if (b > H - 40) { doc.addPage(); b = 24; }
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(0);
+  doc.text(t(`Présents : ..........      Représentés (pouvoirs) : ..........      Total : ..........  sur ${p.lignes.length} adhérents convoqués`), 14, b);
+  doc.text(t("Le ou la présidente de séance"), 20, b + 14); doc.text(t("Le ou la secrétaire"), L / 2 + 20, b + 14);
+  return finir(doc, `Presence-AG-SACCB-${p.date}.pdf`, opts);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // 🖊️ Liste d'émargement
 export async function pdfEmargement(p: { y1: number; y2: number; membres: { nom: string; type: string }[] }, opts: OptionsPdf = {}) {
   const { doc, autoTable } = await nouveauDoc();
@@ -193,6 +284,7 @@ export async function pdfEmargement(p: { y1: number; y2: number; membres: { nom:
     head: [["NOM / PRÉNOM", "TYPE", "SIGNATURE"].map(t)],
     body: tries.map((m) => [t(m.nom), m.type === "Etudiant" ? t("Étudiant") : t(m.type), ""]),
     theme: "grid",
+    rowPageBreak: "avoid",
     styles: { fontSize: 10.5, textColor: 0, lineColor: 0, lineWidth: 0.25, minCellHeight: 10, valign: "middle" },
     headStyles: { fillColor: [243, 244, 246], textColor: 0, fontStyle: "bold" },
     columnStyles: { 1: { cellWidth: 30 }, 2: { cellWidth: 60 } },

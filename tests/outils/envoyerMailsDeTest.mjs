@@ -24,7 +24,7 @@ const envois = lignes.flatMap((ligne) => {
   const dansMinutes = Number(options.map((o) => o.match(/^dans (\d+) min$/)?.[1]).find(Boolean) ?? 0);
   const essais = options.filter((o) => o.includes("=>"));
   const m = tous.find((x) => x.nom === nom);
-  if (!m) throw new Error(`Mail introuvable : ${nom}`);
+  if (!m) { console.log(`✗ Mail inconnu, ignoré : ${nom}`); return []; } // (un vieux nom dans la liste ne bloque pas les autres)
   const preparer = (texte) => {
     // Le vrai serveur remet un vrai lien personnel à la place du faux
     let t = texte.replace(/https:\/\/saccb\.fr\/desabonnement\/\?t=[\w-]+/g, "{{lien_desabonnement}}");

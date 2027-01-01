@@ -27,7 +27,7 @@ const NOMS = new Map([
   ["admin-inscriptions", "Inscriptions aux tournois"],
   ["admin-interclubs", "Tournois inter-clubs"],
   ["admin-engagement-questions", "Questions au bureau"],
-  ["admin-engagement-ag", "Questions AG"],
+  ["admin-engagement-ag", "Assemblée générale"],
   ["admin-saison", "Paramètres saison"],
   ["admin-saison-securite", "Admins et sécurité"],
   ["admin-journal", "Journal"],

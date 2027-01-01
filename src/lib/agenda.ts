@@ -60,6 +60,11 @@ export function evenementsAgenda(db: Partial<DB> & { agendaTournois?: TournoiAge
   for (const e of db.agendaEvents || []) {
     if (e.date) out.push({ ...e, genre: "club", modifiable: true });
   }
+  // 🏛️ Admin : les assemblées dont la convocation est partie (l'adhérent, lui, les reçoit du serveur avec les événements du club)
+  for (const ag of db.assemblees || []) {
+    if (!db.envoisAG?.[ag.id] || ag.annulee) continue;
+    out.push({ id: ag.id, titre: `Assemblée générale${ag.genre === "extraordinaire" ? " extraordinaire" : ""}`, date: ag.date, heureDebut: ag.heure, lieu: ag.lieu, description: ag.ordre.map((x, i) => `${i + 1}. ${x}`).join("\n"), genre: "club", modifiable: false });
+  }
   // 🙈 Tournois retirés de l'agenda par le bureau : cachés (ou grisés dans l'admin)
   const masques = new Set(db.agendaMasques || []);
   const visibles = out

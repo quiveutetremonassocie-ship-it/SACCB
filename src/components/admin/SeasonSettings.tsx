@@ -404,7 +404,7 @@ export default function SeasonSettings({
           📅 Date limite d&apos;inscription
         </label>
         <input type="date" aria-label="Date de fermeture des inscriptions" className="input w-full" value={inscCloseDate} onChange={(e) => setInscCloseDate(e.target.value)} disabled={readOnly} />
-        <p className="text-xs text-slate-400 mt-1">Rappel automatique aux non-payés 30, 15, 5 et 1 jour avant. Le lendemain, les inscriptions se ferment et les non-payés passent dans « Anciens membres ».</p>
+        <p className="text-xs text-slate-400 mt-1">Rappel automatique aux non-payés 10 jours et 1 jour avant. Le lendemain, les inscriptions se ferment et les non-payés passent dans « Anciens membres ».</p>
       </div>
 
       <div className="mb-3">

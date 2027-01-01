@@ -125,7 +125,8 @@ test("Documents & PDF : les pages de l'admin et Documents & PDF utilisent le MÊ
 // ─── 🗂️ Changement de saison : plus rien n'est supprimé, documents des saisons précédentes ───
 const PM = await import(compiler("src/lib/premierDuMois.ts", "premier-du-mois.mjs"));
 compiler("src/lib/archivesSaison.ts", "archives-saison.mjs");
-compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/archivesSaison"`, `from "./archives-saison.mjs"`));
+compiler("src/lib/assemblee.ts", "assemblee.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`));
+compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/archivesSaison"`, `from "./archives-saison.mjs"`).replace(`from "@/lib/assemblee"`, `from "./assemblee.mjs"`));
 const P = await import(compiler("src/lib/pdfAdmin.ts", "pdf-admin.mjs", (s) => s.replace(`from "@/lib/types"`, `from "./types-admin.mjs"`).replace(`from "@/lib/pdfDocuments"`, `from "./pdf-documents.mjs"`)));
 
 test("dates en français : « 1er » pour le premier du mois, rien d'autre ne change", () => {
@@ -322,14 +323,14 @@ test("affluence : saison d'août à juillet, moyenne par jour, jour le plus plei
   const e = AF.affluence(an, 2026);
   assert.deepEqual(e.extremes, { plein: "lundi", calme: "samedi" });
   assert.ok(e.mois.every((m, i) => i === 0 || m.i - e.mois[i - 1].i >= e.nbSemaines / 7), "les noms des mois ne se touchent pas");
-  compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (c) => c.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/archivesSaison"`, `from "./archives-saison.mjs"`));
+  compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (c) => c.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/archivesSaison"`, `from "./archives-saison.mjs"`).replace(`from "@/lib/assemblee"`, `from "./assemblee.mjs"`));
   const { pdfAffluence } = await import(compiler("src/lib/pdfAffluence.ts", "pdf-affluence.mjs", (c) => c.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/pdfDocuments"`, `from "./pdf-documents.mjs"`).replace(`from "@/lib/affluence"`, `from "./affluence.mjs"`)));
   for (const [l, a] of [[deux, 2026], [deux, 2025], [an, 2026]]) { const b = Buffer.from(await pdfAffluence(l, a, { retour: true })); assert.equal(b.subarray(0, 5).toString(), "%PDF-"); assert.ok(b.length > 1500); if (process.env.VOIR_PDF) fs.writeFileSync(`${process.env.VOIR_PDF}-${a}-${l.length}.pdf`, b); }
 });
 
 // ─── 📄 Tous les documents en vrai PDF (l'iPhone n'ouvrait pas les pages à imprimer ni les fichiers Excel) ───
 test("documents : reçu, procuration, émargement, questions AG, bilan, liste des adhérents et QR codes sont de vrais fichiers PDF", async () => {
-  const Doc = await import(compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/archivesSaison"`, `from "./archives-saison.mjs"`)));
+  const Doc = await import(compiler("src/lib/pdfDocuments.ts", "pdf-documents.mjs", (s) => s.replace(`from "@/lib/premierDuMois"`, `from "./premier-du-mois.mjs"`).replace(`from "@/lib/archivesSaison"`, `from "./archives-saison.mjs"`).replace(`from "@/lib/assemblee"`, `from "./assemblee.mjs"`)));
   const o = { retour: true };
   const estPdf = (b, quoi) => { const x = Buffer.from(b); assert.equal(x.subarray(0, 5).toString(), "%PDF-", quoi); assert.ok(x.length > 1500, quoi); };
   const membres = [{ nom: "Zoé Łukasz", type: "Etudiant", ok: true, email: "z@x.fr", paymentDate: "2026-09-10" }, { nom: "Paul Durand 🏸", type: "Adulte", ok: false }];
@@ -337,6 +338,14 @@ test("documents : reçu, procuration, émargement, questions AG, bilan, liste de
   estPdf(await Doc.pdfRecu({ nom: "admin@saccb.fr", y1: 2026, y2: 2027 }, o), "reçu d'un compte sans fiche");
   estPdf(await Doc.pdfProcuration({ nomComplet: "Camille Exemple", mandataire: "Dominique Exemple", y1: 2026, y2: 2027 }, o), "procuration");
   estPdf(await Doc.pdfEmargement({ y1: 2026, y2: 2027, membres }, o), "émargement");
+  // 🏛️ Assemblée générale : convocation (courte, puis longue sur plusieurs pages) et feuille de présence
+  const ag = { genre: "ordinaire", date: "2027-06-01", heure: "19:30", lieu: "Salle Paul Vatine, 30bis Rue Georges Boissaye du Bocage, 76310 Sainte-Adresse", ordre: ["Bilan de la saison (rapport moral et d'activité)", "Comptes de la saison (rapport financier)", "Cotisations de la saison prochaine", "Élection du bureau", "Questions des adhérents"], mot: "Un verre de l'amitié sera servi après l'assemblée.", maxPouvoirs: 2, saison: "2026-2027", president: "Camille Exemple" };
+  const longue = { ...ag, genre: "extraordinaire", maxPouvoirs: 0, president: "", mot: "Ligne du mot. ".repeat(60), ordre: Array.from({ length: 30 }, (_, i) => `Point ${i + 1} : ${"texte ".repeat(25)}`) };
+  const lignes = [["Zoé Łukasz", "viens"], ["Paul Durand", "pouvoir", "Zoé Łukasz"], ["Anne Martin", "pouvoir", "Paul Durand", "a donné son pouvoir aussi"], ["Luc Petit", "absent"], ...Array.from({ length: 40 }, (_, i) => [`Adhérent Numéro${i}`, ""])].map(([nom, choix, a, perdu]) => ({ nom, choix, a, perdu }));
+  for (const [nom, pdf] of [["convocation", await Doc.pdfConvocation(ag, o)], ["convocation-longue", await Doc.pdfConvocation(longue, o)], ["presence", await Doc.pdfPresenceAG({ ...ag, lignes }, o)]]) {
+    estPdf(pdf, nom);
+    if (process.env.VOIR_PDF) fs.writeFileSync(`${process.env.VOIR_PDF}/${nom}.pdf`, Buffer.from(pdf));
+  }
   estPdf(await Doc.pdfQuestionsAg({ y1: 2026, y2: 2027, items: [] }, o), "questions AG vides");
   estPdf(await Doc.pdfQuestionsAg({ y1: 2026, y2: 2027, items: [{ type: "question", text: "Créneau ?", authorNom: null, createdAt: "2027-03-01T10:00:00Z", reponse: "Oui" }] }, o), "questions AG");
   const d = P.donneesBilan({ y1: 2026, y2: 2027, membres: [{ id: "a", nom: "A", type: "Adulte", ok: true, montantPaye: 40 }, { id: "b", nom: "B", type: "Etudiant", ok: false }], factures: [{ date: "2026-10-01", desc: "Volants", montant: 100 }], reportPrecedent: 50, clubConfig: { prixAdulte: 50, prixEtudiant: 30 } });
