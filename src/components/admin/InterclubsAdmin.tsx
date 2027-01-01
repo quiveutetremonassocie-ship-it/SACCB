@@ -72,6 +72,7 @@ export default function InterclubsAdmin({
   adminCode,
   readOnly,
   onRefresh,
+  ligne,
 }: {
   db: DB;
   onPersist: (db: DB) => Promise<void>;
@@ -79,18 +80,20 @@ export default function InterclubsAdmin({
   adminCode?: string;
   readOnly?: boolean;
   onRefresh?: () => Promise<void>;
+  ligne?: string; // 🎯 tournoi ou club d'une notification : sa fiche s'ouvre toute seule
 }) {
   const list = db.interclubs || [];
+  const vise = ligne ? list.find((x) => x.id === ligne || x.clubs.some((c) => c.id === ligne)) : undefined;
   // 🏁 Tournoi dont la table de marque (jour J) est ouverte
   const [jourJ, setJourJ] = useState<string | null>(null);
   // 📂 Clubs dépliés dans la fiche du tournoi
-  const [clubsOuverts, setClubsOuverts] = useState<Set<string>>(new Set());
+  const [clubsOuverts, setClubsOuverts] = useState<Set<string>>(() => new Set(vise && ligne ? [ligne] : []));
   const basculerClub = (id: string) => setClubsOuverts((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const tJourJ = list.find((x) => x.id === jourJ);
-  const [ouvert, setOuvert] = useState<string | null>(null);
+  const [ouvert, setOuvert] = useState<string | null>(vise?.id ?? null);
   // 🏁 Tournois terminés rangés à part (rien n'est supprimé, juste replié)
   const [voirFinis, setVoirFinis] = useState(false);
-  const [draft, setDraft] = useState<InterClub | null>(null);
+  const [draft, setDraft] = useState<InterClub | null>(() => (vise ? JSON.parse(JSON.stringify(vise)) : null));
   const [copie, setCopie] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const cfg = getEffectiveConfig(db);
@@ -413,7 +416,7 @@ export default function InterclubsAdmin({
           const nbEquipes = t.clubs.reduce((s, c) => s + c.binomes.length, 0);
           const nbPlaces = t.clubs.reduce((s, c) => s + (c.quota || 0), 0);
           return (
-            <div key={t.id} className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
+            <div key={t.id} data-ligne={t.id} className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
               <button onClick={() => ouvrir(t)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-100 transition text-left">
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-slate-800 truncate">{t.name}</p>
@@ -599,7 +602,7 @@ export default function InterclubsAdmin({
                         const deplie = clubsOuverts.has(c.id);
                         const complet = binomes.length >= c.quota;
                         return (
-                          <div key={c.id} className={"bg-white rounded-xl border overflow-hidden " + (deplie ? "border-encre/40 shadow-sm" : "border-slate-200")}>
+                          <div key={c.id} data-ligne={c.id} className={"bg-white rounded-xl border overflow-hidden " + (deplie ? "border-encre/40 shadow-sm" : "border-slate-200")}>
                             {/* En-tête du club (toujours visible) */}
                             <div className="flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 cursor-pointer" onClick={() => basculerClub(c.id)}>
                               <span className="w-9 h-9 shrink-0 rounded-lg bg-encre text-white font-bold flex items-center justify-center">

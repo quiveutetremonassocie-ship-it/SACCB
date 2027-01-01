@@ -11,6 +11,7 @@ import { suiviVersionsAdmin } from "@/lib/versionsAdmin";
 import Link from "next/link";
 import { Paysage } from "@/components/decor/Paysage";
 import { Accessoires } from "@/components/decor/Logo";
+import { Destination, SIGNAL_DESTINATION, garderDestination, lireLien, nomDestination, prendrePostIt, voirDestination } from "@/lib/destinationAdmin";
 
 // 🔒 SÉCURITÉ : le code admin n'est PLUS persistant.
 // Il vit uniquement en mémoire (React ref) tant que la page admin est ouverte.
@@ -64,6 +65,37 @@ export default function AdminPage() {
     }).catch(() => {});
 
     setBootChecking(false);
+  }, []);
+
+  // 🎯 Notification touchée : on retient où aller. L'admin déjà ouvert y va tout de suite, sinon ce sera juste après la connexion.
+  const [destination, setDestination] = useState<Destination | null>(null);
+  useEffect(() => {
+    let derniere = "", quand = 0;
+    const arrivee = (lien: string | null): boolean => {
+      const d = lien ? lireLien(lien) : null;
+      if (!d) return false;
+      // (la même notification arrive parfois par l'adresse ET par le post-it)
+      const cle = `${d.page} ${d.id ?? ""}`;
+      if (cle === derniere && Date.now() - quand < 4000) return true;
+      derniere = cle; quand = Date.now();
+      garderDestination(d);
+      setDestination(d);
+      window.dispatchEvent(new Event(SIGNAL_DESTINATION));
+      return true;
+    };
+    const parAdresse = () => { if (arrivee(window.location.hash)) window.history.replaceState({}, "", window.location.pathname); };
+    const parPostIt = () => { if (document.visibilityState === "visible") void prendrePostIt().then(arrivee); };
+    setDestination(voirDestination()); // page rechargée pendant la connexion (code reçu par mail)
+    parAdresse();
+    parPostIt();
+    window.addEventListener("hashchange", parAdresse);
+    document.addEventListener("visibilitychange", parPostIt);
+    navigator.serviceWorker?.addEventListener("message", parPostIt);
+    return () => {
+      window.removeEventListener("hashchange", parAdresse);
+      document.removeEventListener("visibilitychange", parPostIt);
+      navigator.serviceWorker?.removeEventListener("message", parPostIt);
+    };
   }, []);
 
   // 🔒 Copie de la base telle que chargée : envoyée avec chaque sauvegarde pour que le
@@ -419,6 +451,12 @@ export default function AdminPage() {
               </p>
             </div>
           </div>
+
+          {destination && nomDestination(destination) && (
+            <p className="mb-5 rounded-[20px] bg-clair px-4 py-3 text-base leading-snug">
+              🔔 Connecte-toi : tu arriveras directement au bon endroit, dans <b>{nomDestination(destination)}</b>.
+            </p>
+          )}
 
           <form onSubmit={handleLogin} className="space-y-4">
             {!quickAuthMode && (

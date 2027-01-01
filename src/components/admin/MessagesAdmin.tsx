@@ -13,7 +13,9 @@ export default function MessagesAdmin({
   adminEmail,
   adminCode,
   readOnly,
+  ligne,
 }: {
+  ligne?: string; // 🎯 message d'une notification : il s'ouvre tout seul, même déjà archivé
   db: DB;
   onRefresh: () => Promise<void>;
   onPersist?: (db: DB) => Promise<void>;
@@ -22,8 +24,8 @@ export default function MessagesAdmin({
   readOnly?: boolean;
 }) {
   const allMessages = (db.contactMessages ?? []) as ContactMessage[];
-  const [showArchived, setShowArchived] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(() => allMessages.some((m) => m.id === ligne && m.archived));
+  const [openId, setOpenId] = useState<string | null>(ligne ?? null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // 🚫 Expéditeurs bloqués du formulaire de contact (« nom@domaine.fr » ou « @domaine.fr »)
@@ -225,7 +227,7 @@ export default function MessagesAdmin({
           const domaineBloquable = !!domaineDe(m.email) && !DOMAINES_PUBLICS.has(domaineDe(m.email));
           return (
             <div
-              key={m.id}
+              key={m.id} data-ligne={m.id}
               className={`rounded-xl border overflow-hidden transition ${
                 m.archived
                   ? "bg-slate-50 border-slate-200 opacity-70"

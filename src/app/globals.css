@@ -228,6 +228,9 @@ button, summary { -webkit-tap-highlight-color: transparent; }
   margin: 0;
 }
 
+/* 🎯 Admin : la ligne dont parle la notification qu'on vient de toucher (quelques secondes) */
+.ligne-visee { outline: 4px solid var(--fort); outline-offset: -2px; }
+
 @media print {
   /* Reset document */
   html, body {

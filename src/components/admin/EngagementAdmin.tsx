@@ -26,7 +26,7 @@ export default function EngagementAdmin({
   adminCode?: string;
   readOnly?: boolean;
   /** Onglet à ouvrir (depuis Documents & PDF) ; sinon choisi selon ce qui est à traiter */
-  ongletInitial?: "ag" | "reports";
+  ongletInitial?: "questions" | "ag" | "reports";
 }) {
   // Toggle granulaire géré juste après (besoin d'un state pour le bouton notifier)
   // Note : le hook useState pour notifying est défini plus bas (à côté des togglers)
@@ -471,7 +471,7 @@ function AGTab({ db, onPersist, readOnly }: { db: DB; onPersist: (db: DB) => Pro
       {items.slice().reverse().map((item) => {
         const isQ = item.type === "question";
         return (
-          <div key={item.id} className={`border rounded-xl p-4 ${isQ ? "bg-amber-50/50 border-amber-200" : "bg-emerald-50/50 border-emerald-200"}`}>
+          <div key={item.id} data-ligne={item.id} className={`border rounded-xl p-4 ${isQ ? "bg-amber-50/50 border-amber-200" : "bg-emerald-50/50 border-emerald-200"}`}>
             <div className="flex items-start justify-between gap-3 mb-2">
               <div className="flex items-center gap-2 flex-wrap">
                 {isQ ? <MessageSquare className="w-4 h-4 text-amber-600" /> : <Lightbulb className="w-4 h-4 text-emerald-600" />}

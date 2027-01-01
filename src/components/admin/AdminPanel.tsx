@@ -12,6 +12,7 @@ import { DB, Membre, getMontantMembre, questionsAGATraiter, questionsBureauATrai
 import { contenuSauvegarde } from "@/lib/fichierSauvegarde";
 import { adminEspace, adminExportBackup, adminImportBackup, adminRestaurerFichier, adminSendBackupEmail, adminSondageSemaine, togglePresentationMode } from "@/lib/db";
 import { getMemberSession } from "@/lib/useMemberSession";
+import { SIGNAL_DESTINATION, prendreDestination } from "@/lib/destinationAdmin";
 import Accounting from "./Accounting";
 import SeasonSettings from "./SeasonSettings";
 import StatsAdhesions from "./StatsAdhesions";
@@ -310,12 +311,17 @@ export default function AdminPanel({
   }, []);
   // 🗂️ Tournois, inscriptions aux tournois et inter-clubs sont réunis sur une page à onglets
   const [ongletTournois, setOngletTournois] = useState<"tournois" | "inscriptions" | "interclubs">("tournois");
-  // Onglet de « Sondages & AG » à ouvrir (depuis Documents & PDF) ; undefined = choix automatique
-  const [ongletEngagement, setOngletEngagement] = useState<"ag" | "reports" | undefined>(undefined);
+  // Onglet de « Sondages & AG » à ouvrir (depuis Documents & PDF ou une notification) ; undefined = choix automatique
+  const [ongletEngagement, setOngletEngagement] = useState<"questions" | "ag" | "reports" | undefined>(undefined);
+  const [ongletSaison, setOngletSaison] = useState<"admins" | undefined>(undefined);
   function aller(cible: string) {
     let id = cible;
     setOngletEngagement(undefined);
-    if (cible === "admin-engagement-ag") { id = "admin-engagement"; setOngletEngagement("ag"); }
+    setOngletSaison(undefined);
+    setLigne((l) => ({ ...l, id: undefined }));
+    if (cible === "admin-engagement-questions") { id = "admin-engagement"; setOngletEngagement("questions"); }
+    else if (cible === "admin-saison-securite") { id = "admin-saison"; setOngletSaison("admins"); }
+    else if (cible === "admin-engagement-ag") { id = "admin-engagement"; setOngletEngagement("ag"); }
     else if (cible === "admin-engagement-reports") { id = "admin-engagement"; setOngletEngagement("reports"); }
     if (cible === "admin-inscriptions") { id = "admin-tournois"; setOngletTournois("inscriptions"); }
     else if (cible === "admin-interclubs") { id = "admin-tournois"; setOngletTournois("interclubs"); }
@@ -330,6 +336,52 @@ export default function AdminPanel({
     window.addEventListener("admin-goto", surDemande);
     return () => window.removeEventListener("admin-goto", surDemande);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 🎯 Notification touchée : la bonne page, puis la ligne concernée (fiche, message, commande…), amenée à l'écran et entourée.
+  // « n » change à chaque notification : la page se rouvre sur la nouvelle ligne même si elle était déjà affichée.
+  const [ligne, setLigne] = useState<{ id?: string; n: number }>({ n: 0 });
+  const saisies = useRef<HTMLElement[]>([]); // champs où l'admin a écrit
+  const actualiser = useRef(onRefresh);
+  useEffect(() => { actualiser.current = onRefresh; }, [onRefresh]);
+  useEffect(() => {
+    const yAller = async (dejaOuvert: boolean) => {
+      const d = prendreDestination();
+      if (!d) return;
+      const contenu = (el: HTMLElement) => (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.innerText).trim();
+      if (saisies.current.some((el) => el.isConnected && contenu(el)) && !confirm("Tu étais en train d'écrire ici.\n\nOuvrir quand même la notification ? Ce qui n'est pas encore enregistré ou envoyé sera perdu.")) return;
+      setEditMembre(null); setEditBin(null); setRecuMembre(null); setEmargementOpen(false); setEmargementDb(null);
+      aller(d.page);
+      // (admin ouvert depuis un moment : ce dont parle la notification n'y est pas encore)
+      if (dejaOuvert) await actualiser.current().catch(() => {});
+      setLigne((l) => ({ id: d.id, n: l.n + 1 }));
+    };
+    const surSignal = () => { void yAller(true); };
+    void yAller(false);
+    window.addEventListener(SIGNAL_DESTINATION, surSignal);
+    return () => window.removeEventListener(SIGNAL_DESTINATION, surSignal);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!ligne.id) return;
+    let essais = 0, entouree: HTMLElement | undefined;
+    const chercher = () => {
+      // (téléphone et ordinateur ont chacun leur liste dans la page : on prend celle qui est affichée)
+      const el = [...document.querySelectorAll<HTMLElement>("[data-ligne]")].find((x) => x.offsetParent !== null && x.dataset.ligne!.split(" ").includes(ligne.id!));
+      if (!el) { if (++essais >= 80) clearInterval(iv); return; }
+      clearInterval(iv);
+      el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.6 ? "start" : "center" });
+      el.classList.add("ligne-visee");
+      entouree = el;
+      fin = setTimeout(() => el.classList.remove("ligne-visee"), 8000);
+    };
+    let fin: ReturnType<typeof setTimeout> | undefined;
+    const iv = setInterval(chercher, 100);
+    return () => { clearInterval(iv); clearTimeout(fin); entouree?.classList.remove("ligne-visee"); };
+  }, [ligne]);
+  function noterSaisie(e: React.FormEvent) {
+    const el = e.target as HTMLElement;
+    const ecrit = el instanceof HTMLTextAreaElement || el.isContentEditable || (el instanceof HTMLInputElement && !/^(checkbox|radio|file|color|range|search)$/.test(el.type) && !/recherch/i.test(el.placeholder));
+    if (ecrit) saisies.current = [...saisies.current.filter((x) => x.isConnected && x !== el), el];
+  }
   // Prénom pour l'accueil : 1er mot du nom de la fiche adhérent de l'admin
   const prenomAdmin = (() => {
     const m = db.membres.find((x) => x.email?.toLowerCase() === (adminEmail || "").toLowerCase());
@@ -404,6 +456,7 @@ export default function AdminPanel({
     { id: "admin-membres", label: "Adhérents", icon: Users, groupe: "Adhérents", visible: canSee("membres"), badge: db.demandesInscription?.length, render: () => (
       <>
         <MembresAdmin
+                ligne={ligne.id}
                 db={db}
                 onPersist={safePersist}
                 onEdit={setEditMembre}
@@ -440,20 +493,20 @@ export default function AdminPanel({
           </div>
           {actif === "tournois" && <TournoisAdmin db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("tournois")} />}
           {actif === "inscriptions" && <InscriptionsAdmin db={db} onPersist={safePersist} onEditBin={setEditBin} readOnly={!canEdit("inscriptions")} />}
-          {actif === "interclubs" && <InterclubsAdmin db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("tournois")} onRefresh={onRefresh} />}
+          {actif === "interclubs" && <InterclubsAdmin ligne={ligne.id} db={db} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("tournois")} onRefresh={onRefresh} />}
           {actif === "interclubs" && <ArchivesSaisons db={db} parties={["interclubs"]} peutVoir={canSee} onEmargement={setEmargementDb} adminEmail={adminEmail} adminCode={adminCode} titre="Inter-clubs des saisons précédentes" />}
         </>
       );
     } },
     { id: "admin-messages", label: "Messages reçus", icon: Inbox, groupe: "Communication", visible: canSee("emailing"), badge: messagesNonLus, render: () => (
       <>
-        <MessagesAdmin db={db} onRefresh={onRefresh} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("emailing")} />
+        <MessagesAdmin ligne={ligne.id} db={db} onRefresh={onRefresh} onPersist={safePersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("emailing")} />
       </>
     ) },
     { id: "admin-emailing", label: "Envoyer un mail", icon: Mail, groupe: "Communication", visible: canSee("emailing"), render: () => (
       <>
         <EmailingAdmin db={db} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} readOnly={!canEdit("emailing")} />
-        {adminEmail && adminCode && <MailsFetes adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("emailing")} />}
+        {adminEmail && adminCode && <div data-ligne="fetes"><MailsFetes adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("emailing")} /></div>}
       </>
     ) },
     { id: "admin-agenda", label: "Agenda", icon: CalendarDays, groupe: "Communication", visible: canSee("actualites"), render: () => (
@@ -508,7 +561,7 @@ export default function AdminPanel({
     ) },
     { id: "admin-saison", label: "Paramètres saison", icon: CalendarCog, groupe: "Réglages", visible: canSee("saison"), render: () => (
       <>
-        <SeasonSettings peutInviter={canEdit("membres")} db={db} onPersist={safePersist} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("saison")} avantNouvelleSaison={<DocumentsFinDeSaison db={db} peutVoir={canSee} actions={actionsDocuments} />} />
+        <SeasonSettings key={ongletSaison ?? "auto"} ongletInitial={ongletSaison} peutInviter={canEdit("membres")} db={db} onPersist={safePersist} onRefresh={onRefresh} adminEmail={adminEmail} adminCode={adminCode} readOnly={!canEdit("saison")} avantNouvelleSaison={<DocumentsFinDeSaison db={db} peutVoir={canSee} actions={actionsDocuments} />} />
       </>
     ) },
     { id: "admin-rules", label: "Règlement intérieur", icon: BookOpen, groupe: "Réglages", visible: canSee("rules"), render: () => (
@@ -609,7 +662,7 @@ export default function AdminPanel({
     ) },
     { id: "admin-journal", label: "Journal (privé)", icon: Eye, groupe: "Réglages", visible: !!db.adminJournal, render: () => (
       <>
-        <JournalAdmin db={db} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} />
+        <JournalAdmin ligne={ligne.id} db={db} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} />
       </>
     ) },
     { id: "admin-guide", label: "Guide admin", icon: LifeBuoy, groupe: "Réglages", visible: true, render: () => (
@@ -679,7 +732,7 @@ export default function AdminPanel({
   );
 
   return (
-    <div className="admin-shell fixed inset-0 z-[2000] flex" style={{ backgroundColor: "var(--c1)" }}>
+    <div className="admin-shell fixed inset-0 z-[2000] flex" onInput={noterSaisie} style={{ backgroundColor: "var(--c1)" }}>
       {/* ── Menu latéral (ordinateur) ── */}
       <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-encre text-white">
         {enteteMenu}
@@ -777,7 +830,7 @@ export default function AdminPanel({
               </div>
             )}
 
-            <div key={courante.id}>{courante.render()}</div>
+            <div key={`${courante.id}-${ligne.n}`}>{courante.render()}</div>
           </div>
         </main>
       </div>

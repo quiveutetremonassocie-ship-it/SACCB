@@ -148,14 +148,16 @@ export async function memberSubmitTshirtOrder(args: {
   return res.json();
 }
 
+// (réseau coupé : une réponse normale, sinon le bouton « Enregistrer » restait bloqué sans rien dire)
+const SANS_RESEAU = { ok: false, reason: "pas de connexion. Réessaie dans un instant." };
+
 // 📝 [ADMIN] Liste les brouillons d'emails
 export async function adminDraftsList(adminEmail: string, adminCode: string): Promise<{ ok: boolean; drafts?: import("./types").EmailDraft[]; reason?: string }> {
-  const res = await fetch(EDGE_FUNCTION_URL, {
+  return fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
     body: corpsDemande({ action: "admin_drafts_list", adminEmail, adminCode }),
-  });
-  return res.json();
+  }).then((r) => r.json()).catch(() => SANS_RESEAU);
 }
 
 // 📝 [ADMIN] Crée ou met à jour un brouillon (draftId vide = création)
@@ -171,22 +173,20 @@ export async function adminDraftSave(args: {
   variant?: string;
   scheduledAt?: string;
 }): Promise<{ ok: boolean; draftId?: string; reason?: string }> {
-  const res = await fetch(EDGE_FUNCTION_URL, {
+  return fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
     body: corpsDemande({ action: "admin_draft_save", ...args }),
-  });
-  return res.json();
+  }).then((r) => r.json()).catch(() => SANS_RESEAU);
 }
 
 // 📝 [ADMIN] Supprime un brouillon
 export async function adminDraftDelete(adminEmail: string, adminCode: string, draftId: string): Promise<{ ok: boolean; reason?: string }> {
-  const res = await fetch(EDGE_FUNCTION_URL, {
+  return fetch(EDGE_FUNCTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
     body: corpsDemande({ action: "admin_draft_delete", adminEmail, adminCode, draftId }),
-  });
-  return res.json();
+  }).then((r) => r.json()).catch(() => SANS_RESEAU);
 }
 
 // 🚪 Membre indique qu'il ne souhaite pas renouveler sa cotisation pour la saison

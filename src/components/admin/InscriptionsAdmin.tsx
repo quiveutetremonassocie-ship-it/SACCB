@@ -76,7 +76,7 @@ export default function InscriptionsAdmin({
         const attente = (db.attenteTournois ?? []).filter((e) => e.tournoiId === t.id);
         const cherchent = (db.cherchePartenaire ?? []).filter((c) => c.tournoiId === t.id);
         return (
-          <div key={t.id} className="mb-5">
+          <div key={t.id} data-ligne={t.id} className="mb-5">
             <div className="flex items-center justify-between mb-2">
               <p className="bg-blue-100 text-blue-700 px-3 py-2 rounded-xl font-semibold flex-1 mr-2">
                 {t.name}
@@ -123,7 +123,7 @@ export default function InscriptionsAdmin({
               <div className="space-y-1">
                 {inscrits.map((i) => (
                   <div
-                    key={i.id}
+                    key={i.id} data-ligne={i.id}
                     className="bg-slate-50 rounded-xl px-3 py-2"
                   >
                     <div className="flex items-center justify-between">
@@ -162,7 +162,7 @@ export default function InscriptionsAdmin({
                 <p className="font-semibold">Liste d&apos;attente</p>
                 <ol className="list-decimal pl-5">
                   {attente.map((e) => (
-                    <li key={e.id}>{binomeCourt(e.joueurs, courts)}{e.jusqua && <span className="text-emerald-700"> : prévenus, place gardée jusqu&apos;au {new Date(e.jusqua).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "numeric" })}</span>}</li>
+                    <li key={e.id} data-ligne={e.id}>{binomeCourt(e.joueurs, courts)}{e.jusqua && <span className="text-emerald-700"> : prévenus, place gardée jusqu&apos;au {new Date(e.jusqua).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "numeric" })}</span>}</li>
                   ))}
                 </ol>
                 <p className="text-xs text-slate-500 mt-1">Si tu retires un binôme inscrit, le premier de cette liste reçoit un mail tout seul.</p>

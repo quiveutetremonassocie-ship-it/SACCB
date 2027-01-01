@@ -17,7 +17,9 @@ export default function MembresAdmin({
   adminEmail,
   adminCode,
   readOnly,
+  ligne,
 }: {
+  ligne?: string; // 🎯 adhérent d'une notification : sa fiche s'ouvre toute seule
   db: DB;
   onRefresh: () => Promise<void>;
   onPersist: (db: DB) => Promise<void>;
@@ -244,7 +246,7 @@ ${detail}`} className="inline-block text-[12px] px-1.5 py-0.5 rounded mt-0.5 cur
   }
 
   // 👤 Fiche complète d'un adhérent (panneau latéral)
-  const [ficheId, setFicheId] = useState<string | null>(null);
+  const [ficheId, setFicheId] = useState<string | null>(ligne ?? null);
   const fiche = db.membres.find((m) => m.id === ficheId) || null;
 
   // 📧 Suit l'envoi auto pour notifier l'admin si ça échoue silencieusement
@@ -742,7 +744,7 @@ ${detail}`} className="inline-block text-[12px] px-1.5 py-0.5 rounded mt-0.5 cur
       <div className="md:hidden space-y-3">
         {filtered.map((m) => (
           <div
-            key={m.id}
+            key={m.id} data-ligne={m.id}
             className={`bg-slate-50 rounded-xl p-3 border ${m.ok ? "border-emerald-200" : "border-red-100"}`}
           >
             <div className="flex items-start justify-between gap-2 mb-2">
@@ -901,7 +903,7 @@ ${detail}`} className="inline-block text-[12px] px-1.5 py-0.5 rounded mt-0.5 cur
           </thead>
           <tbody>
             {filtered.map((m) => (
-              <tr key={m.id} className={`border-t border-slate-100 ${!m.ok ? "bg-slate-50" : ""}`}>
+              <tr key={m.id} data-ligne={m.id} className={`border-t border-slate-100 ${!m.ok ? "bg-slate-50" : ""}`}>
                 <td className="px-2 py-3"><input type="checkbox" checked={selection.has(m.id)} onChange={() => basculer(m.id)} className="w-5 h-5" aria-label={`Sélectionner ${m.nom}`} /></td>
                 <td className="px-2 py-3 text-slate-800"><button onClick={() => setFicheId(m.id)} className="font-bold text-encre underline decoration-trait underline-offset-4 hover:decoration-fort text-left">{m.nom}</button><VisiteBadge m={m} /><ModifBadge m={m} champ="nom" /></td>
                 <td className="px-2 py-3 min-w-[150px] text-slate-600 break-all">{m.email}<br /><MailBloqueBadge m={m} /><ModifBadge m={m} champ="email" /></td>

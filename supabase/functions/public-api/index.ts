@@ -1105,7 +1105,7 @@ async function appliquerDesabonnement(jeton: string, ip: string): Promise<{ ok: 
     d.adminJournal = noterJournal(d.adminJournal, String(concernes[0].email || "").toLowerCase(), ip, [`🔕 ${String(concernes[0].nom || "Un adhérent")} s'est désabonné des nouvelles du club (lien du mail)`]);
     const { error } = await acces.saveDB(d);
     if (error) return { ok: false, trouve: true };
-    alerterProprietaire(d, "adherents", "🔕 Désabonnement", `${String(concernes[0].nom || "Un adhérent")} ne veut plus recevoir les nouvelles du club (lien du mail).`, `news-${concernes[0].id}`);
+    alerterProprietaire(d, "adherents", "🔕 Désabonnement", `${String(concernes[0].nom || "Un adhérent")} ne veut plus recevoir les nouvelles du club (lien du mail).`, `news-${concernes[0].id}`, versAdmin("admin-membres", concernes[0].id));
   }
   return { ok: true, trouve: true };
 }
@@ -1285,6 +1285,16 @@ async function envoyerAlerte(ab: AbonnementAlerte, cles: { publique: string; pri
   return res.status;
 }
 
+/**
+ * 🎯 L'endroit de l'admin où mène une notification : la page, et la ligne concernée (fiche, message, commande…).
+ * Tout est après le # : ni l'hébergeur ni le serveur ne le voient passer. Lu par src/lib/destinationAdmin.ts.
+ */
+type EcranAdmin = "admin-membres" | "admin-tshirts" | "admin-messages" | "admin-faq" | "admin-emailing" | "admin-inscriptions" | "admin-interclubs"
+  | "admin-engagement-questions" | "admin-engagement-ag" | "admin-saison" | "admin-saison-securite" | "admin-journal";
+function versAdmin(page: EcranAdmin, id: unknown = ""): string {
+  return `/admin/#aller=${page}${id ? `&id=${encodeURIComponent(String(id))}` : ""}`;
+}
+
 /** Travail continué après la réponse : la personne n'attend pas, et le serveur n'est pas coupé en cours de route */
 function enTacheDeFond(tache: Promise<unknown>) {
   (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(tache);
@@ -1295,7 +1305,7 @@ let derniereAlerte: Promise<number> = Promise.resolve(0); // (pour les tests : a
  * Envoie une alerte aux appareils des admins choisis (pourQui), sauf ceux où cette famille est coupée.
  * Les abonnements expirés (téléphone changé, alertes coupées) sont retirés tout seuls. Renvoie le nombre d'appareils prévenus.
  */
-function diffuserAlerte(d: Record<string, unknown> | null, famille: string, pourQui: (email: string) => boolean, titre: string, corps: string, tag: string, urgent = false): Promise<number> {
+function diffuserAlerte(d: Record<string, unknown> | null, famille: string, pourQui: (email: string) => boolean, titre: string, corps: string, tag: string, vers: string, urgent = false): Promise<number> {
   const tache = (async () => {
     let envoyes = 0;
     try {
@@ -1308,7 +1318,7 @@ function diffuserAlerte(d: Record<string, unknown> | null, famille: string, pour
       const expires: string[] = [];
       for (const ab of abonnements) {
         try {
-          const statut = await envoyerAlerte(ab, cles, { titre, corps: corps.slice(0, 180), badge: d ? pastillesAdminServeur(d, ab.email) : undefined, url: "/admin/", tag, ...(urgent ? { urgent } : {}) });
+          const statut = await envoyerAlerte(ab, cles, { titre, corps: corps.slice(0, 180), badge: d ? pastillesAdminServeur(d, ab.email) : undefined, url: vers, tag, ...(urgent ? { urgent } : {}) });
           if (statut === 404 || statut === 410) expires.push(ab.endpoint);
           else if (statut >= 200 && statut < 300) envoyes++;
         } catch { /* réseau : tant pis pour cette alerte, la pastille reste dans l'admin */ }
@@ -1326,26 +1336,26 @@ function diffuserAlerte(d: Record<string, unknown> | null, famille: string, pour
 }
 
 /** Quelque chose à traiter : prévient les admins qui voient la rubrique concernée */
-function alerterAdmins(d: Record<string, unknown>, section: string, titre: string, corps: string, tag: string): Promise<number> {
+function alerterAdmins(d: Record<string, unknown>, section: string, titre: string, corps: string, tag: string, vers: string): Promise<number> {
   return diffuserAlerte(d, section === "membres" ? "adherents" : tag === "tshirt" ? "tshirts" : "messages", (email) => {
     if (!estAdminSite(d, email)) return false; // n'est plus admin
     if (verrouAdminActif(d) && email !== JOURNAL_PROPRIETAIRE) return false; // 🚨 verrou d'urgence
     const s = droitsAdmin(d, email).sections;
     return s === undefined || s.includes(section);
-  }, titre, corps, tag);
+  }, titre, corps, tag, vers);
 }
 
 /** Ce qui se passe sur le site (inscription, paiement, commande…) : prévient le propriétaire seul, sauf si c'est lui qui l'a fait (par) */
-function alerterProprietaire(d: Record<string, unknown> | null, famille: string, titre: string, corps: string, tag: string, par = "", urgent = false): Promise<number> {
+function alerterProprietaire(d: Record<string, unknown> | null, famille: string, titre: string, corps: string, tag: string, vers: string, par = "", urgent = false): Promise<number> {
   if (par.toLowerCase() === JOURNAL_PROPRIETAIRE) return Promise.resolve(0);
-  return diffuserAlerte(d, famille, (email) => email === JOURNAL_PROPRIETAIRE, titre, corps, tag, urgent);
+  return diffuserAlerte(d, famille, (email) => email === JOURNAL_PROPRIETAIRE, titre, corps, tag, vers, urgent);
 }
 
 // ⚠️ PROBLÈMES DU SITE (mail pas parti, erreur, sauvegarde manquante…) : notés au journal et annoncés au propriétaire,
 // sur ses appareils, sinon par mail. Le même problème (cle) n'est pas répété avant quelques heures.
 const problemesAnnonces = new Map<string, number>(); // évite de relire le stockage à chaque requête
 let dernierProbleme: Promise<boolean> = Promise.resolve(false); // (pour les tests)
-function signalerProbleme(cle: string, titre: string, corps: string, options: { heures?: number; sansMail?: boolean } = {}): Promise<boolean> {
+function signalerProbleme(cle: string, titre: string, corps: string, options: { heures?: number; sansMail?: boolean; vers?: string } = {}): Promise<boolean> {
   const delai = (options.heures ?? 6) * 3_600_000;
   const recent = (quand: number | undefined) => quand !== undefined && Date.now() - quand < delai;
   if (recent(problemesAnnonces.get(cle))) return Promise.resolve(false);
@@ -1359,7 +1369,7 @@ function signalerProbleme(cle: string, titre: string, corps: string, options: { 
       await ecrireCoffre(sb, COFFRE_PROBLEMES, { ...Object.fromEntries(gardes), [cle]: Date.now() });
       const acces = createDbAccess(sb);
       const d = ((await acces.loadDB()).data?.data ?? null) as Record<string, unknown> | null;
-      const prevenus = await alerterProprietaire(d, "problemes", titre, corps, `probleme-${cle}`);
+      const prevenus = await alerterProprietaire(d, "problemes", titre, corps, `probleme-${cle}`, options.vers ?? versAdmin("admin-journal", "liste"));
       if (prevenus === 0 && !options.sansMail) await mailProbleme(titre, corps);
       if (d) {
         d.adminJournal = noterJournal(d.adminJournal, "automatique", "", [`${titre} : ${corps}`]);
@@ -1953,7 +1963,7 @@ async function controlesDuJour(d: Record<string, unknown>): Promise<Record<strin
     const liste = bloquees.filter((x) => nos.has(x.email));
     for (const x of liste.filter((y) => !connues.has(y.email))) {
       const noms = membres.filter((m) => String(m.email || "").toLowerCase() === x.email).map((m) => String(m.nom || "")).join(", ");
-      alerterProprietaire(d, "problemes", "📭 Un adhérent ne reçoit plus les mails", `${noms} (${x.email}) : ${x.raison}.`, `bloque-${x.email}`);
+      alerterProprietaire(d, "problemes", "📭 Un adhérent ne reçoit plus les mails", `${noms} (${x.email}) : ${x.raison}.`, `bloque-${x.email}`, versAdmin("admin-membres", membres.find((m) => String(m.email || "").toLowerCase() === x.email)?.id));
     }
     d.mailsBloques = { le: new Date().toISOString(), liste };
     bilan.adresses_bloquees = liste.length;
@@ -1963,7 +1973,7 @@ async function controlesDuJour(d: Record<string, unknown>): Promise<Record<strin
   const sb = clientCoffre();
   for (const bucket of BUCKETS_SAUVEGARDE) octets += (await listerFichiers(sb, bucket)).reduce((s, f) => s + f.taille, 0);
   bilan.place = `${Math.round((octets / FICHIERS_MAX) * 100)} %`;
-  if (octets > FICHIERS_MAX * 0.8) signalerProbleme("place", "📦 Le site est presque plein", `Les photos et les PDF prennent ${bilan.place} de la place gratuite. Fais de la place dans le Journal, « Place sur le serveur ».`, { heures: 24 * 7 });
+  if (octets > FICHIERS_MAX * 0.8) signalerProbleme("place", "📦 Le site est presque plein", `Les photos et les PDF prennent ${bilan.place} de la place gratuite. Fais de la place dans le Journal, « Place sur le serveur ».`, { heures: 24 * 7, vers: versAdmin("admin-journal", "place") });
 
   try { bilan.copies_effacees = await purgerRetours(sb, d); } catch (e) { console.error("[journal] ménage impossible", e); }
 
@@ -1987,7 +1997,7 @@ async function surveillerSauvegardePC(d: Record<string, unknown>, enregistrer: (
   if (age <= SAUVEGARDE_PC_HEURES * 3_600_000) {
     if (!secours) return "à jour";
     delete d.sauvegardeSecours;
-    if (secours.alerteLe || secours.mailLe) alerterProprietaire(d, "problemes", "✅ La sauvegarde de ton PC refonctionne", "Elle a repris toute seule. Les mails de secours s'arrêtent.", "sauvegarde");
+    if (secours.alerteLe || secours.mailLe) alerterProprietaire(d, "problemes", "✅ La sauvegarde de ton PC refonctionne", "Elle a repris toute seule. Les mails de secours s'arrêtent.", "sauvegarde", versAdmin("admin-journal", "sauvegarde"));
     await enregistrer();
     return "le PC a repris";
   }
@@ -2009,7 +2019,7 @@ async function surveillerSauvegardePC(d: Record<string, unknown>, enregistrer: (
   if ((!etat.alerteA || Date.now() - Date.parse(etat.alerteA) >= RAPPEL_URGENT_HEURES * 3_600_000) && heure >= 7 && heure < 22) {
     etat.alerteA = new Date(Date.now()).toISOString();
     etat.alerteLe = aujourdhuiParis(new Date(Date.now()));
-    alerterProprietaire(d, "problemes", "🚨 URGENT : ton PC ne sauvegarde plus", `Rien depuis ${depuis}. Il est peut-être éteint : rallume-le.${etat.mailLe ? " La copie du jour est dans tes mails." : " Le mail de secours n'est pas parti non plus."}`, "sauvegarde", "", true);
+    alerterProprietaire(d, "problemes", "🚨 URGENT : ton PC ne sauvegarde plus", `Rien depuis ${depuis}. Il est peut-être éteint : rallume-le.${etat.mailLe ? " La copie du jour est dans tes mails." : " Le mail de secours n'est pas parti non plus."}`, "sauvegarde", versAdmin("admin-journal", "sauvegarde"), "", true);
   } else if (fait === "secours déjà envoyé aujourd'hui") return fait; // rien de nouveau : rien à écrire
   d.sauvegardeSecours = etat;
   await enregistrer();
@@ -2338,7 +2348,7 @@ async function prevenirAttente(d: Record<string, unknown>, sb: unknown, aPreveni
   for (const { t, e } of aPrevenir) {
     const m = listeDe(d, "membres").find((x) => String(x.id) === String(e.membreId));
     const jour = dateAgendaISO(t.date);
-    alerterProprietaire(d, "tournois", `⏳ Une place libre : ${t.name}`, `${e.joueurs} : prévenus par mail, place gardée jusqu'au ${quandFr(e.jusqua)}.`, `attente-${e.id}`);
+    alerterProprietaire(d, "tournois", `⏳ Une place libre : ${t.name}`, `${e.joueurs} : prévenus par mail, place gardée jusqu'au ${quandFr(e.jusqua)}.`, `attente-${e.id}`, versAdmin("admin-inscriptions", e.id));
     if (!m?.email) continue;
     envois.push(envoyerMailInscription(sb, "place_liberee", [String(m.email)], {
       subject: `🏸 Une place s'est libérée : ${t.name}`,
@@ -2562,7 +2572,7 @@ function demanderRemise(d: Record<string, unknown>, m: Record<string, unknown>, 
   m.remise = { statut: "demandee", saison: saisonCle(d), origine, demandeLe: new Date().toISOString() };
 }
 async function notifierDemandeRemise(d: Record<string, unknown>, m: Record<string, unknown>) {
-  alerterAdmins(d, "membres", "💶 Demande de tarif réduit", `${m.nom} : accepte ou refuse dans l'admin.`, `remise-${m.id}`);
+  alerterAdmins(d, "membres", "💶 Demande de tarif réduit", `${m.nom} : accepte ou refuse dans l'admin.`, `remise-${m.id}`, versAdmin("admin-membres", m.id));
   const brevoKey = Deno.env.get("BREVO_API_KEY");
   if (!brevoKey) return;
   const to = mailsDuBureau(d);
@@ -3226,7 +3236,7 @@ async function ecrireBlocages() {
   const lot = [...blocagesEnAttente.values()];
   blocagesEnAttente.clear();
   const nombre = lot.reduce((s, b) => s + b.n, 0);
-  if (nombre >= BLOCAGES_ALERTE) signalerProbleme("attaque", "🚨 Beaucoup de requêtes bloquées", `${nombre} requêtes refusées en quelques minutes. Le site se protège tout seul ; le détail est dans le Journal.`);
+  if (nombre >= BLOCAGES_ALERTE) signalerProbleme("attaque", "🚨 Beaucoup de requêtes bloquées", `${nombre} requêtes refusées en quelques minutes. Le site se protège tout seul ; le détail est dans le Journal.`, { vers: versAdmin("admin-journal", "blocages") });
   try {
     const acces = createDbAccess(createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!));
     const { data } = await acces.loadDB();
@@ -3849,7 +3859,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         const enAttente = aMarquer;
         aMarquer = [enAttente.filter((o) => participants.has(nomCommande(o))), enAttente.filter((o) => nomCommande(o) === nomPayeur)].find((l) => l.length > 0 && l.length === couverts) || [];
         if (aMarquer.length === 0) {
-          signalerProbleme(`tshirt-${payerEmail}`, "💳 T-shirt payé : pour qui ?", `HelloAsso a reçu ${montant} de ${payerEmail}, mais il y a ${enAttente.length} commandes à cette adresse : ${enAttente.map((o) => `${o.prenom || ""} ${o.nom || ""}`.trim()).join(", ")}. Marque « payé » la bonne personne dans l'admin.`, { heures: 72 });
+          signalerProbleme(`tshirt-${payerEmail}`, "💳 T-shirt payé : pour qui ?", `HelloAsso a reçu ${montant} de ${payerEmail}, mais il y a ${enAttente.length} commandes à cette adresse : ${enAttente.map((o) => `${o.prenom || ""} ${o.nom || ""}`.trim()).join(", ")}. Marque « payé » la bonne personne dans l'admin.`, { heures: 72, vers: versAdmin("admin-tshirts") });
           return json({ ok: true, tshirt: true, matched: 0 });
         }
       }
@@ -3858,7 +3868,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         const memesNoms = orders.filter((o) => participants.has(nomCommande(o)) || nomCommande(o) === nomPayeur);
         aMarquer = memesNoms.filter((o) => o.paid !== true);
         // (HelloAsso prévient deux fois : une commande déjà marquée payée est normale)
-        if (duPayeur.length === 0 && memesNoms.length === 0) signalerProbleme(`tshirt-${payerEmail}`, "💳 T-shirt payé sans commande", `HelloAsso a reçu ${montant} de ${payerEmail} pour un t-shirt, mais cette personne n'a pas de commande sur le site.`, { heures: 72 });
+        if (duPayeur.length === 0 && memesNoms.length === 0) signalerProbleme(`tshirt-${payerEmail}`, "💳 T-shirt payé sans commande", `HelloAsso a reçu ${montant} de ${payerEmail} pour un t-shirt, mais cette personne n'a pas de commande sur le site.`, { heures: 72, vers: versAdmin("admin-tshirts") });
       }
       if (aMarquer.length === 0) {
         console.warn("[HelloAsso webhook] paiement t-shirt sans commande à marquer");
@@ -3867,7 +3877,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       for (const o of aMarquer) { o.paid = true; o.paidAt = new Date().toISOString(); o.paidVia = "helloasso"; if (refAchat) o.paiementRef = refAchat; }
       await saveDB(currentData);
       const brevoKeyT = Deno.env.get("BREVO_API_KEY");
-      alerterProprietaire(currentData, "tshirts", "👕 T-shirt payé", `${aMarquer.map((o) => `${o.prenom || ""} ${o.nom || ""}`.trim()).join(", ")} : ${montant} par HelloAsso.`, `tshirt-${aMarquer[0].id}`);
+      alerterProprietaire(currentData, "tshirts", "👕 T-shirt payé", `${aMarquer.map((o) => `${o.prenom || ""} ${o.nom || ""}`.trim()).join(", ")} : ${montant} par HelloAsso.`, `tshirt-${aMarquer[0].id}`, versAdmin("admin-tshirts", aMarquer[0].id));
       if (brevoKeyT) for (const o of aMarquer) await sendTshirtPaidMail(brevoKeyT, payerEmail, o, currentData);
       return json({ ok: true, tshirt: true, matched: aMarquer.length });
     }
@@ -3880,10 +3890,10 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         if (siennes.some((x) => !x.paiement)) {
           for (const x of siennes) x.paiement ??= { le: new Date().toISOString(), ...(Number.isFinite(recu) ? { montant: recu } : {}) };
           await saveDB(currentData);
-          alerterAdmins(currentData, "membres", "💳 Demande d'inscription déjà payée", `${siennes.map((x) => x.nom).join(", ")} : ${montant} par HelloAsso. Il ne manque que ta réponse.`, `demande-${siennes[0].id}`);
+          alerterAdmins(currentData, "membres", "💳 Demande d'inscription déjà payée", `${siennes.map((x) => x.nom).join(", ")} : ${montant} par HelloAsso. Il ne manque que ta réponse.`, `demande-${siennes[0].id}`, versAdmin("admin-membres", siennes[0].id));
         }
       } else {
-        signalerProbleme(`paiement-${payerEmail}`, "💳 Paiement sans adhérent", `HelloAsso a reçu ${montant} de ${payerEmail}, mais aucun adhérent n'a cette adresse. Retrouve la personne et valide-la à la main dans l'admin.`, { heures: 72 });
+        signalerProbleme(`paiement-${payerEmail}`, "💳 Paiement sans adhérent", `HelloAsso a reçu ${montant} de ${payerEmail}, mais aucun adhérent n'a cette adresse. Retrouve la personne et valide-la à la main dans l'admin.`, { heures: 72, vers: versAdmin("admin-membres") });
       }
       return json({ ok: true, matched: false });
     }
@@ -3920,8 +3930,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         console.warn("[HelloAsso webhook] paiement à vérifier", payerEmail, { recu, attendu, formSlug });
       }
       const qui = valides.map((m) => m.nom).join(", ");
-      if (montantFaible || formulaireInconnu) alerterProprietaire(currentData, "problemes", "⚠️ Paiement à vérifier", `${qui} : ${montant} reçus, ${attendu} € attendus${formulaireInconnu ? ` (formulaire « ${formSlug} »)` : ""}.`, `paiement-${valides[0].id}`);
-      else alerterProprietaire(currentData, "adherents", "💳 Cotisation payée", `${qui} : ${montant} par HelloAsso.`, `paiement-${valides[0].id}`);
+      if (montantFaible || formulaireInconnu) alerterProprietaire(currentData, "problemes", "⚠️ Paiement à vérifier", `${qui} : ${montant} reçus, ${attendu} € attendus${formulaireInconnu ? ` (formulaire « ${formSlug} »)` : ""}.`, `paiement-${valides[0].id}`, versAdmin("admin-membres", valides[0].id));
+      else alerterProprietaire(currentData, "adherents", "💳 Cotisation payée", `${qui} : ${montant} par HelloAsso.`, `paiement-${valides[0].id}`, versAdmin("admin-membres", valides[0].id));
       if (valides.length === 1 && Number.isFinite(recu) && recu > 0 && typeof valides[0].montantPaye !== "number" && montantFaible) valides[0].montantPaye = recu;
     }
 
@@ -4135,7 +4145,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       if (!errInbound) {
         const dernier = messages[messages.length - 1];
         alerterAdmins(dbCurrent, "emailing", processed > 1 ? `✉️ ${processed} nouveaux messages reçus` : "✉️ Nouveau message reçu",
-          `${String(dernier?.name || "")} : ${String(dernier?.subject || dernier?.message || "")}`, "message"); // 🔔
+          `${String(dernier?.name || "")} : ${String(dernier?.subject || dernier?.message || "")}`, "message", versAdmin("admin-messages", dernier?.id)); // 🔔
       }
     }
 
@@ -4337,7 +4347,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const currentSeasonKey = `${d.y1}-${d.y2}`;
     if (skip) {
       membres[idx] = { ...membres[idx], renewalSkippedFor: currentSeasonKey };
-      alerterProprietaire(d, "adherents", "🚪 Ne renouvelle pas", `${membre.nom} a indiqué ne pas renouveler cette saison.`, `renouvellement-${membre.id}`, email);
+      alerterProprietaire(d, "adherents", "🚪 Ne renouvelle pas", `${membre.nom} a indiqué ne pas renouveler cette saison.`, `renouvellement-${membre.id}`, versAdmin("admin-membres", membre.id), email);
     } else {
       const next = { ...membres[idx] };
       delete next.renewalSkippedFor;
@@ -4410,7 +4420,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     d.faqPending = pending;
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
-    alerterAdmins(d, "engagement", "❓ Question pour la FAQ", `${extractFirstName(String(membre.nom || "")) || "Un adhérent"} : ${question.trim()}`, "faq"); // 🔔
+    alerterAdmins(d, "engagement", "❓ Question pour la FAQ", `${extractFirstName(String(membre.nom || "")) || "Un adhérent"} : ${question.trim()}`, "faq", versAdmin("admin-faq", pending[pending.length - 1].id)); // 🔔
 
     // 📧 Notification aux admins (fire and forget)
     const brevoKey = Deno.env.get("BREVO_API_KEY");
@@ -4707,7 +4717,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         currentData.adminLoginLog = log.slice(0, 50);
         await saveDB(currentData);
       } catch { /* best-effort */ }
-      alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, email);
+      alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, versAdmin("admin-journal", "connexions"), email);
       // 👤 Admins = adhérents : si une fiche adhérent existe avec cet email, la session
       // prend son identité (nom, type, statut payé) — sinon identité « admin » minimale.
       const ficheAdmin = membres.filter((m) => String(m.email || "").toLowerCase() === email);
@@ -4771,7 +4781,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     }
     // 🔔 Alerte mail au propriétaire quand c'est SON compte qui se connecte à l'administration
     if (isAdmin && email === JOURNAL_PROPRIETAIRE) await prevenirConnexionProprietaire(currentData, ip, req.headers.get("user-agent") || "", String(body.telConfiance || ""));
-    if (isAdmin) alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, email);
+    if (isAdmin) alerterProprietaire(currentData, "problemes", "🔐 Connexion d'un admin", `${email} vient de se connecter à l'administration.`, `connexion-${email}`, versAdmin("admin-journal", "connexions"), email);
 
     if (isAdmin) {
       try {
@@ -4823,7 +4833,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     d.membres = membres;
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
-    if (!newsOptIn) alerterProprietaire(d, "adherents", "🔕 Désabonnement", `${membres[idx].nom} ne veut plus recevoir les nouvelles du club.`, `news-${membreId}`, email);
+    if (!newsOptIn) alerterProprietaire(d, "adherents", "🔕 Désabonnement", `${membres[idx].nom} ne veut plus recevoir les nouvelles du club.`, `news-${membreId}`, versAdmin("admin-membres", membreId), email);
     return json({ ok: true });
   }
 
@@ -5284,7 +5294,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       const avant = oldAdminCredsMap.get(String(c.email || "").toLowerCase());
       if (avant && avant.code !== c.code) await oublierAppareils(newData, String(c.email || ""), String(c.email || "").toLowerCase() === email ? String(body.trustToken || "") : "");
     }
-    if (coupeA2F) alerterProprietaire(d, "problemes", "🚨 Double vérification coupée", `${email} vient de couper la double vérification des admins. Si ce n'est pas voulu, réactive-la dans les paramètres.`, "a2f", "", true);
+    if (coupeA2F) alerterProprietaire(d, "problemes", "🚨 Double vérification coupée", `${email} vient de couper la double vérification des admins. Si ce n'est pas voulu, réactive-la dans les paramètres.`, "a2f", versAdmin("admin-saison-securite"), "", true);
     // 🚫 Expéditeurs bloqués : format vérifié côté serveur (jamais un domaine de messagerie très répandu)
     if (newData.contactBloques !== undefined) newData.contactBloques = nettoyerContactBloques(newData.contactBloques);
 
@@ -5295,7 +5305,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     // 🚨 Alerte au propriétaire quand un AUTRE admin supprime quelque chose
     const suppressions = changements.filter((c) => COLLECTIONS_JOURNAL.some((x) => x.alerte && c.startsWith(`🗑 ${x.libelle} supprimé(e) : `)));
-    if (suppressions.length > 0) alerterProprietaire(d, "problemes", `🗑 ${email} a supprimé ${suppressions.length > 1 ? `${suppressions.length} éléments` : "un élément"}`, suppressions.map((c) => c.replace(/^🗑\s*/, "")).join(", "), "suppression", email);
+    if (suppressions.length > 0) alerterProprietaire(d, "problemes", `🗑 ${email} a supprimé ${suppressions.length > 1 ? `${suppressions.length} éléments` : "un élément"}`, suppressions.map((c) => c.replace(/^🗑\s*/, "")).join(", "), "suppression", versAdmin("admin-journal", "liste"), email);
     const brevoAlerte = Deno.env.get("BREVO_API_KEY");
     if (suppressions.length > 0 && email !== JOURNAL_PROPRIETAIRE && brevoAlerte) {
       const liste = suppressions.slice(0, 20);
@@ -5423,7 +5433,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
       if (remiseDemandee) await notifierDemandeRemise(d, fiche);
       const mail = envoyerMailInscription(supabaseAdmin, "registration_pending", [email], mailInscriptionEnregistree(d, fiche, true));
-      alerterProprietaire(d, "adherents", "🔁 Renouvellement", resume, `inscription-${fiche.id}`);
+      alerterProprietaire(d, "adherents", "🔁 Renouvellement", resume, `inscription-${fiche.id}`, versAdmin("admin-membres", fiche.id));
       versSheets();
       await mailsPartis(mail);
       return json({ ok: true, membreId: String(fiche.id), renewed: true });
@@ -5470,7 +5480,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
           envoyerMailInscription(supabaseAdmin, "demande_inscription", [email], mailDemandeRecue(d, demande, noms)),
           envoyerMailInscription(supabaseAdmin, "admin_demande_inscription", mailsDuBureau(d), mailBureauDemande(d, demande, noms)),
         ];
-        alerterAdmins(d, "membres", "📝 Demande d'inscription", `${noms.join(", ")} : accepte ou refuse dans l'admin.`, `demande-${demande.id}`);
+        alerterAdmins(d, "membres", "📝 Demande d'inscription", `${noms.join(", ")} : accepte ou refuse dans l'admin.`, `demande-${demande.id}`, versAdmin("admin-membres", demande.id));
         await mailsPartis(...mails);
       }
       return json({ ok: true, demande: true, membreId: String(demande.id) });
@@ -5486,7 +5496,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       // 🔔 Au bureau (liste « Emails de contact » des réglages, sinon les super-admins)
       envoyerMailInscription(supabaseAdmin, "admin_new_registration_notif", mailsDuBureau(d), mailBureauInscription(d, nouveau)),
     ];
-    alerterProprietaire(d, "adherents", "🎉 Nouvelle inscription", resume, `inscription-${nouveau.id}`);
+    alerterProprietaire(d, "adherents", "🎉 Nouvelle inscription", resume, `inscription-${nouveau.id}`, versAdmin("admin-membres", nouveau.id));
     versSheets();
     await mailsPartis(...mails);
     return json({ ok: true, membreId: String(nouveau.id) });
@@ -5507,7 +5517,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (liste.length >= 300) return json({ ok: false, reason: "La liste est pleine. Écrivez-nous depuis la page Contact." }, 429);
     d.attenteReouverture = [...liste, { id: crypto.randomUUID(), email, le: new Date(Date.now()).toISOString() }];
     if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
-    alerterProprietaire(d, "adherents", "🔔 Quelqu'un attend la réouverture", `${email} veut être prévenu quand les inscriptions rouvriront (${liste.length + 1} en attente).`, "reouverture");
+    alerterProprietaire(d, "adherents", "🔔 Quelqu'un attend la réouverture", `${email} veut être prévenu quand les inscriptions rouvriront (${liste.length + 1} en attente).`, "reouverture", versAdmin("admin-saison", "reouverture"));
     return json({ ok: true });
   }
 
@@ -5763,7 +5773,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     if (updateError) return json({ ok: false, reason: "Erreur serveur." }, 500);
     await prevenirAttente(currentData, supabaseAdmin, aPrevenir);
-    alerterProprietaire(currentData, "tournois", `🏸 ${tournoi.name}`, `${p1} / ${p2} : inscrits (${tournoiInscrits.length + 1}${tournoi.quota ? ` sur ${tournoi.quota}` : ""}).`, `tournoi-${newInscrit.id}`, memberEmail);
+    alerterProprietaire(currentData, "tournois", `🏸 ${tournoi.name}`, `${p1} / ${p2} : inscrits (${tournoiInscrits.length + 1}${tournoi.quota ? ` sur ${tournoi.quota}` : ""}).`, `tournoi-${newInscrit.id}`, versAdmin("admin-inscriptions", newInscrit.id), memberEmail);
 
     const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
     if (sheetsWebhook) {
@@ -5827,7 +5837,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const aPrevenir = avancerAttente(d);
     const { error: saveError } = await saveDB(d);
     if (saveError) return json({ ok: false, reason: "Erreur serveur." }, 500);
-    if (alerte) alerterProprietaire(d, "tournois", alerte[0], alerte[1], `${action}-${t.id}-${moi.id}`, String(moi.email || ""));
+    if (alerte) alerterProprietaire(d, "tournois", alerte[0], alerte[1], `${action}-${t.id}-${moi.id}`, versAdmin("admin-inscriptions", t.id), String(moi.email || ""));
     await prevenirAttente(d, supabaseAdmin, aPrevenir);
     return json({ ok: true, ...listesPartenaires(d, moi) });
   }
@@ -5960,7 +5970,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     d.adminJournal = noterJournal(d.adminJournal, String(moi.email || ""), ip, [`↩️ Binôme désinscrit par un joueur : ${binome.joueurs} (${t.name})`]);
     const aPrevenir = avancerAttente(d);
     if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
-    alerterProprietaire(d, "tournois", `↩️ ${t.name}`, `${moi.nom} a retiré son binôme : ${binome.joueurs}.`, `retrait-${binome.id}`, String(moi.email || ""));
+    alerterProprietaire(d, "tournois", `↩️ ${t.name}`, `${moi.nom} a retiré son binôme : ${binome.joueurs}.`, `retrait-${binome.id}`, versAdmin("admin-inscriptions", t.id), String(moi.email || ""));
     await prevenirAttente(d, supabaseAdmin, aPrevenir);
     // L'autre joueur doit le savoir (s'il est adhérent)
     const autreNom = joueursDe(binome).find((n) => !memeNom(n, moi.nom));
@@ -6236,7 +6246,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       d.insc_open = false;
       if (d.seasonRemindersDisabled === true) d.seasonRemindersDisabled = false; // fin d'une réouverture temporaire
       results.inscriptions_fermees = true;
-      alerterProprietaire(d, "adherents", "🔒 Inscriptions fermées", `La date limite (${dateFr(new Date(limiteSaison))}) est passée : les inscriptions se sont fermées toutes seules.`, "inscriptions");
+      alerterProprietaire(d, "adherents", "🔒 Inscriptions fermées", `La date limite (${dateFr(new Date(limiteSaison))}) est passée : les inscriptions se sont fermées toutes seules.`, "inscriptions", versAdmin("admin-saison"));
     }
     const tournois = (d.config_tournois || []) as Record<string, unknown>[];
     const fermes = tournois.filter((t) => !t.closed && limiteTournoi(t) && jour > limiteTournoi(t));
@@ -6520,8 +6530,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
           });
           results.mail_fete = { id: fete.id, envoyes: envoyesA.length, reste: reste.length };
           const s = envoyesA.length > 1;
-          if (reste.length === 0 && avance) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » prêt`, `${envoyesA.length} mail${s ? "s" : ""}${avant === undefined ? "" : " de plus"} ${s ? "partiront tout seuls" : "partira tout seul"} aux adhérents ${quandFete(fete, date)}.`, "emailing");
-          else if (reste.length === 0) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » envoyé`, `${envoyesA.length} mail${s ? "s sont partis" : " est parti"} aux adhérents.`, "emailing");
+          if (reste.length === 0 && avance) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » prêt`, `${envoyesA.length} mail${s ? "s" : ""}${avant === undefined ? "" : " de plus"} ${s ? "partiront tout seuls" : "partira tout seul"} aux adhérents ${quandFete(fete, date)}.`, "emailing", versAdmin("admin-emailing", "fetes"));
+          else if (reste.length === 0) alerterProprietaire(d, "messages", `${fete.emoji} Mail « ${fete.nom} » envoyé`, `${envoyesA.length} mail${s ? "s sont partis" : " est parti"} aux adhérents.`, "emailing", versAdmin("admin-emailing", "fetes"));
         }
       }
     }
@@ -7026,7 +7036,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const { error: saveError } = await saveDB(d);
     if (saveError) return json({ ok: false, reason: "Erreur serveur." }, 500);
     if (type === "AdulteRemise") await notifierDemandeRemise(d, cible);
-    else alerterProprietaire(d, "adherents", "✏️ Catégorie changée", `${cible.nom} : ${libelle(typeActuel)} → ${libelle(type)}.`, `type-${cible.id}`, email);
+    else alerterProprietaire(d, "adherents", "✏️ Catégorie changée", `${cible.nom} : ${libelle(typeActuel)} → ${libelle(type)}.`, `type-${cible.id}`, versAdmin("admin-membres", cible.id), email);
     return json({ ok: true, type: type === "AdulteRemise" ? "Adulte" : type, remise: type === "AdulteRemise" ? "demandee" : undefined });
   }
 
@@ -7160,7 +7170,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     if (changeEmail || changeTel || changeNom) {
       const quoi = [changeNom && "nom", changeEmail && "adresse mail", changeTel && "téléphone"].filter(Boolean).join(", ");
-      alerterProprietaire(d, "adherents", "✏️ Coordonnées modifiées", `${cible.nom} a changé : ${quoi}.`, `coordonnees-${cible.id}`, email);
+      alerterProprietaire(d, "adherents", "✏️ Coordonnées modifiées", `${cible.nom} a changé : ${quoi}.`, `coordonnees-${cible.id}`, versAdmin("admin-membres", cible.id), email);
       const sheetsWebhook = Deno.env.get("SHEETS_WEBHOOK");
       if (sheetsWebhook) fetch(sheetsWebhook, { method: "POST", body: JSON.stringify(pourSheets(d)) }).catch(() => {});
     }
@@ -7450,7 +7460,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     // mais le mail d'alerte est marqué « suspect » et le lien y est désactivé.
     // 🔒 50 messages en 24 h, toutes connexions réunies : un robot qui change d'adresse ne vide pas la réserve de mails du club
     if (listeDe(dbD, "contactMessages").filter((m) => Date.now() - Date.parse(String(m.createdAt)) < 86_400_000).length >= CONTACTS_PAR_JOUR) {
-      signalerProbleme("contact-plein", "📬 Trop de messages reçus", `Le formulaire de contact a reçu ${CONTACTS_PAR_JOUR} messages en 24 heures : il se repose jusqu'à demain. C'est sûrement un robot.`);
+      signalerProbleme("contact-plein", "📬 Trop de messages reçus", `Le formulaire de contact a reçu ${CONTACTS_PAR_JOUR} messages en 24 heures : il se repose jusqu'à demain. C'est sûrement un robot.`, { vers: versAdmin("admin-messages") });
       return json({ ok: false, reason: "Trop de messages aujourd'hui. Réessayez demain." }, 429);
     }
     const suspect = extraireLiens(message).length > 0;
@@ -7498,7 +7508,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       const trimmed = messages.length > 200 ? messages.slice(messages.length - 200) : messages;
       dbCurrent.contactMessages = trimmed;
       const { error: errContact } = await saveDB(dbCurrent);
-      if (!errContact && !suspect) alerterAdmins(dbCurrent, "emailing", "✉️ Nouveau message reçu", `${name} : ${message}`, "message"); // 🔔
+      if (!errContact && !suspect) alerterAdmins(dbCurrent, "emailing", "✉️ Nouveau message reçu", `${name} : ${message}`, "message", versAdmin("admin-messages", messages[messages.length - 1].id)); // 🔔
     } catch (_e) {
       // L'email est parti, c'est l'essentiel — on n'echoue pas si la sauvegarde echoue
     }
@@ -7808,7 +7818,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     // 🛟 Personne n'a payé et tout le monde serait retiré : sûrement une date limite mal tapée au lancement de la saison
     if (removed >= 5 && !membres.some((m) => m.ok === true)) {
-      await signalerProbleme("date-limite", "⚠️ Date limite à vérifier", `La date limite (${inscCloseDate}) est passée et personne n'a payé : les ${removed} adhérents n'ont pas été retirés. Corrige la date dans Paramètres saison.`, { heures: 24 * 6 });
+      await signalerProbleme("date-limite", "⚠️ Date limite à vérifier", `La date limite (${inscCloseDate}) est passée et personne n'a payé : les ${removed} adhérents n'ont pas été retirés. Corrige la date dans Paramètres saison.`, { heures: 24 * 6, vers: versAdmin("admin-saison") });
       return json({ ok: true, tournoisArchives: tournoisArchives.length, skipped: true, removed: 0, reason: "Aucun adhérent payé : retrait annulé, date limite à vérifier." });
     }
 
@@ -7823,7 +7833,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     d.membres = kept;
     const { error: saveError } = await saveDB(d);
     if (saveError) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
-    alerterProprietaire(d, "adherents", `🧹 ${removed} non payé${removed > 1 ? "s" : ""} retiré${removed > 1 ? "s" : ""}`, `Date limite passée : ${removedList.map((m) => m.nom).join(", ")}. Leurs fiches restent dans les anciens adhérents.`, "nettoyage");
+    alerterProprietaire(d, "adherents", `🧹 ${removed} non payé${removed > 1 ? "s" : ""} retiré${removed > 1 ? "s" : ""}`, `Date limite passée : ${removedList.map((m) => m.nom).join(", ")}. Leurs fiches restent dans les anciens adhérents.`, "nettoyage", versAdmin("admin-membres"));
 
     // Notifier les admins par email
     const brevoKey = Deno.env.get("BREVO_API_KEY");
@@ -7978,7 +7988,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       const { error: saveErr } = await saveDB(fd);
       if (saveErr) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
       tournoi = ft; club = fc; rev = Number(fd._rev) || rev; tournoisLus = null;
-      alerterProprietaire(fd, "tournois", `🏸 ${ft.name}`, `${fc.nom} a enregistré ses équipes (${binomes.length} binôme${binomes.length > 1 ? "s" : ""} sur ${quota}).`, `interclub-${tId}-${cId}`);
+      alerterProprietaire(fd, "tournois", `🏸 ${ft.name}`, `${fc.nom} a enregistré ses équipes (${binomes.length} binôme${binomes.length > 1 ? "s" : ""} sur ${quota}).`, `interclub-${tId}-${cId}`, versAdmin("admin-interclubs", cId));
     }
 
     // 🏁 Saisie d'un score par un club (uniquement pour les matchs de ses équipes)
@@ -8386,7 +8396,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       club.updatedAt = new Date().toISOString();
       const { error: e } = await saveDB(d);
       if (e) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
-      alerterProprietaire(d, "tournois", `🏸 ${tournoi!.name}`, `${moi.nom} / ${partenaire.nom} : inscrits (${binomes.length + 1} sur ${club.quota}).`, `interne-${tournoi!.id}-${membreId}`, email);
+      alerterProprietaire(d, "tournois", `🏸 ${tournoi!.name}`, `${moi.nom} / ${partenaire.nom} : inscrits (${binomes.length + 1} sur ${club.quota}).`, `interne-${tournoi!.id}-${membreId}`, versAdmin("admin-interclubs", tournoi!.id), email);
     }
 
     if (action === "membre_interne_retrait") {
@@ -8396,7 +8406,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       }
       const { error: e } = await saveDB(d);
       if (e) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
-      alerterProprietaire(d, "tournois", `🏸 ${tournoi!.name}`, `${moi.nom} a retiré son binôme.`, `interne-${tournoi!.id}-${membreId}`, email);
+      alerterProprietaire(d, "tournois", `🏸 ${tournoi!.name}`, `${moi.nom} a retiré son binôme.`, `interne-${tournoi!.id}-${membreId}`, versAdmin("admin-interclubs", tournoi!.id), email);
     }
 
     if (action === "membre_interne_score") {
@@ -8800,7 +8810,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
     alerterProprietaire(d, "tshirts", existingIdx !== -1 ? "👕 Commande de t-shirt modifiée" : "👕 Nouvelle commande de t-shirt",
-      `${fullName} : ${[`taille ${taille}`, couleur, nomFloque && `flocage « ${nomFloque} »`].filter(Boolean).join(", ")}.`, `tshirt-${newOrder.id}`, email);
+      `${fullName} : ${[`taille ${taille}`, couleur, nomFloque && `flocage « ${nomFloque} »`].filter(Boolean).join(", ")}.`, `tshirt-${newOrder.id}`, versAdmin("admin-tshirts", newOrder.id), email);
     return json({ ok: true });
   }
 
@@ -8947,7 +8957,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     d.questionsBureau = questions;
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur de sauvegarde, réessaie." }, 500);
-    alerterAdmins(d, "engagement", "❓ Nouvelle question au bureau", `${extractFirstName(String(membre.nom || "")) || "Un adhérent"}${publique ? "" : " (perso)"} : ${texte}`, "questions");
+    alerterAdmins(d, "engagement", "❓ Nouvelle question au bureau", `${extractFirstName(String(membre.nom || "")) || "Un adhérent"}${publique ? "" : " (perso)"} : ${texte}`, "questions", versAdmin("admin-engagement-questions", q.id));
     return json({ ok: true, question: { id: q.id, texte, publique, createdAt: q.createdAt, mienne: true } });
   }
 
@@ -9038,7 +9048,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     o.demande = { texte, le: new Date().toISOString(), statut: "en_attente" };
     const { error: saveErr } = await saveDB(d);
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
-    alerterAdmins(d, "engagement", "👕 Demande de changement de t-shirt", `${`${o.prenom || ""} ${o.nom || ""}`.trim() || "Un adhérent"} : ${texte}`, "tshirt"); // 🔔
+    alerterAdmins(d, "engagement", "👕 Demande de changement de t-shirt", `${`${o.prenom || ""} ${o.nom || ""}`.trim() || "Un adhérent"} : ${texte}`, "tshirt", versAdmin("admin-tshirts", o.id)); // 🔔
     return json({ ok: true, demande: o.demande });
   }
 
@@ -9347,7 +9357,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
     if (old?.path) await supabaseAdmin.storage.from("justificatifs").remove([old.path]).catch(() => {});
     // (envoyé dans la foulée de l'inscription : l'alerte d'inscription suffit ; l'identifiant est l'heure de création)
-    if (!(Date.now() - Number(m.id) < 15 * 60_000)) alerterProprietaire(d, "adherents", "🎓 Justificatif reçu", `${m.nom} a envoyé son justificatif de scolarité.`, `justificatif-${m.id}`, email);
+    if (!(Date.now() - Number(m.id) < 15 * 60_000)) alerterProprietaire(d, "adherents", "🎓 Justificatif reçu", `${m.nom} a envoyé son justificatif de scolarité.`, `justificatif-${m.id}`, versAdmin("admin-membres", m.id), email);
     return json({ ok: true });
   }
 
@@ -9644,7 +9654,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     if (saveErr) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
     // 🔔 Alerte sur le téléphone des admins qui gèrent « Sondages & AG »
     const auteurAG = anonymous ? "Un adhérent (anonyme)" : (extractFirstName(String(membre.nom || "")) || "Un adhérent");
-    alerterAdmins(d, "engagement", itemType === "question" ? "🙋 Nouvelle question pour l'AG" : "💡 Nouvelle idée pour l'AG", `${auteurAG} : ${text.trim()}`, "ag");
+    alerterAdmins(d, "engagement", itemType === "question" ? "🙋 Nouvelle question pour l'AG" : "💡 Nouvelle idée pour l'AG", `${auteurAG} : ${text.trim()}`, "ag", versAdmin("admin-engagement-ag", agItems[agItems.length - 1].id));
     return json({ ok: true });
   }
 

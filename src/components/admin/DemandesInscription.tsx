@@ -50,7 +50,7 @@ export function DemandesInscription({ db, onRefresh, adminEmail, adminCode, read
           const email = g[0].email;
           const paiement = g.find((x) => x.paiement)?.paiement;
           return (
-            <li key={email} className="bg-white rounded-xl border border-trait p-3">
+            <li key={email} data-ligne={g.map((x) => x.id).join(" ")} className="bg-white rounded-xl border border-trait p-3">
               {g.map((x) => (
                 <div key={x.id} className="mb-1.5">
                   <p className="font-bold text-encre">
@@ -146,7 +146,7 @@ export function AccesInscriptions({ db, onPersist, onRefresh, adminEmail, adminC
       )}
 
       {attente.length > 0 && (
-        <div className="rounded-xl border border-trait bg-white p-3">
+        <div data-ligne="reouverture" className="rounded-xl border border-trait bg-white p-3">
           <h4 className="font-bold text-encre"><Bell className="inline w-4 h-4 mr-1 -mt-0.5 text-fort" aria-hidden="true" /> {attente.length} personne{attente.length > 1 ? "s attendent" : " attend"} la réouverture</h4>
           <ul className="mt-1 text-sm text-slate-700">
             {attente.map((x) => (

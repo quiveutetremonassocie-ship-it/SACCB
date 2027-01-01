@@ -815,7 +815,7 @@ export default function TshirtAdmin({
       ) : (
         <ul className="space-y-2">
           {shownOrders.map((o) => (
-            <li key={o.id} className={`bg-white border rounded-xl p-3 flex items-center gap-3 flex-wrap ${o.demande?.statut === "en_attente" ? "border-amber-400 ring-2 ring-amber-200" : o.paid ? "border-emerald-200" : "border-slate-200"}`}>
+            <li key={o.id} data-ligne={o.id} className={`bg-white border rounded-xl p-3 flex items-center gap-3 flex-wrap ${o.demande?.statut === "en_attente" ? "border-amber-400 ring-2 ring-amber-200" : o.paid ? "border-emerald-200" : "border-slate-200"}`}>
               <div className="w-9 h-9 rounded-lg bg-amber-100 flex items-center justify-center shrink-0 font-mono text-sm font-bold text-amber-800">
                 {o.taille}
               </div>

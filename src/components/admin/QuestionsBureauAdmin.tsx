@@ -87,7 +87,7 @@ export default function QuestionsBureauAdmin({
         <Lock className="w-3 h-3 inline" /> Perso : seuls l&apos;adhérent et le bureau la voient. <Users className="w-3 h-3 inline ml-2" /> Pour tous : visible par les adhérents (sans le nom), avec la réponse en dessous, dès que tu as répondu.
       </p>
       {triees.map((q) => (
-        <div key={q.id} className={`rounded-xl border p-4 ${aTraiter(q) ? "border-red-200 bg-red-50/40" : "border-slate-200 bg-white"}`}>
+        <div key={q.id} data-ligne={q.id} className={`rounded-xl border p-4 ${aTraiter(q) ? "border-red-200 bg-red-50/40" : "border-slate-200 bg-white"}`}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             {aTraiter(q) && <span className="px-2 py-0.5 rounded-full bg-red-500 text-white font-bold">Nouvelle</span>}
             <span className="font-semibold text-slate-800">{q.auteurNom || "Adhérent"}</span>

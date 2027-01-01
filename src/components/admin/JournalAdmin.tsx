@@ -393,7 +393,7 @@ function ClePCSauvegarde({ db, adminEmail, adminCode, onRefresh }: { db: DB; adm
   );
 }
 
-export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: { db: DB; adminEmail?: string; adminCode?: string; onRefresh?: () => void | Promise<void> }) {
+export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh, ligne }: { ligne?: string; db: DB; adminEmail?: string; adminCode?: string; onRefresh?: () => void | Promise<void> }) {
   const [q, setQ] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
 
@@ -413,7 +413,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
   }
   const [qui, setQui] = useState("");
   const [voir, setVoir] = useState(100);
-  const [avecConnexions, setAvecConnexions] = useState(false);
+  const [avecConnexions, setAvecConnexions] = useState(ligne === "connexions"); // 🎯 notification « connexion d'un admin »
 
   // Actions + connexions admin, du plus récent au plus ancien
   const lignes = useMemo(() => {
@@ -435,7 +435,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
     <div className="space-y-4">
       <VerrouUrgence db={db} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} />
       <TelConfiance tel={db.telConfiance} adminEmail={adminEmail} adminCode={adminCode} onRefresh={onRefresh} />
-      <div className={`rounded-xl px-4 py-3 text-sm border ${heures <= 26 ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-300 text-red-800"}`}>
+      <div data-ligne="sauvegarde" className={`rounded-xl px-4 py-3 text-sm border ${heures <= 26 ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-300 text-red-800"}`}>
         💾 <strong>Dernière sauvegarde de ton PC :</strong>{" "}
         {derniere ? derniere.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" }) : "aucune depuis la mise en place du journal"}
         {heures > 26 && <span className="block mt-0.5">Plus de 24 h : vérifie que le PC est allumé et connecté. {secours?.mailLe ? `En attendant, le site t'envoie sa sauvegarde par mail chaque jour (dernier envoi : ${new Date(secours.mailLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}).` : "Le site va t'envoyer sa sauvegarde par mail."}</span>}
@@ -444,8 +444,8 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
 
       <VisitesSemaine membres={db.membres} />
       <FicheSite db={db} adminEmail={adminEmail} adminCode={adminCode} />
-      <PlaceServeur adminEmail={adminEmail} adminCode={adminCode} />
-      <RequetesBloquees blocages={db.securiteBlocages || []} />
+      <div data-ligne="place"><PlaceServeur adminEmail={adminEmail} adminCode={adminCode} /></div>
+      <div data-ligne="blocages"><RequetesBloquees blocages={db.securiteBlocages || []} /></div>
 
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[200px]">
@@ -465,7 +465,7 @@ export default function JournalAdmin({ db, adminEmail, adminCode, onRefresh }: {
       {filtres.length === 0 ? (
         <p className="text-center text-slate-400 text-sm py-6">Aucune action enregistrée pour l&apos;instant.</p>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
+        <div data-ligne="liste connexions" className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
           {filtres.slice(0, voir).map((l, i) => {
             const d = new Date(l.at);
             const jour = premierDuMois(d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));

@@ -51,7 +51,9 @@ export default function SeasonSettings({
   readOnly,
   avantNouvelleSaison,
   peutInviter,
+  ongletInitial = "saison",
 }: {
+  ongletInitial?: "saison" | "admins"; // onglet à ouvrir (notification « double vérification »)
   peutInviter: boolean; // a accès aux adhérents : peut noter des personnes attendues
   /** 📄 Boutons des documents de la saison qui se termine (affichés au-dessus de « Démarrer une nouvelle saison ») */
   avantNouvelleSaison?: React.ReactNode;
@@ -62,7 +64,7 @@ export default function SeasonSettings({
   adminCode?: string;
   readOnly?: boolean;
 }) {
-  const [onglet, setOnglet] = useState<"saison" | "club" | "mails" | "admins">("saison");
+  const [onglet, setOnglet] = useState<"saison" | "club" | "mails" | "admins">(ongletInitial);
   const isSuperAdmin = SUPER_ADMINS.includes(adminEmail?.toLowerCase() ?? "");
   const [y1, setY1] = useChampBase(db.y1);
   const [y2, setY2] = useChampBase(db.y2);

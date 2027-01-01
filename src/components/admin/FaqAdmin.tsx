@@ -207,7 +207,7 @@ export default function FaqAdmin({
             {pending.map((p) => {
               const isAnswering = answeringId === p.id;
               return (
-                <li key={p.id} className="bg-white border border-amber-200 rounded-lg p-3">
+                <li key={p.id} data-ligne={p.id} className="bg-white border border-amber-200 rounded-lg p-3">
                   <p className="text-sm text-slate-800 font-medium mb-1.5">« {p.question} »</p>
                   <p className="text-[12.5px] text-slate-500 mb-2 flex items-center gap-1.5 flex-wrap">
                     <span><strong>{p.membreNom}</strong></span>

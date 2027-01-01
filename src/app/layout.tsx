@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SCRIPT_SAISON, SCRIPT_CHARGEMENT } from "@/lib/saison";
 import { Chargement } from "@/components/decor/Logo";
+import SuiteNotification from "@/components/SuiteNotification";
 import "./globals.css";
 
 const SERVEUR = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://*.supabase.co"; // notre serveur, et lui seul
@@ -206,6 +207,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Chargement />
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_CHARGEMENT }} />
         {children}
+        <SuiteNotification />
       </body>
     </html>
   );
