@@ -34,7 +34,7 @@ const envois = lignes.flatMap((ligne) => {
   };
   return [{ resend: service === "Resend", dansMinutes, sansDecor: options.includes("sans décor"), sujet: preparer(m.sujet), html: preparer(m.html), texte: preparer(m.texte),
     // Seul le bon de retrait est un vrai PDF (les autres pièces jointes sont inventées, donc illisibles)
-    pieces: m.pieces.filter((p) => p.filename.startsWith("bon-de-retrait")) }];
+    pieces: m.pieces.map((p) => ({ ...p, content: fs.readFileSync(path.join(RACINE, ".github/convocation-essai.pdf")).toString("base64") })) }];
 });
 if (!envois.length) throw new Error("Aucun mail dans .github/mails-de-test.txt");
 
