@@ -12,7 +12,7 @@ export type DocumentAdmin = {
   id: string;
   titre: string;
   contenu: string; // ce qu'il y a dedans, en une phrase
-  ou: string; // chemin dans l'admin, ex. « Sondages & AG → Questions AG »
+  ou: string; // chemin dans l'admin, ex. « Sondages & AG → Assemblée générale »
   etat?: string; // ex. « 3 questions, 1 idée »
   avertissement?: string; // ce qui manque (affiché en orange)
   pasEncore?: boolean; // rien à sortir pour l'instant (grisé, avec l'explication dans `etat`)
@@ -46,6 +46,8 @@ export function listeDocuments(db: DB, peutVoir: (section: string) => boolean, a
   const agItems = db.agItems ?? [];
   const nbQ = agItems.filter((i) => i.type === "question").length;
   const nbIdees = agItems.filter((i) => i.type === "amelioration").length;
+  const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const prochaineAG = (db.assemblees ?? []).filter((x) => !x.annulee && x.date >= aujourdhui).sort((x, y) => (x.date < y.date ? -1 : 1))[0];
   const rapports = db.reunionReports ?? [];
   const rapportsPdf = rapports.filter((r) => typeof r.pdfUrl === "string" && /^https:\/\//.test(r.pdfUrl));
   const aJour = db.membres.filter((m) => m.ok).length;
@@ -61,9 +63,16 @@ export function listeDocuments(db: DB, peutVoir: (section: string) => boolean, a
       titre: "Assemblée générale",
       docs: [
         peutVoir("engagement") && {
+          id: "ag-convocation", titre: "Convocation et feuille de présence",
+          contenu: "La convocation jointe au mail, et la feuille à faire signer le jour même, avec les pouvoirs déjà écrits.",
+          ou: "Sondages & AG → Assemblée générale",
+          etat: prochaineAG ? `Assemblée du ${new Date(prochaineAG.date + "T12:00:00").toLocaleDateString("fr-FR")}` : "Aucune assemblée prévue : « Y aller » pour en préparer une.",
+          cible: "admin-engagement-ag",
+        },
+        peutVoir("engagement") && {
           id: "ag-questions", titre: "Questions et idées pour l'AG",
           contenu: "Toutes les questions et idées déposées par les adhérents, avec l'auteur (ou « Anonyme ») et la réponse du bureau s'il y en a une.",
-          ou: "Sondages & AG → Questions AG → « Exporter en PDF »",
+          ou: "Sondages & AG → Assemblée générale → « Exporter en PDF »",
           etat: agItems.length ? `${pl(nbQ, "question")}, ${pl(nbIdees, "idée")}` : "Aucune question déposée pour l'instant : le téléchargement apparaîtra à la première.",
           pasEncore: agItems.length === 0, cible: "admin-engagement-ag",
           boutons: bouton("PDF", a.questionsAg),
@@ -216,7 +225,7 @@ export function listeDocuments(db: DB, peutVoir: (section: string) => boolean, a
 
 /** 📦 Avant de démarrer une nouvelle saison : les documents de la saison qui se termine, au même endroit */
 export function DocumentsFinDeSaison({ db, peutVoir, actions }: { db: DB; peutVoir: (section: string) => boolean; actions: ActionsDocuments }) {
-  const courts: Record<string, string> = { "ag-questions": "Questions AG", "ag-rapport": "Rapport d'AG", "ag-bilan": "Bilan comptable", "adh-emargement": "Émargement", "tresor-tshirts": "Commandes t-shirts", "save-json": "Sauvegarde complète" };
+  const courts: Record<string, string> = { "ag-convocation": "Convocation AG", "ag-questions": "Questions AG", "ag-rapport": "Rapport d'AG", "ag-bilan": "Bilan comptable", "adh-emargement": "Émargement", "tresor-tshirts": "Commandes t-shirts", "save-json": "Sauvegarde complète" };
   const voulus = Object.keys(courts);
   const docs = listeDocuments(db, peutVoir, actions).flatMap((g) => g.docs).filter((d) => voulus.includes(d.id) && !d.pasEncore && (d.boutons ?? []).length > 0);
   if (docs.length === 0) return null;

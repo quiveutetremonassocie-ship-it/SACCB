@@ -5,6 +5,7 @@ import { Plus, Trash2, BarChart3, HelpCircle, MessageSquare, Lightbulb, FileText
 import { DB, Poll, AGItem, ReunionReport, questionsAGATraiter, questionsBureauATraiter } from "@/lib/types";
 import QuestionsBureauAdmin from "./QuestionsBureauAdmin";
 import SondageSemaineAdmin from "./SondageSemaineAdmin";
+import ConvocationAGAdmin from "./ConvocationAGAdmin";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import { corpsDemande } from "@/lib/db";
 import { adminNotifyEngagementOpen, adminNotifyNewPoll, adminSendReport } from "@/lib/db";
@@ -30,7 +31,7 @@ export default function EngagementAdmin({
 }) {
   // Toggle granulaire géré juste après (besoin d'un state pour le bouton notifier)
   // Note : le hook useState pour notifying est défini plus bas (à côté des togglers)
-  // 🙋 Une question d'adhérent à traiter → on ouvre directement l'onglet « Questions AG »
+  // 🙋 Une question d'adhérent à traiter → on ouvre directement l'onglet « Assemblée générale »
   const agATraiter = questionsAGATraiter(db).length;
   const questionsATraiter = questionsBureauATraiter(db).length; // ❓ questions au bureau à traiter
   const [tab, setTab] = useState<"questions" | "sondages" | "ag" | "reports">(() => ongletInitial ?? (questionsATraiter > 0 ? "questions" : agATraiter > 0 ? "ag" : "sondages"));
@@ -188,7 +189,7 @@ export default function EngagementAdmin({
           className={`px-3 py-2 text-sm font-medium transition border-b-2 -mb-[1px] ${tab === "ag" ? "border-amber-500 text-amber-700" : "border-transparent text-slate-400 hover:text-slate-700"}`}
         >
           <MessageSquare className="w-4 h-4 inline mr-1.5" />
-          Questions AG ({(db.agItems ?? []).length})
+          Assemblée générale
           {agATraiter > 0 && (
             <span className="ml-1.5 inline-flex min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[12px] font-bold items-center justify-center align-middle" title="Nouvelles questions à traiter">{agATraiter}</span>
           )}
@@ -204,7 +205,13 @@ export default function EngagementAdmin({
 
       {tab === "questions" && <QuestionsBureauAdmin db={db} onPersist={onPersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />}
       {tab === "sondages" && <PollsTab db={db} onPersist={onPersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />}
-      {tab === "ag" && <AGTab db={db} onPersist={onPersist} readOnly={readOnly} />}
+      {tab === "ag" && (
+        <>
+          <ConvocationAGAdmin adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} questions={db.agItems ?? []} president={db.presidentName} />
+          <h4 className="font-bold text-lg text-encre mb-2">Questions et idées des adhérents</h4>
+          <AGTab db={db} onPersist={onPersist} readOnly={readOnly} />
+        </>
+      )}
       {tab === "reports" && <ReportsTab db={db} onPersist={onPersist} adminEmail={adminEmail} adminCode={adminCode} readOnly={readOnly} />}
     </div>
   );
@@ -402,7 +409,7 @@ function PollsTab({ db, onPersist, adminEmail, adminCode, readOnly }: { db: DB; 
   );
 }
 
-// ─── Onglet Questions AG ───
+// ─── Onglet Assemblée générale : les questions et idées reçues ───
 function AGTab({ db, onPersist, readOnly }: { db: DB; onPersist: (db: DB) => Promise<void>; readOnly?: boolean }) {
   const [respondingTo, setRespondingTo] = useState<string | null>(null);
   const [responseText, setResponseText] = useState("");

@@ -16,6 +16,7 @@ import { Tournoi, InscritTournoi, SeasonArchive, joueursCourts, lireResultat } f
 import { dateISO } from "@/lib/agenda";
 import ProcurationModal from "./modals/ProcurationModal";
 import BandeauConditions from "@/components/BandeauConditions";
+import ConvocationAG from "./ConvocationAG";
 import TournoisInternes from "./TournoisInternes";
 import MonParcours from "./MonParcours";
 import { membreInterne, type ProfilCompte } from "@/lib/db";
@@ -50,6 +51,8 @@ export default function MemberPanel({
   onJustificatifSent,
   onSessionChange,
   onConditionsAcceptees,
+  assemblees,
+  onAssemblees,
   ouvrirSur,
   onOuvert,
   profils = [],
@@ -85,6 +88,8 @@ export default function MemberPanel({
   adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean; conditionsAFaire?: boolean };
   onJustificatifSent?: () => void;
   onConditionsAcceptees?: () => void;
+  assemblees?: import("@/lib/db").AssembleeAdherent[]; // 🏛️ assemblées générales à venir où cette personne est convoquée
+  onAssemblees?: (liste: import("@/lib/db").AssembleeAdherent[]) => void;
 }) {
   const [justifReplace, setJustifReplace] = useState(false);
   // 🎓 Envoi du justificatif de scolarité depuis l'espace membre
@@ -307,6 +312,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
 
   // Procuration AG (peut etre auto-ouverte depuis un lien email)
   const [showProcuration, setShowProcuration] = useState(false);
+  const procurationPour = (assemblees ?? []).find((ag) => !ag.annulee); // 🏛️ la procuration est remplie pour la prochaine assemblée
   useEffect(() => {
     if (autoOpenProcuration && session.paid === true) {
       setShowProcuration(true);
@@ -317,11 +323,16 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
   // 🔗 Ouverture directe d'un endroit (bouton « Changer mon numéro » d'une actualité…)
   useEffect(() => {
     if (!ouvrirSur) return;
-    const defiler = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    // (juste après la connexion, la convocation met un instant à arriver du serveur : on l'attend)
+    const defiler = (id: string, essais = 1) => setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); else if (essais > 1) defiler(id, essais - 1);
+    }, 150);
     if (ouvrirSur === "coordonnees") { setOnglet("compte"); if (!showContact) void ouvrirContact(); defiler("mp-coordonnees"); }
     else if (ouvrirSur === "code") { setOnglet("compte"); setShowCodeForm(true); defiler("mp-code"); }
     else if (ouvrirSur === "reinscription") { setOnglet("accueil"); defiler("mp-renouvellement"); }
     else if (ouvrirSur === "tshirt") { setOnglet("accueil"); defiler("mp-tshirt"); }
+    else if (ouvrirSur === "ag") { setOnglet("accueil"); defiler("mp-ag", 40); }
     else if (ouvrirSur === "tournois") { setOnglet("tournois"); }
     else if (ouvrirSur === "procuration") { setOnglet("compte"); if (session.paid === true) setShowProcuration(true); }
     onOuvert?.();
@@ -587,6 +598,8 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
               </span>
             </div>
             {(adherent?.conditionsAFaire || condFaites) && <BandeauConditions fait={condFaites} lienReglement={lienReglement} onAccepter={accepterBandeau} />}
+            {/* 🏛️ Assemblée générale : je viens, ou je donne mon pouvoir */}
+            {(assemblees ?? []).map((ag) => <ConvocationAG key={`${ag.id}-${session.membreId}`} ag={ag} session={session} y1={y1} y2={y2} president={presidentName} onAssemblees={(l) => onAssemblees?.(l)} />)}
             {/* 🏸 Tournois du club : bandeau d'inscription, et le direct quand je joue */}
             <TournoisInternes email={session.email} codeInitial={codePerso} mode="accueil" onVoirTout={() => setOnglet("tournois")} />
         {/* 👑 Bouton d'accès admin (uniquement si le compte a les droits) */}
@@ -1269,6 +1282,8 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
           y1={y1}
           y2={y2}
           onClose={() => setShowProcuration(false)}
+          dateAG={procurationPour?.date}
+          aQui={procurationPour && !procurationPour.annulee && !procurationPour.perdu ? procurationPour.a : undefined}
         />
       )}
 

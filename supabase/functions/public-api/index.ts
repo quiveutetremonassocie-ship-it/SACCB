@@ -1,6 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.121.0";
 import { Buffer } from "node:buffer"; // conversion base64 native (rapide) pour la sauvegarde des fichiers
 import { dessinerBonPdf } from "./bonPdf.ts";
+import { assembleesDe, contenuAG, destinatairesAG, envoisDe, lireFormulaire, mailConvocation, rangerAssemblees, repondreAG, vueAssemblees, vueBureau } from "./assemblees.ts";
+import type { AG, EnvoiAG } from "./assemblees.ts";
 import { habillerMail } from "./decorMail.ts";
 import { FAQ_ORIGINE, questionsAide } from "./faqOrigine.ts";
 import { ancienDelta, annulerDelta, cheminsRetires, cleElement, differences, estMatch, fusionJournal, isIdList, isPlainObject, sameValue, stableStringify } from "./retourArriere.ts";
@@ -401,6 +403,7 @@ const COLLECTIONS_JOURNAL: { cle: string; libelle: string; nom: (x: Record<strin
   { cle: "cherchePartenaire", libelle: "Recherche de partenaire", nom: (x) => String(x.nom || x.id) },
   { cle: "emailDrafts", libelle: "Brouillon de mail", nom: (x) => `« ${extrait(x.subject) || "sans titre"} »` },
   { cle: "emailHistory", libelle: "Mail dans l'historique", nom: (x) => `« ${extrait(x.subject)} »` },
+  { cle: "assemblees", libelle: "Assemblée générale", nom: (x) => `du ${dateFr(new Date(`${x.date}T12:00:00Z`))}` },
   { cle: "adminNotes", libelle: "Note du bloc-notes", nom: (x) => `« ${extrait(x.content)} »` },
 ];
 // Champs trop bavards ou techniques : ignorés dans le détail des modifications
@@ -483,7 +486,7 @@ const REGLAGES_JOURNAL: Record<string, string> = {
 const CLES_JUMELLES = ["y2", "ribPdfPath", "ribPdfName", "clubRulesPdfPath", "clubRulesPdfName"];
 // 🔒 Sécurité, connexions et suivi automatique : jamais dans un retour en arrière (annuler une facture ne doit pas rouvrir un accès)
 const HORS_RETOUR = new Set(["_rev", "adminJournal", "adminLoginLog", "securiteBlocages", "verrouAdmin", "tfaTrusted", "twoFAPending", "clePC", "telConfiance", "alertesConnexion",
-  "rappels", "taches", "mailsBloques", "mailsFetesPartis", "votesSemaine", "presencesSemaine", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "actualitesReservees", "whatsappEnabled"]);
+  "rappels", "taches", "mailsBloques", "mailsFetesPartis", "votesSemaine", "presencesSemaine", "reponsesAG", "envoisAG", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "actualitesReservees", "whatsappEnabled"]);
 const SAUVEGARDES_TOURNOI = new Map<string, { at: number; fini: boolean }>(); // 💾 dernière sauvegarde par mail de chaque tournoi
 
 /** 🏁 Jour J d'un tournoi : scores saisis par un admin, et changements de phases ou de poules */
@@ -533,7 +536,7 @@ function noterJournal(journal: unknown, email: string, ip: string, actions: stri
 // Une action d'admin qui change la base est ici, ou dans la liste du test « tout est au Journal » avec sa raison.
 const ACTIONS_ANNULABLES = new Set([
   "admin_save", "admin_import_backup", "admin_journal_annuler", "admin_faq_answer", "admin_faq_reject", "admin_prevenir_reouverture", "admin_mails_fetes", "admin_inscription_decision",
-  "admin_sondage_semaine", "admin_remise_decision", "admin_mark_message_responded", "admin_archive_message", "admin_question_repondre",
+  "admin_sondage_semaine", "admin_convocation_ag", "admin_remise_decision", "admin_mark_message_responded", "admin_archive_message", "admin_question_repondre",
   "admin_tshirt_ajouter", "admin_tshirt_modifier", "admin_tshirt_paid", "admin_delete_tshirt_order", "admin_set_tshirt",
   "admin_official_doc_save", "admin_official_doc_delete", "admin_official_doc_reorder", "admin_draft_save", "admin_draft_delete", "delete_email_log", "clear_email_history",
 ]);
@@ -1438,6 +1441,9 @@ function dateAgendaISO(s: unknown): string {
 }
 /** 🧪 Tournoi de démonstration : jamais montré aux adhérents (même règle que src/lib/agenda.ts) */
 const estDemo = (t: Record<string, unknown>) => /^\s*d[ée]mo\b/i.test(String(t.name || ""));
+/** 🏛️ Une assemblée générale entre toute seule dans l'agenda dès que sa convocation part, et en sort si elle est annulée */
+const evenementsAG = (d: Record<string, unknown>): EvenementCalendrier[] => assembleesDe(d).filter((ag) => envoisDe(d)[ag.id] && !ag.annulee)
+  .map((ag) => ({ id: ag.id, titre: `Assemblée générale${ag.genre === "extraordinaire" ? " extraordinaire" : ""}`, date: ag.date, heureDebut: ag.heure, lieu: ag.lieu, description: ag.ordre.map((x, i) => `${i + 1}. ${x}`).join("\n") }));
 type EvenementCalendrier = { id: string; titre: string; date: string; heureDebut?: string; heureFin?: string; lieu?: string; description?: string };
 /** Les mêmes événements que l'agenda de l'espace adhérent (tournois, inter-clubs / internes publiés, vie du club) */
 function evenementsCalendrier(d: Record<string, unknown>): EvenementCalendrier[] {
@@ -1462,6 +1468,7 @@ function evenementsCalendrier(d: Record<string, unknown>): EvenementCalendrier[]
       lieu: e.lieu ? String(e.lieu) : undefined, description: e.description ? String(e.description) : undefined,
     });
   }
+  out.push(...evenementsAG(d));
   const masques = new Set(((d.agendaMasques || []) as unknown[]).map(String));
   return out.filter((e) => !masques.has(e.id)).sort((a, b) => (a.date + (a.heureDebut || "")).localeCompare(b.date + (b.heureDebut || "")));
 }
@@ -2165,6 +2172,7 @@ const SECTIONS_DE_L_ACTION: Record<string, string[]> = {
   admin_drafts_list: ["emailing"], admin_draft_save: ["emailing"], admin_draft_delete: ["emailing"],
   delete_email_log: ["emailing"], clear_email_history: ["emailing"],
   notify_new_poll: ["engagement"], notify_engagement_open: ["engagement"], send_report_to_members: ["engagement"],
+  admin_ag_voir: ["engagement"], admin_convocation_ag: ["engagement"],
   admin_faq_answer: ["engagement"], admin_faq_reject: ["engagement"], admin_faq_pending_list: ["engagement"],
   admin_official_doc_save: ["engagement"], admin_official_doc_delete: ["engagement"], admin_official_doc_reorder: ["engagement"],
   admin_tshirt_ajouter: ["engagement"], admin_tshirt_modifier: ["engagement"], admin_tshirt_paid: ["engagement"], admin_tshirt_relance: ["engagement"],
@@ -2175,7 +2183,7 @@ const SECTIONS_DE_L_ACTION: Record<string, string[]> = {
 // Actions admin qui ne modifient rien et n'envoient aucun mail (autorisées aux admins en lecture seule)
 const ACTIONS_ADMIN_LECTURE = new Set([
   "admin_fetch", "admin_faq_pending_list", "admin_list_locked_accounts", "admin_drafts_list",
-  "admin_espace", "admin_espace_analyse",
+  "admin_espace", "admin_espace_analyse", "admin_ag_voir",
   "admin_alertes_cle", "admin_alertes_abonner", "admin_alertes_desabonner", "admin_alertes_etat", "admin_alertes_choix", // 🔔 ses propres appareils
 ]);
 
@@ -2196,8 +2204,9 @@ function sectionInterdite(d: Record<string, unknown>, email: string, section: st
   return s === undefined || s.includes(section) ? null : json({ ok: false, reason: "Ton compte admin n'a pas accès à cette partie." }, 403);
 }
 // 🔒 Tenu par le serveur seul : un admin ne peut ni l'effacer ni l'inventer, et une vieille sauvegarde ne le remplace pas
-const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "mailsFetes", "mailsFetesPartis", "sondageSemaine", "votesSemaine", "presencesSemaine", "alertesConnexion", "telConfiance", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
-const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
+const CLES_DU_SERVEUR = ["verrouAdmin", "securiteBlocages", "mailsBloques", "rappels", "taches", "mailsFetes", "mailsFetesPartis", "sondageSemaine", "votesSemaine", "presencesSemaine", "envoisAG", "alertesConnexion", "telConfiance", "lastBackupExport", "sauvegardePC", "sauvegardeSecours", "tfaTrusted", "twoFAPending", "clePC"];
+const LISTES_DU_SERVEUR = ["demandesInscription", "attenteReouverture", "cherchePartenaire", "attenteTournois", "assemblees", "reponsesAG"]; // (restauration : les deux listes sont réunies, personne n'est perdu)
+const VERSION_ACTUELLE_GAGNE = new Set(["assemblees", "reponsesAG"]); // (une vieille sauvegarde ne remet pas l'ancienne date d'une assemblée, ni une réponse changée depuis)
 // Données sensibles et section d'admin requise pour les modifier
 // (une seule des rubriques suffit). Une clé absente d'ici et de CLES_POUR_TOUS n'est modifiable qu'avec un accès complet.
 const SECTION_DE_LA_CLE: Record<string, string[]> = {
@@ -2279,12 +2288,14 @@ function tournoiConcerne(t: Record<string, unknown>, m: { sexe?: unknown }): boo
   return true;
 }
 
-// ⏰ RAPPELS AUTOMATIQUES : cotisation à J-30, J-15, J-5 et J-1 ; tournoi à J-5 seulement (un seul mail par tournoi).
+// ⏰ RAPPELS AUTOMATIQUES : cotisation 10 jours et 1 jour avant la date limite (demande de Gabin, 01/01/2027 ; avant : 30, 15, 5 et 1) ;
+// tournoi 5 jours avant seulement (un seul mail par tournoi). Les mêmes jours que la cotisation, le bureau reçoit la liste de ceux qui
+// n'ont pas payé (type « bureau », une notification) : un virement reçu mais pas coché « Payé » ferait retirer la personne.
 // GitHub lance la tâche quand il peut (souvent des heures en retard, parfois un jour sauté) : elle passe donc toutes les
 // 2 heures, et la base retient le dernier jour traité (jour) et les rappels encore à envoyer (file).
 // → un jour sauté est rattrapé, un jour n'est jamais compté deux fois, et personne ne reçoit de mail la nuit.
-type Rappel = { type: "saison" | "tournoi"; id?: string; limite: string };
-const RAPPELS_SAISON = [30, 15, 5, 1];
+type Rappel = { type: "saison" | "tournoi" | "bureau"; id?: string; limite: string };
+const RAPPELS_SAISON = [10, 1];
 const RAPPEL_TOURNOI = 5;
 const RAPPELS_HEURES = { debut: 9, fin: 20 }; // heure de Paris
 const joursEntre = (de: string, a: string) => Math.round((Date.parse(a) - Date.parse(de)) / 86_400_000);
@@ -2377,12 +2388,30 @@ function listesPartenaires(d: Record<string, unknown>, moi?: Record<string, unkn
 function rappelsDuJour(d: Record<string, unknown>, jour: string): Rappel[] {
   const out: Rappel[] = [];
   const saison = dateAgendaISO(d.insc_close_date);
-  if (saison && d.seasonRemindersDisabled !== true && RAPPELS_SAISON.includes(joursEntre(jour, saison))) out.push({ type: "saison", limite: saison });
+  if (saison && RAPPELS_SAISON.includes(joursEntre(jour, saison))) {
+    out.push({ type: "bureau", limite: saison }); // (même rappels coupés : les non-payés seront retirés quand même)
+    if (d.seasonRemindersDisabled !== true) out.push({ type: "saison", limite: saison });
+  }
   for (const t of (d.config_tournois || []) as Record<string, unknown>[]) {
     const limite = limiteTournoi(t);
     if (limite && joursEntre(jour, limite) === RAPPEL_TOURNOI) out.push({ type: "tournoi", id: String(t.id), limite });
   }
   return out;
+}
+/** Gardé après la date limite : payé, mis de côté par le bureau, ou accepté depuis peu (il a JOURS_POUR_PAYER jours pour payer) */
+const gardeApresLimite = (m: Record<string, unknown>, quand = Date.now()) =>
+  m.ok === true || m.enAttente === true || String(m.accepteLe || "") > new Date(quand - JOURS_POUR_PAYER * 86_400_000).toISOString();
+/** ⏳ Ce que le bureau doit savoir avant la date limite : qui sera retiré, et qui paie d'habitude par virement (à cocher « Payé » à la main) */
+function alerteNonPayes(d: Record<string, unknown>, limite: string, reste: number): [string, string] | null {
+  const auRetrait = Date.parse(`${limite}T12:00:00Z`) + 86_400_000;
+  const l = listeDe(d, "membres").filter((m) => !gardeApresLimite(m, auRetrait) && String(m.renewalSkippedFor || "") !== `${d.y1}-${d.y2}`);
+  if (l.length === 0) return null;
+  const s = l.length > 1 ? "s" : "", virements = l.filter((m) => m.paymentMethod === "virement").length;
+  const noms = l.slice(0, 6).map((m) => String(m.nom || "")).join(", ") + (l.length > 6 ? `… (+${l.length - 6})` : "");
+  return [
+    `⏳ ${l.length} adhérent${s} pas encore payé${s}`,
+    `Date limite ${reste <= 0 ? "ce soir" : reste === 1 ? "demain soir" : `dans ${reste} jours`}, puis ${s ? "ils seront retirés" : "il sera retiré"} : ${noms}. ${virements ? `${virements} ${virements > 1 ? "paient" : "paie"} d'habitude par virement : regarde la banque` : "Un virement reçu ? Regarde la banque"} et coche « Payé ».`,
+  ];
 }
 // ─── 🎄 Mails de fête (Noël, bonne année…) : écrits d'avance, envoyés tout seuls le bon jour ───
 // ALLUMÉS d'office (demande du bureau le 2026-12-23) ; chacun s'éteint dans Admin → Envoyer un mail. Réglages : d.mailsFetes = { noel: { actif, mot } }.
@@ -4294,6 +4323,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       // 🏸 Sondage de la semaine : réservé aux personnes connectées (demande du bureau le 2026-12-29), les noms seulement aux adhérents à jour.
       // Visiteur : rien, l'accueil garde les horaires. Mode présentation : les nombres, jamais les noms.
       sondageSemaine: adherent || moi ? vueSondage(d, moi, adherent && d.presentationMode !== true) : null,
+      // 🏛️ Assemblée générale à venir : seulement à ceux qui sont convoqués, une fois connectés
+      assemblees: moi && d.presentationMode !== true ? vueAssemblees(d, moi) : [],
       // Migration douce : si engagementOpen=true (ancien format), équivaut aux 2 toggles
       pollsOpen: d.pollsOpen === true || d.engagementOpen === true,
       agOpen: d.agOpen === true || d.engagementOpen === true,
@@ -4325,7 +4356,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
   // ❓ ADHÉRENT pose une nouvelle question pour la FAQ (en attente de réponse admin)
   // 🚪 [MEMBRE] Toggle "je ne renouvelle pas cette saison"
-  // Le membre ne recevra plus les rappels J-30/15/5/1 de cotisation pour la saison
+  // Le membre ne recevra plus les rappels de cotisation pour la saison
   // actuelle. À la saison suivante, la valeur ne matche plus → les rappels reprennent.
   if (action === "member_toggle_renewal_skip") {
     const email = sanitize(String(body.email || "")).toLowerCase();
@@ -4359,7 +4390,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
   }
 
   // 🔕 [MEMBRE] Toggle "pas intéressé(e) par ce tournoi"
-  // Le membre ne recevra pas les rappels J-30/15/5/1 pour ce tournoi.
+  // Le membre ne recevra pas le rappel de ce tournoi.
   if (action === "member_toggle_tournoi_ignored") {
     const email = sanitize(String(body.email || "")).toLowerCase();
     const code = sanitize(String(body.code || ""));
@@ -5131,10 +5162,13 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     }
 
     // 🚨 Une restauration ne lève pas le verrou d'urgence, et ne fait pas repartir des rappels déjà envoyés
+    const envoisAG = { ...envoisDe(newData), ...envoisDe(currentData) }; // (convocations déjà parties : jamais oubliées)
     for (const cle of CLES_DU_SERVEUR) if (currentData[cle] === undefined) delete newData[cle]; else newData[cle] = currentData[cle];
+    if (Object.keys(envoisAG).length > 0) newData.envoisAG = envoisAG;
     for (const cle of LISTES_DU_SERVEUR) {
-      const sauvees = listeDe(newData, cle);
-      const reunies = [...sauvees, ...listeDe(currentData, cle).filter((x) => !sauvees.some((y) => String(y.id) === String(x.id)))];
+      const actuelle = VERSION_ACTUELLE_GAGNE.has(cle);
+      const sauvees = listeDe(actuelle ? currentData : newData, cle);
+      const reunies = [...sauvees, ...listeDe(actuelle ? newData : currentData, cle).filter((x) => !sauvees.some((y) => String(y.id) === String(x.id)))];
       if (reunies.length > 0) newData[cle] = reunies;
     }
     // 🔐 Un fichier (même trafiqué) ne coupe pas la double vérification, et ne donne pas d'accès admin sauf à un super-administrateur
@@ -5921,6 +5955,127 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       passees: affluenceSondage(d) });
   }
 
+  // ─── ACTION: 🏛️ Répondre à la convocation : je viens, je donne mon pouvoir à…, je ne viens pas (adhérent convoqué) ───
+  if (action === "ag_repondre") {
+    if (isRegistrationRateLimited(`ag:${ip}`, 200)) return json({ ok: false, reason: "Trop d'essais aujourd'hui. Réessaie plus tard." }, 429);
+    const { data, error } = await loadDB();
+    if (error || !data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const moi = (await membreDeSession(listeDe(d, "membres"), body))?.membre;
+    if (!moi) return json({ ok: false, reason: "Session expirée, reconnecte-toi." }, 401);
+    const refus = repondreAG(d, moi, String(body.ag || ""), String(body.choix || ""), sanitize(String(body.a || "")), memeNom);
+    if (!refus && (await saveDB(d)).error) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    return json({ ok: !refus, ...(refus ? { reason: refus } : {}), assemblees: vueAssemblees(d, moi) });
+  }
+
+  // ─── ACTION: 🏛️ [ADMIN] Assemblées générales : voir, préparer, annuler, envoyer la convocation (par petits paquets) et le rappel ───
+  if (action === "admin_ag_voir" || action === "admin_convocation_ag") {
+    const { data } = await loadDB();
+    if (!data) return json({ ok: false, reason: "Erreur serveur." }, 500);
+    const d = data.data as Record<string, unknown>;
+    const authError = await checkAdminAuth({ ...body, __ip: ip }, d);
+    if (authError) return authError;
+    const op = action === "admin_ag_voir" ? "voir" : String(body.op || "");
+    const voir = (plus: Record<string, unknown> = {}) => {
+      const membres = listeDe(d, "membres"), club = (isPlainObject(d.clubConfig) ? d.clubConfig : {}) as Record<string, unknown>;
+      return json({ ok: true, ...plus, assemblees: assembleesDe(d).map((ag) => vueBureau(d, ag, extractFirstName)),
+        lieuHabituel: [club.salleName || "Salle Paul Vatine", club.salleAdresse || "30bis Rue Georges Boissaye du Bocage, 76310 Sainte-Adresse"].join(", "),
+        aJour: membres.filter((m) => m.ok === true).length, nonPayes: membres.filter((m) => m.ok !== true && m.enAttente !== true).length });
+    };
+    if (op === "voir") return voir();
+    const ag = assembleesDe(d).find((x) => x.id === String(body.id || ""));
+    const passee = !!ag && ag.date < aujourdhuiParis(new Date(Date.now()));
+    const nom = (x: AG) => `Assemblée générale du ${dateFr(new Date(`${x.date}T12:00:00Z`))}`;
+    const remplacer = (x: AG) => { d.assemblees = assembleesDe(d).map((y) => (y.id === x.id ? x : y)); };
+    const maintenant = new Date(Date.now()).toISOString();
+
+    if (op === "enregistrer") {
+      if (body.id && (!ag || ag.annulee || passee)) return json({ ok: false, reason: "Cette assemblée ne peut plus être changée." });
+      const f = lireFormulaire(body.ag);
+      if (typeof f === "string") return json({ ok: false, reason: f });
+      const suite: AG = ag ? { ...ag, ...f } : { id: `ag-${Date.now()}`, ...f, saison: saisonCle(d), creeLe: maintenant };
+      if (ag) remplacer(suite); else d.assemblees = [...assembleesDe(d), suite];
+      noter(d, `🏛️ ${nom(suite)} ${ag ? "modifiée" : "préparée"}`);
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+      return voir({ id: suite.id });
+    }
+    if (!ag) return json({ ok: false, reason: "Cette assemblée n'existe plus. Recharge la page." });
+    if (op === "annuler" || op === "remettre") {
+      if (passee && envoisDe(d)[ag.id]) return json({ ok: false, reason: "Cette assemblée est déjà passée." });
+      const { annulee: _a, ...reste } = ag;
+      if (op === "remettre") remplacer(reste);
+      else if (envoisDe(d)[ag.id]) remplacer({ ...ag, annulee: maintenant });
+      else d.assemblees = assembleesDe(d).filter((x) => x.id !== ag.id); // (jamais envoyée : un brouillon qu'on jette ; le Journal peut le rendre)
+      noter(d, `🏛️ ${nom(ag)} ${op === "remettre" ? "remise en place" : envoisDe(d)[ag.id] ? "annulée" : "effacée avant envoi"}`);
+      if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+      return voir();
+    }
+
+    // ── Les mails ──
+    if (op !== "essai" && op !== "envoyer" && op !== "relancer") return json({ ok: false, reason: "Action inconnue." }, 400);
+    if (ag.annulee || passee) return json({ ok: false, reason: ag.annulee ? "Cette assemblée est annulée." : "Cette assemblée est déjà passée." });
+    const pdf = String(body.pdf || "");
+    if (!/^JVBERi[A-Za-z0-9+/]+=*$/.test(pdf) || pdf.length > 2_800_000) return json({ ok: false, reason: "Le PDF de la convocation n'a pas pu être préparé. Recharge la page et réessaie." });
+    const brevoKey = Deno.env.get("BREVO_API_KEY");
+    if (!brevoKey) return json({ ok: false, reason: "Service email non configuré." });
+    const jourAG = `${dateLongueFr(ag.date)} ${ag.date.slice(0, 4)}`;
+    const signature = d.presidentName ? `${d.presidentName}\npour le bureau du SACCB` : "Le bureau du SACCB";
+    const ecrire = async (a: string, prenoms: string[], sorte: "convocation" | "corrigee" | "rappel", essai = false) => {
+      const m = mailConvocation(ag, prenoms, sorte, jourAG, signature);
+      const res = await sendBrevo(brevoKey, {
+        from: "SACCB <contact@saccb.fr>", to: [a], subject: `${essai ? "[Essai] " : ""}${m.subject}`, html: cadreMail(m.html), resendDabord: true,
+        attachments: [{ filename: `Convocation-AG-SACCB-${ag.date}.pdf`, content: pdf }],
+      }).catch(() => null);
+      return res?.ok === true;
+    };
+    if (op === "essai") { // (seulement à l'admin qui clique)
+      const prenom = extractFirstName(String(listeDe(d, "membres").find((m) => String(m.email || "").toLowerCase() === quiAdmin)?.nom || "")) || "Camille";
+      if (!(await ecrire(quiAdmin, [prenom], "convocation", true))) return json({ ok: false, reason: "Le mail d'essai n'est pas parti. Réessaie dans un instant." });
+      return voir();
+    }
+
+    const avant = envoisDe(d)[ag.id] as EnvoiAG | undefined, rappel = op === "relancer";
+    let envoi: EnvoiAG;
+    if (rappel) {
+      if (!avant) return json({ ok: false, reason: "Envoie d'abord la convocation." });
+      if (body.debut === true && avant.rappel?.fini && aujourdhuiParis(new Date(avant.rappel.le)) === aujourdhuiParis(new Date(Date.now()))) return json({ ok: false, reason: "Un rappel est déjà parti aujourd'hui. Attends demain pour en refaire un." });
+      envoi = avant.rappel && !(body.debut === true && avant.rappel.fini) ? avant : { ...avant, rappel: { le: maintenant, partis: [], rates: [] } };
+    } else if (!avant) envoi = { le: maintenant, contenu: contenuAG(ag), partis: [], rates: [] };
+    else if (body.debut === true && avant.contenu !== contenuAG(ag)) envoi = { le: maintenant, contenu: contenuAG(ag), partis: [], rates: [], corrigee: true };
+    else envoi = avant;
+    const { enCours, ...suivi } = rappel ? envoi.rappel! : envoi;
+    const paquet = (rappel ? avant?.rappel : avant)?.enCours; // (un autre admin est peut-être en train d'envoyer)
+    if (paquet && Date.now() - Date.parse(paquet.le) < 3 * 60_000) return json({ ok: false, reason: "Un envoi est déjà en cours. Attends trois minutes, puis recharge la page." });
+    if (body.reessayer === true) suivi.rates = [];
+    if (enCours) suivi.rates = [...new Set([...suivi.rates, ...enCours.emails])];
+    const { enCours: _vieux, ...envoiNet } = envoi;
+    const restants = destinatairesAG(d, ag, extractFirstName, rappel).filter((x) => !suivi.partis.includes(x.email) && !suivi.rates.includes(x.email));
+    const lot = restants.slice(0, 8), reste = restants.length - lot.length, dejaPartis = suivi.partis;
+    const garder = (x: Partial<EnvoiAG>) => { d.envoisAG = { ...envoisDe(d), [ag.id]: rappel ? { ...envoi, rappel: { ...suivi, ...x } } : { ...envoiNet, ...suivi, ...x } }; };
+    const titre = rappel ? "Rappel de la convocation" : envoi.corrigee ? "Convocation corrigée" : "Convocation";
+    // Noté AVANT de partir : une coupure au milieu, et la suite reprend sans que personne ne reçoive deux fois le même mail
+    garder({ ...(lot.length > 0 ? { enCours: { le: maintenant, emails: lot.map((x) => x.email) } } : {}), fini: false });
+    if (dejaPartis.length === 0 && lot.length > 0) noter(d, `🏛️ ${nom(ag)} : envoi commencé (${titre.toLowerCase()})`);
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    const rates: string[] = [];
+    for (const x of lot) {
+      if (!(await ecrire(x.email, x.prenoms, rappel ? "rappel" : envoi.corrigee ? "corrigee" : "convocation"))) rates.push(x.email);
+      await sleep(EMAIL_THROTTLE_MS);
+    }
+    const panne = lot.length >= 3 && rates.length === lot.length; // (les deux services de mail en panne : ce paquet n'est pas compté, il repartira)
+    const partis = panne ? dejaPartis : [...dejaPartis, ...lot.map((x) => x.email).filter((e) => !rates.includes(e))];
+    garder({ partis, rates: panne ? suivi.rates : [...suivi.rates, ...rates], fini: !panne && reste === 0 });
+    if ((await saveDB(d)).error) return json({ ok: false, reason: "Erreur sauvegarde." }, 500);
+    if (panne) return json({ ok: false, panne: true, reason: "Les mails ne partent pas en ce moment. Rien n'est perdu : réessaie plus tard, l'envoi reprendra où il en est." });
+    if (reste === 0 && lot.length > 0) await mailAuJournal({
+      type: "convocation_ag", subject: `${titre} : ${nom(ag)}`, sentBy: quiAdmin,
+      // (envoi déjà fini une première fois : seulement ceux d'aujourd'hui, ajoutés ou réessayés)
+      ...(suivi.fini ? { recipients: lot.map((x) => x.email), sentCount: lot.length - rates.length } : { recipients: [...partis, ...suivi.rates, ...rates], sentCount: partis.length }),
+      status: suivi.rates.length + rates.length === 0 ? "sent" : partis.length > 0 ? "partial" : "failed", attachmentNames: [`Convocation-AG-SACCB-${ag.date}.pdf`],
+    });
+    return voir({ reste });
+  }
+
   // ─── ACTION: 👥 Passer à une autre personne du même compte (même mail, même mot de passe) ───
   if (action === "changer_profil") {
     const { data, error } = await loadDB();
@@ -6257,6 +6412,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const taches = (isPlainObject(d.taches) ? d.taches : {}) as { vu?: string; controle?: string };
     if (taches.controle !== jour) {
       results.controles = await controlesDuJour(d);
+      const rangees = rangerAssemblees(d); // 🏛️ assemblée d'hier : la liste des présents et des pouvoirs est gardée avec les noms
+      if (rangees > 0) results.assemblees_rangees = rangees;
       taches.controle = jour;
       // 🤝 Listes des tournois supprimés ou archivés, et des personnes qui ne sont plus dans la liste : plus utiles
       const idsTournois = new Set(tournois.map((t) => t.id)), idsMembres = new Set(listeDe(d, "membres").map((m) => String(m.id)));
@@ -6473,7 +6630,10 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         if ((await saveDB(d)).error) break;
         const reste = joursEntre(jour, r.limite);
         if (reste < 0) continue; // trop tard
-        if (r.type === "saison") {
+        if (r.type === "bureau") {
+          const a = dateAgendaISO(d.insc_close_date) === r.limite ? alerteNonPayes(d, r.limite, reste) : null;
+          if (a) results.bureau_prevenu = await alerterAdmins(d, "membres", a[0], a[1], "non-payes", versAdmin("admin-membres"));
+        } else if (r.type === "saison") {
           if (dateAgendaISO(d.insc_close_date) === r.limite && d.seasonRemindersDisabled !== true && unpaidRecipients.length > 0) await rappelSaison(r.limite, reste);
         } else {
           const t = tournois.find((x) => String(x.id) === r.id);
@@ -7808,10 +7968,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const before = membres.length;
     // On garde les payés, les personnes mises « en attente » par le bureau (jamais supprimées automatiquement)
     // et celles dont la demande vient d'être acceptée : elles ont 15 jours pour payer, même après la date limite
-    const accordRecent = new Date(Date.now() - JOURS_POUR_PAYER * 86_400_000).toISOString();
-    const garder = (m: Record<string, unknown>) => m.ok === true || m.enAttente === true || String(m.accepteLe || "") > accordRecent;
-    const kept = membres.filter(garder);
-    const removedList = membres.filter((m) => !garder(m));
+    const kept = membres.filter((m) => gardeApresLimite(m));
+    const removedList = membres.filter((m) => !gardeApresLimite(m));
     const removed = removedList.length;
 
     if (removed === 0) return json({ ok: true, tournoisArchives: tournoisArchives.length, removed: 0, reason: "Aucun membre à supprimer." });
@@ -8536,7 +8694,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     const questionsOuvertes = (d.sectionsVisible as Record<string, unknown> | undefined)?.questions !== false;
     const agenda = {
       lien: await lienAgendaAbonnement(email), // 📲 abonnement à l'agenda du club dans le téléphone (lien personnel)
-      events: Array.isArray(d.agendaEvents) ? d.agendaEvents : [],
+      events: [...listeDe(d, "agendaEvents"), ...evenementsAG(d)],
       masques: Array.isArray(d.agendaMasques) ? d.agendaMasques : [],
       tournois: ((d.interclubs || []) as Record<string, unknown>[])
         .filter((t) => !estDemo(t) && (t.interne !== true || t.visible === true))

@@ -10,11 +10,15 @@ export default function ProcurationModal({
   y1,
   y2,
   onClose,
+  dateAG = "",
+  aQui = "",
 }: {
   session: MemberSession;
   y1: number;
   y2: number;
   onClose: () => void;
+  dateAG?: string; // 🏛️ assemblée déjà convoquée : la date et la personne choisie sont remplies
+  aQui?: string;
 }) {
   // Si session.nom ressemble à un email (cas des admins), on laisse vide pour forcer la saisie
   const looksLikeEmail = /@/.test(session.nom);
@@ -22,8 +26,8 @@ export default function ProcurationModal({
 
   // Champs à remplir avant l'aperçu
   const [nomComplet, setNomComplet] = useState(defaultName);
-  const [mandataire, setMandataire] = useState("");
-  const [agDate, setAgDate] = useState(""); // YYYY-MM-DD
+  const [mandataire, setMandataire] = useState(aQui);
+  const [agDate, setAgDate] = useState(dateAG); // YYYY-MM-DD
   const [showPreview, setShowPreview] = useState(false);
   const [enCours, setEnCours] = useState(false);
 

@@ -50,7 +50,7 @@ const reussi = (r) => { assert.equal(r.json?.ok, true, r.texte); return r; };
 // Actions d'un admin qui n'ont pas de bouton « Annuler », et pourquoi
 const SANS_RETOUR = {
   // rien n'est changé
-  admin_faq_pending_list: "lecture", admin_drafts_list: "lecture", admin_list_locked_accounts: "lecture", admin_espace: "lecture", admin_espace_analyse: "lecture", admin_alertes_cle: "lecture", admin_alertes_etat: "lecture",
+  admin_faq_pending_list: "lecture", admin_drafts_list: "lecture", admin_list_locked_accounts: "lecture", admin_ag_voir: "lecture", admin_espace: "lecture", admin_espace_analyse: "lecture", admin_alertes_cle: "lecture", admin_alertes_etat: "lecture",
   // un mail parti (ou le code qu'il donne) ne se reprend pas : noté, sans bouton
   notify_membres: "noté", notify_new_season: "noté", admin_send_virement_reminder: "noté", admin_send_payment_reminder: "noté", send_confirmation: "noté", send_welcome: "noté", admin_reset_code: "noté",
   admin_interne_notifier: "noté", admin_tshirt_relance: "noté", admin_tshirt_arrivee: "noté", admin_send_email: "noté", notify_new_poll: "noté", notify_engagement_open: "noté", send_report_to_members: "noté", send_backup_email: "noté",
@@ -121,6 +121,7 @@ const SCENARIOS = [
   ["ligne de l'historique des mails supprimée", /🗑 Mail dans l'historique supprimé\(e\) : « Mail 3 »/, () => admin(ADMIN, "delete_email_log", { logId: "h3" })],
   ["historique des mails vidé", /🗑 Mail dans l'historique supprimé\(e\) : 12 éléments/, () => admin(ADMIN, "clear_email_history")],
   ["mail de Noël allumé", /Mail « .*» allumé/, () => admin(ADMIN, "admin_mails_fetes", { op: "regler", id: "noel", actif: true })],
+  ["assemblée générale préparée", /Assemblée générale du .* préparée/, () => admin(ADMIN, "admin_convocation_ag", { op: "enregistrer", ag: { date: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), heure: "19:00", lieu: "Salle", ordre: ["Bilan"] } })],
   ["sondage de la semaine allumé", /Sondage de la semaine allumé/, () => admin(ADMIN, "admin_sondage_semaine", { op: "regler", actif: true })],
   ["facture corrigée", /Facture modifié\(e\) : .*montant : 42 → 24/, () => enregistrer((d) => { d.factures[0].montant = 24; })],
   ["adhérent supprimé", /🗑 Adhérent supprimé\(e\) : Marie Secrète/, () => enregistrer((d) => { d.membres.splice(1, 1); })],

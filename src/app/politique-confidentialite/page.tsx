@@ -39,6 +39,7 @@ export default function Page() {
           <li>Vos choix : droit à l&apos;image et réception des nouvelles du club</li>
           <li>Inscriptions et résultats aux tournois, commandes de t-shirts, questions au bureau et votes aux sondages</li>
           <li>Vos réponses au sondage de la semaine (« qui vient jouer ? ») : les adhérents à jour voient votre prénom et l&apos;initiale de votre nom, une personne connectée dont l&apos;adhésion n&apos;est pas à jour voit seulement un nombre, les visiteurs ne voient rien ; après cinq semaines, il ne reste que ce nombre</li>
+          <li>Votre réponse à la convocation à l&apos;assemblée générale (présence, absence ou pouvoir donné) : vue par le bureau, et par la personne à qui vous donnez votre pouvoir ; pour choisir cette personne, les adhérents convoqués voient la liste des noms. Votre réponse est gardée avec la feuille de présence de l&apos;assemblée</li>
           <li>Si vous cherchez un partenaire pour un tournoi : le contact et le mot que vous choisissez de donner, visibles par les adhérents à jour ; si vous êtes sur une liste d&apos;attente : les noms du binôme</li>
           <li>Votre adresse e-mail seule, si vous demandez à être prévenu de la réouverture des inscriptions</li>
           <li>Date à laquelle vous avez accepté les CGU, les CGV, le règlement intérieur et la présente politique</li>

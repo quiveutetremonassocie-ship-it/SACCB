@@ -412,7 +412,7 @@ export default function EmailingAdmin({
       {/* Modèles d'emails pré-écrits
           Note : on n'inclut PAS de modèle "Rappel paiement" ni "Info tournoi"
           car ces emails sont déjà envoyés automatiquement par le système
-          (J-30/J-15/J-5/J-1 pour les rappels saison, et notification dédiée
+          (10 jours et 1 jour avant pour les rappels saison, et notification dédiée
           pour les nouveaux tournois). Inclure un modèle ici risquerait de
           provoquer des doublons. */}
       {!readOnly && (
