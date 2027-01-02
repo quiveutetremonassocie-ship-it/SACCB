@@ -484,6 +484,9 @@ export type DB = {
   insc_open: boolean;
   quota?: number;
   whatsappLink?: string; // lien d'invitation groupe WhatsApp (admin uniquement — jamais public)
+  // ☎️ Numéro d'astreinte, montré en haut de l'espace adhérent (adhérents à jour seulement, jamais public)
+  astreinteTel?: string;
+  astreinteNote?: string; // qui répond, quand (facultatif)
   whatsappEnabled?: boolean; // public : un groupe WhatsApp existe (le lien est réservé aux adhérents payés)
   // 🚪 Qui peut s'inscrire : une personne inconnue envoie une demande, le bureau répond (false = vérification coupée)
   validationInscriptions?: boolean;

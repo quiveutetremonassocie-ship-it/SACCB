@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarCog, RefreshCw, Lock, Unlock, UserPlus, MessageCircle, Archive, Sparkles, Trash2, Pencil, Check, X, RotateCcw, ShieldCheck, Plus, Mail, KeyRound, Settings, Clock, ListChecks, Building2, ChevronDown, Upload, FileText } from "lucide-react";
+import { CalendarCog, RefreshCw, Lock, Unlock, UserPlus, MessageCircle, Phone, Archive, Sparkles, Trash2, Pencil, Check, X, RotateCcw, ShieldCheck, Plus, Mail, KeyRound, Settings, Clock, ListChecks, Building2, ChevronDown, Upload, FileText } from "lucide-react";
 import { DB, QUOTA_DEFAULT, SeasonArchive, ADMIN_SECTIONS, ClubConfig, ScheduleSlot, DEFAULT_HORAIRES, getEffectivePrix, getMontantMembre } from "@/lib/types";
 import { useChampBase } from "@/lib/useChampBase";
+import { lireTel } from "@/lib/telephone";
 import { adminNotifyNewSeason, adminClassementBwfMaj, adminCopieServeur, adminExportBackup } from "@/lib/db";
 import { supabaseClient, REPORTS_BUCKET, EDGE_FUNCTION_URL, SUPA_KEY } from "@/lib/supabase";
 import { corpsDemande } from "@/lib/db";
@@ -71,6 +72,8 @@ export default function SeasonSettings({
   const currentQuota = db.quota ?? QUOTA_DEFAULT;
   const [quota, setQuota] = useChampBase(currentQuota);
   const [whatsappLink, setWhatsappLink] = useChampBase(db.whatsappLink || "");
+  const [astreinteTel, setAstreinteTel] = useChampBase(db.astreinteTel || "");
+  const [astreinteNote, setAstreinteNote] = useChampBase(db.astreinteNote || "");
   const [presidentName, setPresidentName] = useChampBase(db.presidentName || "");
   const [emailSignature, setEmailSignature] = useChampBase(db.emailSignature || "");
   const [smashUrl, setSmashUrl] = useChampBase(db.smashUrl || "");
@@ -99,6 +102,7 @@ export default function SeasonSettings({
   async function update() {
     if (!(Number(y1) >= 2000 && Number(y1) <= 2100) || Number(y2) !== Number(y1) + 1) { alert(`Années de la saison à vérifier : ${y1} – ${y2}.\n\nExemple : 2026 et 2027.`); return; }
     if (!(Number(quota) >= 1)) { alert("Le nombre maximum d'adhérents doit être d'au moins 1."); return; }
+    if (astreinteTel.trim() && !lireTel(astreinteTel)) { alert(`Numéro d'astreinte à vérifier : « ${astreinteTel.trim()} ».\n\nExemple : 06 12 34 56 78.`); return; }
     const nonPayes = db.membres.filter((m) => !m.ok && !m.enAttente).length;
     if (dateLimitePassee(inscCloseDate.trim()) && inscCloseDate.trim() !== (db.insc_close_date || "") && nonPayes > 0 && !confirm(
       `Cette date limite est déjà passée.\n\n${nonPayes > 1 ? `Les ${nonPayes} adhérents non payés seront retirés` : "L'adhérent non payé sera retiré"} de la liste cette nuit (fiche gardée dans « Anciens membres »).\n\nEnregistrer quand même ?`
@@ -109,6 +113,8 @@ export default function SeasonSettings({
       y2: Number(y2),
       quota: Number(quota),
       whatsappLink: whatsappLink.trim() || undefined,
+      astreinteTel: lireTel(astreinteTel)?.affiche,
+      astreinteNote: astreinteNote.trim() || undefined,
       insc_close_date: inscCloseDate.trim() || undefined,
       presidentName: presidentName.trim() || undefined,
       emailSignature: emailSignature.trim() || undefined,
@@ -413,6 +419,17 @@ export default function SeasonSettings({
         </label>
         <input type="url" className="input w-full" placeholder="https://chat.whatsapp.com/..." value={whatsappLink} onChange={(e) => setWhatsappLink(e.target.value)} disabled={readOnly} />
         <p className="text-xs text-slate-400 mt-1">Affiché après paiement et dans l&apos;espace adhérent.</p>
+      </div>
+
+      <div className="mb-3">
+        <label htmlFor="astreinte-tel" className="text-xs uppercase tracking-widest text-slate-400 mb-1 flex flex-nowrap-keep items-center gap-1">
+          <Phone className="w-3 h-3" /> Numéro d&apos;astreinte (en cas de problème)
+        </label>
+        <div className="grid sm:grid-cols-2 gap-2">
+          <input id="astreinte-tel" type="tel" className="input w-full" placeholder="06 12 34 56 78" value={astreinteTel} onChange={(e) => setAstreinteTel(e.target.value)} disabled={readOnly} />
+          <input type="text" className="input w-full" maxLength={80} placeholder="Qui répond, quand (facultatif)" aria-label="Qui répond, quand (facultatif)" value={astreinteNote} onChange={(e) => setAstreinteNote(e.target.value)} disabled={readOnly} />
+        </div>
+        <p className="text-xs text-slate-400 mt-1">En haut de l&apos;espace adhérent, seulement pour les adhérents à jour : un appui sur le numéro lance l&apos;appel. Vide : rien ne s&apos;affiche.</p>
       </div>
 
       <div className="mb-3">

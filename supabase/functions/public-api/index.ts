@@ -475,7 +475,7 @@ const REGLAGES_JOURNAL: Record<string, string> = {
   tshirtPrice: "prix du t-shirt", tshirtDateLimite: "date limite des t-shirts", tshirtLieuRetrait: "lieu de retrait des t-shirts", tshirtPaymentUrl: "lien de paiement des t-shirts",
   tshirtSizes: "tailles des t-shirts", tshirtSizesH: "tailles hommes des t-shirts", tshirtSizesF: "tailles femmes des t-shirts", tshirtColors: "couleurs des t-shirts",
   tshirtCatalogue: "catalogue des t-shirts", tshirtPhotos: "photos des t-shirts",
-  maintenanceMode: "mode maintenance", presentationMode: "mode présentation", presentationModeRemoved: "bouton du mode présentation retiré", whatsappLink: "lien WhatsApp", smashUrl: "lien Smash",
+  maintenanceMode: "mode maintenance", presentationMode: "mode présentation", presentationModeRemoved: "bouton du mode présentation retiré", whatsappLink: "lien WhatsApp", astreinteTel: "numéro d'astreinte", astreinteNote: "précision du numéro d'astreinte", smashUrl: "lien Smash",
   pollsOpen: "sondages ouverts", agOpen: "questions AG ouvertes", reportsOpen: "comptes-rendus visibles", engagementOpen: "rubrique sondages et AG ouverte", officialDocsOpen: "documents officiels visibles", faqOpen: "FAQ visible",
   require2FA: "double authentification", clubConfig: "paramètres du club (tarifs, horaires…)", sectionsVisible: "rubriques visibles sur le site",
   clubRules: "règlement intérieur", clubRulesPdfUrl: "PDF du règlement intérieur", ribPdfUrl: "RIB du club", presidentName: "nom du président", emailSignature: "signature des mails",
@@ -2238,7 +2238,7 @@ const SECTION_DE_LA_CLE: Record<string, string[]> = {
   adminEmails: ["saison"], adminCredentials: ["saison"], clubConfig: ["saison"], y1: ["saison"], y2: ["saison"],
   quota: ["saison"], insc_open: ["saison"], insc_close_date: ["saison"], maintenanceMode: ["saison"], sectionsVisible: ["saison"],
   backupEmailConfig: ["saison"], contactEmails: ["saison"], validationInscriptions: ["saison"], require2FA: ["saison"],
-  whatsappLink: ["saison"], presidentName: ["saison"], emailSignature: ["saison"], smashUrl: ["saison"], seasonRemindersDisabled: ["saison"],
+  whatsappLink: ["saison"], astreinteTel: ["saison"], astreinteNote: ["saison"], presidentName: ["saison"], emailSignature: ["saison"], smashUrl: ["saison"], seasonRemindersDisabled: ["saison"],
   ribPdfUrl: ["saison"], ribPdfPath: ["saison"], ribPdfName: ["saison"], classementBwf: ["saison"], presentationMode: ["saison"], presentationModeRemoved: ["saison"],
   config_tournois: ["tournois", "saison"], inscrits_tournoi: ["inscriptions", "tournois", "saison"], interclubs: ["tournois"],
   archives: ["saison", "tournois", "engagement"],
@@ -8721,6 +8721,8 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
     // Vérifier si c'est un admin credential (pas un adhérent normal)
     const isAdminCred = adminCredentials.some((c) => String(c.email || "").toLowerCase() === email);
     const whatsappLink = typeof d.whatsappLink === "string" && d.whatsappLink ? d.whatsappLink : undefined;
+    // ☎️ Numéro d'astreinte : souvent le portable d'un bénévole, donc jamais public
+    const astreinte = typeof d.astreinteTel === "string" && d.astreinteTel ? { tel: d.astreinteTel, note: typeof d.astreinteNote === "string" && d.astreinteNote ? d.astreinteNote : undefined } : undefined;
     // 📅 Agenda réservé aux adhérents : événements du bureau + dates des tournois inter-clubs / internes
     // 👥 Noms des adhérents à jour (choix du partenaire à l'inscription d'un tournoi) : réservé aux adhérents
     const membreNoms = membres.filter((m) => m.ok === true).map((m) => String(m.nom || "")).filter(Boolean).sort();
@@ -8770,7 +8772,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       await noterVisite(fiche);
       const jf = justifInfo(fiche);
       const jetonFiche = session?.membre === fiche ? session?.nouveauJeton : await creerJetonSession(fiche);
-      return json({ ok: true, profils: profilsDe(fiche), whatsappLink, adherent: adherentInfo(fiche), justificatifManquant: jf.manquant, justificatif: jf.info, agenda, membreNoms, questions: questionsOuvertes ? vueQuestionsAdherent(d, String(fiche.id || "")) : undefined, jeton: jetonFiche });
+      return json({ ok: true, profils: profilsDe(fiche), whatsappLink, astreinte, adherent: adherentInfo(fiche), justificatifManquant: jf.manquant, justificatif: jf.info, agenda, membreNoms, questions: questionsOuvertes ? vueQuestionsAdherent(d, String(fiche.id || "")) : undefined, jeton: jetonFiche });
     }
 
     // Vérifier la session : jeton signé (ou clé de session)
@@ -8790,6 +8792,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       profils: profilsDe(membre),
       paid: membre.ok === true,
       whatsappLink: membre.ok === true ? whatsappLink : undefined,
+      astreinte: membre.ok === true ? astreinte : undefined,
       justificatifManquant,
       adherent: adherentInfo(membre),
       agenda,

@@ -121,12 +121,16 @@ export async function adminOfficialDocReorder(adminEmail: string, adminCode: str
 
 // 👕 Récupère ma commande t-shirt
 export async function memberGetMyTshirtOrder(email: string, code: string, membreId: string): Promise<{ ok: boolean; order?: import("./types").TshirtOrder | null; open?: boolean; price?: number | null; sizes?: string[]; colors?: string[]; catalogue?: { url: string; name: string } | null; paymentUrl?: string | null; reason?: string }> {
-  const res = await fetch(EDGE_FUNCTION_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-    body: corpsDemande({ action: "tshirt_my_order", email, code, membreId }),
-  });
-  return res.json();
+  try {
+    const res = await fetch(EDGE_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      body: corpsDemande({ action: "tshirt_my_order", email, code, membreId }),
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, reason: "Connexion impossible." }; // pas de réseau
+  }
 }
 
 // 👕 Soumet/met à jour ma commande t-shirt
@@ -742,7 +746,7 @@ export async function accepterConditions(email: string, membreId: string): Promi
 }
 
 // ─── Vérification session membre (existe encore en DB ? statut payé à jour ?) ───
-export async function checkMemberSession(email: string, membreId: string, code?: string): Promise<{ valid: boolean; profils?: ProfilCompte[]; paid?: boolean; whatsappLink?: string; justificatifManquant?: boolean; justificatif?: { fourni: boolean; date?: string; nom?: string }; adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean; conditionsAFaire?: boolean }; agenda?: AgendaAdherent; membreNoms?: string[]; questions?: QuestionAdherent[] }> {
+export async function checkMemberSession(email: string, membreId: string, code?: string): Promise<{ valid: boolean; profils?: ProfilCompte[]; paid?: boolean; whatsappLink?: string; astreinte?: { tel: string; note?: string }; justificatifManquant?: boolean; justificatif?: { fourni: boolean; date?: string; nom?: string }; adherent?: { id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean; conditionsAFaire?: boolean }; agenda?: AgendaAdherent; membreNoms?: string[]; questions?: QuestionAdherent[] }> {
   try {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: "POST",
@@ -751,7 +755,7 @@ export async function checkMemberSession(email: string, membreId: string, code?:
     });
     const data = await res.json();
     if (data.ok === true) enregistrerJetonSession(email, data.jeton);
-    return { valid: data.ok === true, profils: Array.isArray(data.profils) ? data.profils : undefined, paid: data.paid, whatsappLink: typeof data.whatsappLink === "string" ? data.whatsappLink : undefined, justificatifManquant: data.justificatifManquant === true, justificatif: data.justificatif, adherent: data.adherent, agenda: data.agenda, membreNoms: Array.isArray(data.membreNoms) ? data.membreNoms : undefined, questions: Array.isArray(data.questions) ? data.questions : undefined };
+    return { valid: data.ok === true, profils: Array.isArray(data.profils) ? data.profils : undefined, paid: data.paid, whatsappLink: typeof data.whatsappLink === "string" ? data.whatsappLink : undefined, astreinte: typeof data.astreinte?.tel === "string" ? data.astreinte : undefined, justificatifManquant: data.justificatifManquant === true, justificatif: data.justificatif, adherent: data.adherent, agenda: data.agenda, membreNoms: Array.isArray(data.membreNoms) ? data.membreNoms : undefined, questions: Array.isArray(data.questions) ? data.questions : undefined };
   } catch {
     return { valid: true }; // En cas d'erreur réseau, on laisse passer pour ne pas bloquer l'accès
   }

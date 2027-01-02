@@ -17,6 +17,7 @@ import { dateISO } from "@/lib/agenda";
 import ProcurationModal from "./modals/ProcurationModal";
 import BandeauConditions from "@/components/BandeauConditions";
 import ConvocationAG from "./ConvocationAG";
+import Astreinte from "./Astreinte";
 import TournoisInternes from "./TournoisInternes";
 import MonParcours from "./MonParcours";
 import { membreInterne, type ProfilCompte } from "@/lib/db";
@@ -29,6 +30,7 @@ export default function MemberPanel({
   y1,
   y2,
   whatsappLink,
+  astreinte,
   inscCloseDate,
   configTournois = [],
   inscritsTournoi = [],
@@ -67,6 +69,7 @@ export default function MemberPanel({
   y1: number;
   y2: number;
   whatsappLink?: string | null;
+  astreinte?: { tel: string; note?: string };
   inscCloseDate?: string;
   configTournois?: Tournoi[];
   inscritsTournoi?: InscritTournoi[];
@@ -597,6 +600,7 @@ C'est elle que tu utiliseras pour te connecter et qui recevra les mails du club.
                 {session.paid === false ? "⏳ Adhésion à régler" : `✓ Adhérent ${y1}–${y2}`}
               </span>
             </div>
+            {session.paid !== false && <Astreinte tel={astreinte?.tel} note={astreinte?.note} />}
             {(adherent?.conditionsAFaire || condFaites) && <BandeauConditions fait={condFaites} lienReglement={lienReglement} onAccepter={accepterBandeau} />}
             {/* 🏛️ Assemblée générale : je viens, ou je donne mon pouvoir */}
             {(assemblees ?? []).map((ag) => <ConvocationAG key={`${ag.id}-${session.membreId}`} ag={ag} session={session} y1={y1} y2={y2} president={presidentName} onAssemblees={(l) => onAssemblees?.(l)} />)}

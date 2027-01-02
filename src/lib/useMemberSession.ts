@@ -109,7 +109,18 @@ export const CLE_ADMIN_EN_ATTENTE = "saccb_admin_en_attente";
 /** Au-delà, une copie restée sur l'appareil est effacée (ordinateur partagé : club, mairie…) */
 export const ADMIN_EN_ATTENTE_MAX_MS = 72 * 3600_000;
 
+/** ☎️ Le numéro d'astreinte reste sur l'appareil (jusqu'à la déconnexion) : dans une salle sans réseau internet, on peut quand même appeler */
+export type Astreinte = { tel: string; note?: string };
+const CLE_ASTREINTE = "saccb_astreinte";
+export function astreinteGardee(): Astreinte | undefined {
+  try { const a = JSON.parse(localStorage.getItem(CLE_ASTREINTE) || "null"); return a && typeof a.tel === "string" ? a : undefined; } catch { return undefined; }
+}
+export function garderAstreinte(a?: Astreinte): void {
+  try { if (a) localStorage.setItem(CLE_ASTREINTE, JSON.stringify(a)); else localStorage.removeItem(CLE_ASTREINTE); } catch { /* ignore */ }
+}
+
 export function clearMemberSession(): void {
   localStorage.removeItem(STORAGE_KEY);
+  garderAstreinte(undefined);
   try { localStorage.removeItem(CLE_ADMIN_EN_ATTENTE); } catch { /* ignore */ } // jamais de copie de la base après une déconnexion
 }

@@ -454,7 +454,7 @@ test("ouvrir les inscriptions : une date limite passée est enlevée, et rien ne
 
 test("paramètres de saison : le formulaire suit la base (sinon il remettrait l'ancienne saison juste après en avoir lancé une)", () => {
   const s = source("src/components/admin/SeasonSettings.tsx");
-  for (const c of ["db.y1", "db.y2", "currentQuota", "db.whatsappLink", "db.presidentName", "db.emailSignature", "db.smashUrl", "db.insc_close_date"]) assert.ok(s.includes(`useChampBase(${c}`), c);
+  for (const c of ["db.y1", "db.y2", "currentQuota", "db.whatsappLink", "db.astreinteTel", "db.astreinteNote", "db.presidentName", "db.emailSignature", "db.smashUrl", "db.insc_close_date"]) assert.ok(s.includes(`useChampBase(${c}`), c);
   assert.ok(s.slice(s.indexOf("async function newSeason()")).includes("setY1(newY1); setY2(newY2); setInscCloseDate("));
 });
 

@@ -7,7 +7,7 @@ import { DB, QUOTA_DEFAULT, getEffectiveConfig, getEffectiveHoraires, getEffecti
 import { emptyDB, fetchAdminDBByMember, fetchPublicDB, saveDBByMember, checkMemberSession, rendreMotDePasse, fetchPrivateActualites, trackView, membreInterne, type ProfilCompte, type AgendaAdherent, type QuestionAdherent } from "@/lib/db";
 import { oublierAncienneConnexion } from "@/lib/supabase";
 import ResetCodeLinkModal from "./modals/ResetCodeLinkModal";
-import { getMemberSession, clearMemberSession, setMemberSession as persistMemberSession, MemberSession } from "@/lib/useMemberSession";
+import { astreinteGardee, garderAstreinte, getMemberSession, clearMemberSession, setMemberSession as persistMemberSession, MemberSession } from "@/lib/useMemberSession";
 import Navbar from "./Navbar";
 import AccueilHero from "./AccueilHero";
 import Agenda from "./Agenda";
@@ -76,6 +76,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
   const [codeResetLink, setCodeResetLink] = useState<{ token: string; email: string } | null>(null);
   // 💬 Lien WhatsApp : plus public, récupéré uniquement pour une session adhérent payé (ou admin)
   const [memberWhatsapp, setMemberWhatsapp] = useState<string | undefined>(undefined);
+  const [memberAstreinte, setMemberAstreinte] = useState<{ tel: string; note?: string } | undefined>(undefined);
   // 📅 Agenda : réservé aux adhérents connectés (envoyé par le serveur avec la session)
   const [memberAgenda, setMemberAgenda] = useState<AgendaAdherent | undefined>(undefined);
   const [memberQuestions, setMemberQuestions] = useState<QuestionAdherent[] | undefined>(undefined); // ❓ questions au bureau
@@ -105,12 +106,13 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     membreInterne("membre_interne", memberSession.email, code).then((r) => {
       const ts = r.tournois || [];
       const direct = ts.find((t) => t.monBinome && t.live && !t.live.termine);
-      const ouvert = ts.find((t) => !t.live && t.ouvert && !t.monBinome && t.nbBinomes < t.quota);
+      const ouvert = ts.find((t) => !t.live && t.ouvert && !t.monBinome && !t.auTirage && t.nbBinomes < t.quota);
       setBandeauTournoi(direct ? { direct: true, nom: direct.name } : ouvert ? { direct: false, nom: ouvert.name } : null);
     });
   }, [memberSession?.email, memberSession?.membreId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [memberAdherent, setMemberAdherent] = useState<{ id?: string; nom: string; type: "Adulte" | "Etudiant"; montantPaye?: number; ok: boolean; remise?: "demandee" | "acceptee" | "refusee"; lienRemise?: string; infosConfirmees?: boolean; conditionsAFaire?: boolean } | undefined>(undefined);
   useEffect(() => {
+    setMemberAstreinte(memberSession ? astreinteGardee() : undefined); // ☎️ tout de suite, même sans réseau
     if (!memberSession) { setMemberWhatsapp(undefined); setJustificatifManquant(false); setJustificatifInfo(undefined); setMembreNoms([]); setMemberAgenda(undefined); setMemberQuestions(undefined); setProfils([]); return; }
     let cancelled = false;
     // Compte admin : le code permet de retrouver sa fiche adhérent même avec une ancienne session
@@ -122,6 +124,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
     checkMemberSession(memberSession.email, memberSession.membreId, adminSessionCode).then((res) => {
       if (cancelled) return;
       setMemberWhatsapp(res.valid ? res.whatsappLink : undefined);
+      if (!res.valid || res.adherent) { garderAstreinte(res.astreinte); setMemberAstreinte(res.astreinte); } // (pas de réseau : le dernier numéro connu reste)
       setMemberAgenda(res.valid ? res.agenda : undefined);
       if (res.valid) setProfils(res.profils ?? []);
       setMemberQuestions(res.valid ? res.questions : undefined);
@@ -726,6 +729,7 @@ export default function Site({ mode = "full" }: { mode?: SiteMode } = {}) {
           y1={db.y1}
           y2={db.y2}
           whatsappLink={memberWhatsapp}
+          astreinte={memberAstreinte}
           justificatifManquant={justificatifManquant}
           justificatifInfo={justificatifInfo}
           adherent={memberAdherent}

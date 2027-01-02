@@ -117,7 +117,7 @@ export default function TshirtOrderForm({
       setLoading(false);
       if (!r.ok && !code) {
         setEnteredCode("");
-        setMsg({ ok: false, text: "Code incorrect, ou aucune fiche adhérent liée à ce compte." });
+        setMsg({ ok: false, text: r.reason === "Connexion impossible." ? "Connexion impossible : vérifie ta connexion internet et réessaie." : "Code incorrect, ou aucune fiche adhérent liée à ce compte." });
         return;
       }
       if (r.ok) {

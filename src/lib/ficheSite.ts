@@ -56,6 +56,7 @@ export const FICHE_SITE: SectionFiche[] = [
       "UptimeRobot : surveillance que saccb.fr reste en ligne (alerte si le site tombe).",
       "WhatsApp : groupe des adhérents (lien donné seulement aux adhérents à jour). Smash (smash.saccb.fr) : appli de mini-tournois d'entraînement, lien réglable dans Paramètres saison.",
       "Liens externes affichés : partage WhatsApp et Facebook.",
+      "☎️ Numéro d'astreinte (2027-01-02) : Paramètres saison, sous le lien WhatsApp (astreinteTel, et astreinteNote facultatif : qui répond, quand). Carte rouge « Un problème ? Appelle l'astreinte » en haut de l'espace adhérent (Astreinte.tsx), seulement pour les adhérents à jour : sur un téléphone le bouton appelle (et « Copier le numéro » dessous), sur un ordinateur il copie. Le numéro n'est jamais public (donné par check_session comme le lien WhatsApp) ; il reste sur l'appareil jusqu'à la déconnexion, pour pouvoir appeler même sans internet. Vide : rien ne s'affiche.",
     ],
   },
   {
