@@ -1452,6 +1452,8 @@ export type TournoiInterneVue = {
   ouvert: boolean; quota: number; nbBinomes: number;
   inscrits?: { joueur1: string; joueur2: string; niveau: string }[];
   monBinome: { id: string; joueur1: string; joueur2: string; niveau: string } | null;
+  auTirage?: boolean; // 🎲 je suis dans la liste du tirage au sort
+  nbTirage?: number; // personnes qui attendent le tirage (leurs places sont gardées)
   live?: LiveVue;
 };
 export type MembreInterneReponse = {

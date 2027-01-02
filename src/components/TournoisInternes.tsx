@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Trophy, Loader2, Radio, Check, Users, CalendarDays, Lock, KeyRound } from "lucide-react";
+import { Trophy, Loader2, Radio, Check, Users, CalendarDays, Lock, KeyRound, Shuffle } from "lucide-react";
 import { cleContreMotDePasse, membreInterne, MembreInterneReponse, TournoiInterneVue } from "@/lib/db";
 import { remplacerMotDePasseGarde } from "@/lib/useMemberSession";
 import { LiveMatch, joueursCourts, nomsCourtsUniques, equipesCourtes } from "@/lib/types";
@@ -13,6 +13,9 @@ import { suiviVersions, deroulementVisible } from "@/lib/interclubPage";
 
 const TYPE_LABEL: Record<string, string> = { Mixte: "Double mixte", Hommes: "Double hommes", Femmes: "Double dames", Libre: "Double libre" };
 const dateFr = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? premierDuMois(new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) : iso);
+
+/** Complet, en comptant les places gardées pour le tirage au sort */
+const estComplet = (t: TournoiInterneVue) => t.nbBinomes + Math.floor((t.nbTirage || 0) / 2) >= t.quota;
 
 /** 🏠 Tournois internes (entre adhérents) dans l'espace adhérent : inscription, direct, scores */
 export default function TournoisInternes({
@@ -109,7 +112,7 @@ export default function TournoisInternes({
   return (
     <div className="space-y-5 mb-6">
       {bandeaux.map((t) => {
-        const complet = t.nbBinomes >= t.quota;
+        const complet = estComplet(t);
         if (t.live) {
           return (
             <button key={t.id} onClick={onVoirTout} className="w-full text-left rounded-2xl p-4 bg-gradient-to-r from-red-500 to-orange-500 text-white shadow flex items-center gap-3">
@@ -124,6 +127,17 @@ export default function TournoisInternes({
               <Check className="w-5 h-5 text-emerald-600 shrink-0" />
               <span className="flex-1 min-w-0 text-sm text-emerald-800">
                 Inscrit(e) à <strong>{t.name}</strong>{t.date ? ` le ${dateFr(t.date)}` : ""} : <strong>{joueursCourts(`${t.monBinome.joueur1} / ${t.monBinome.joueur2}`)}</strong>
+              </span>
+              <button onClick={onVoirTout} className="text-xs font-semibold text-emerald-700 hover:underline shrink-0">Voir</button>
+            </div>
+          );
+        }
+        if (t.auTirage) {
+          return (
+            <div key={t.id} className="rounded-2xl p-4 bg-emerald-50 border border-emerald-200 flex items-center gap-3">
+              <Shuffle className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span className="flex-1 min-w-0 text-sm text-emerald-800">
+                Tu joues à <strong>{t.name}</strong>{t.date ? ` le ${dateFr(t.date)}` : ""} : ton partenaire sera tiré au sort.
               </span>
               <button onClick={onVoirTout} className="text-xs font-semibold text-emerald-700 hover:underline shrink-0">Voir</button>
             </div>
@@ -159,7 +173,7 @@ export default function TournoisInternes({
             setMsg(r?.ok ? { ok: true, text: "Inscription enregistrée ✔" } : { ok: false, text: r?.reason || "Erreur." });
           }}
           retirer={async () => {
-            if (!confirm("Te désinscrire de ce tournoi (avec ton partenaire) ?")) return;
+            if (!confirm(t.auTirage ? "Ne plus participer au tirage au sort ?" : "Te désinscrire de ce tournoi (avec ton partenaire) ?")) return;
             setBusy(true); setMsg(null);
             const r = await appeler("membre_interne_retrait", { tournoiId: t.id });
             setBusy(false);
@@ -209,7 +223,7 @@ function CarteTournoi({
   // Noms affichés « Prénom N. » (aussi pour « saisi par … », où un binôme remplace le club)
   const equipes = t.live ? equipesCourtes(t.live.equipes) : {};
   const live = t.live && { ...t.live, equipes, clubs: Object.fromEntries(Object.entries(equipes).map(([id, e]) => [id, `${e.joueur1} / ${e.joueur2}`])) };
-  const complet = t.nbBinomes >= t.quota;
+  const complet = estComplet(t);
   const statut = live
     ? live.termine ? { txt: "Terminé", cls: "bg-amber-100 text-amber-800" } : { txt: "🔴 En cours", cls: "bg-red-100 text-red-700" }
     : t.ouvert ? { txt: "Inscriptions ouvertes", cls: "bg-emerald-100 text-emerald-700" } : { txt: "Inscriptions fermées", cls: "bg-slate-100 text-slate-600" };
@@ -230,6 +244,7 @@ function CarteTournoi({
           <button onClick={() => setVoirInscrits(!voirInscrits)} className="flex items-center gap-1 underline decoration-dotted underline-offset-2 hover:text-white" title="Voir les binômes inscrits">
             <Users className="w-3.5 h-3.5" /> {t.nbBinomes}/{t.quota} binômes {voirInscrits ? "▲" : "▼"}
           </button>
+          {!!t.nbTirage && <span className="flex items-center gap-1"><Shuffle className="w-3.5 h-3.5" /> {t.nbTirage} au tirage au sort</span>}
         </p>
         {voirInscrits && (
           <div className="mt-3 rounded-xl bg-white/10 border border-white/15 p-2 max-h-64 overflow-y-auto">
@@ -262,6 +277,11 @@ function CarteTournoi({
               {t.monBinome.niveau && <span className="text-xs text-emerald-700"> · {t.monBinome.niveau}</span>}
             </p>
             {t.ouvert && <button onClick={retirer} disabled={busy} className="text-xs text-red-600 font-semibold hover:underline">Me désinscrire</button>}
+          </div>
+        ) : t.auTirage ? (
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-sm text-emerald-800"><Shuffle className="w-4 h-4 inline mr-1" /> Tu joues : ton partenaire sera <strong>tiré au sort</strong> par le club.</p>
+            {t.ouvert && <button onClick={retirer} disabled={busy} className="text-xs text-red-600 font-semibold hover:underline">Me retirer</button>}
           </div>
         ) : t.ouvert ? (
           complet ? (

@@ -338,6 +338,7 @@ export type InterClubBinome = {
   niveau: string;
   createdAt: string;
   membres?: string[]; // 🏠 tournoi interne : ids des 2 adhérents du binôme
+  tire?: boolean; // 🎲 binôme formé par le tirage au sort
 };
 
 export type InterClubClub = {
@@ -369,6 +370,7 @@ export type InterClub = {
   live?: InterClubLive; // 🏁 Gestion du jour J (poules, scores, classements)
   interne?: boolean; // 🏠 tournoi entre adhérents du SACCB (pas de clubs invités)
   visible?: boolean; // 🏠 tournoi interne montré aux adhérents (sinon en préparation)
+  aTirer?: { id: string }[]; // 🎲 tournoi interne : adhérents qui attendent le tirage au sort des binômes
   notifieLe?: string; // date du dernier mail « tournoi ouvert » envoyé aux adhérents
   liveAvantReset?: { at: string; live: InterClubLive; origine?: "reset" | "restauration" }; // ♻️ jour J tel qu'il était avant « Arrêter et réinitialiser » ou avant une restauration
   programme?: PhaseProgramme[]; // 📋 Phases prévues à l'avance (brassage, 2ᵉ tour, finale…) : servent au jour J et au règlement

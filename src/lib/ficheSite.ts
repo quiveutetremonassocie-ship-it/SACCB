@@ -2,7 +2,7 @@
 // ⚠️ À METTRE À JOUR à chaque modification importante (nouvelle rubrique, nouvelle fonction, nouvelle règle).
 // L'historique des modifications et l'état du site sont ajoutés automatiquement dans le PDF.
 
-export const FICHE_MAJ_LE = "2027-01-01";
+export const FICHE_MAJ_LE = "2027-01-02";
 
 export type SectionFiche = { titre: string; lignes: string[] };
 
@@ -168,6 +168,7 @@ export const FICHE_SITE: SectionFiche[] = [
   {
     titre: "Tournois inter-clubs / internes (jour J)",
     lignes: [
+      "🎲 Tirage au sort des binômes d'un tournoi interne (2027-01-02) : TirageAuSort.tsx sous l'ajout d'un binôme. Le bureau coche plusieurs adhérents d'un coup (liste gardée dans aTirer du tournoi, [{ id }]), puis « Tirer au sort » (src/lib/tirage.ts) : double mixte = une fille et un garçon, hommes ou dames = seulement eux, libre = tout le monde ; la personne en trop reste dans la liste. Rien n'est inscrit avant « Garder ces binômes » ; on peut refaire le tirage, ou défaire celui qui est gardé (binômes marqués tire). Côté adhérent : « ton partenaire sera tiré au sort », avec « Me retirer » ; les places de la liste sont gardées (pas prises par d'autres inscriptions). Si l'un des deux d'un binôme tiré se désinscrit, l'autre revient dans la liste. Le Journal écrit les binômes avec les noms. Lancer le jour J prévient s'il reste des personnes sans partenaire.",
       "Chaque club invité a un lien unique + un code d'accès (gardé 2 jours sur chaque téléphone ; plusieurs personnes peuvent utiliser le même lien).",
       "Table de marque : poules, tours (brassage, 2e tour, finale...), scores saisis par les clubs (confirmation / correction / contestation), écran géant, QR codes à imprimer.",
       "Tout reste modifiable à tout moment : refaire un tour, revenir au tour précédent, corriger après la fin, déplacer un binôme, changer nom/format d'un tour, binôme arrivé en retard, équipe qui abandonne.",

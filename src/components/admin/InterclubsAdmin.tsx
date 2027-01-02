@@ -13,6 +13,7 @@ import BinomesInternes from "./BinomesInternes";
 import NombreInput from "./NombreInput";
 import { PROGRAMME_DEFAUT, classementFinal, equipesDuTournoi } from "@/lib/interclubLive";
 import { estDemo } from "@/lib/agenda";
+import { auTirage } from "@/lib/tirage";
 
 const SITE = "https://saccb.fr";
 
@@ -181,8 +182,8 @@ export default function InterclubsAdmin({
   }
 
   // Binômes d'un tournoi interne : enregistrés tout de suite (sans passer par « Enregistrer »)
-  async function enregistrerBinomesInternes(tId: string, binomes: InterClub["clubs"][number]["binomes"]) {
-    await persist(list.map((x) => (x.id !== tId ? x : { ...x, clubs: x.clubs.map((c, i) => (i === 0 ? { ...c, binomes, updatedAt: new Date().toISOString() } : c)) })));
+  async function enregistrerBinomesInternes(tId: string, binomes: InterClub["clubs"][number]["binomes"], aTirer?: InterClub["aTirer"]) {
+    await persist(list.map((x) => (x.id !== tId ? x : { ...x, ...(aTirer && (aTirer.length || x.aTirer) ? { aTirer } : {}), clubs: x.clubs.map((c, i) => (i === 0 ? { ...c, binomes, updatedAt: new Date().toISOString() } : c)) })));
   }
 
   // 👁 Montrer / cacher un tournoi interne aux adhérents (enregistré tout de suite)
@@ -307,7 +308,7 @@ export default function InterclubsAdmin({
       Array.isArray(v) ? v.map(tri)
       : v && typeof v === "object" ? Object.fromEntries(Object.keys(v as object).sort().filter((k) => (v as Record<string, unknown>)[k] !== undefined).map((k) => [k, tri((v as Record<string, unknown>)[k])]))
       : v;
-    const { live: _l, closed: _c, visible: _v, notifieLe: _n, liveAvantReset: _r, ...reste } = x;
+    const { live: _l, closed: _c, visible: _v, notifieLe: _n, liveAvantReset: _r, aTirer: _a, ...reste } = x;
     return JSON.stringify(tri({ ...reste, clubs: x.clubs.map(({ binomes: _b, updatedAt: _u, ...c }) => c) }));
   };
   const modifie = (t: InterClub) => !!draft && draft.id === t.id && empreinte(draft) !== empreinte(t);
@@ -328,7 +329,7 @@ export default function InterclubsAdmin({
         return live ? { ...c, binomes: live.binomes, updatedAt: live.updatedAt } : c;
       });
       // Le jour J et l'ouverture/fermeture sont gérés à part : on garde la version actuelle
-      await persist(list.map((x) => (x.id === draft.id ? { ...draft, clubs, live: actuel?.live, closed: actuel?.closed, visible: actuel?.visible, notifieLe: actuel?.notifieLe, liveAvantReset: actuel?.liveAvantReset } : x)));
+      await persist(list.map((x) => (x.id === draft.id ? { ...draft, clubs, live: actuel?.live, closed: actuel?.closed, visible: actuel?.visible, notifieLe: actuel?.notifieLe, liveAvantReset: actuel?.liveAvantReset, aTirer: actuel?.aTirer } : x)));
       return true;
     } catch {
       return false;
@@ -399,9 +400,11 @@ export default function InterclubsAdmin({
 
   function texteBinomes(t: InterClub): string {
     const lignes: string[] = [`${t.name}${t.date ? " — " + t.date : ""}`];
-    const niveaux = t.niveaux.length ? t.niveaux : [""];
+    const niveaux = t.niveaux.length ? [...t.niveaux] : [""];
+    // (binômes tirés au sort sans niveau précis : dans leur propre paragraphe, sinon ils manqueraient)
+    if (t.niveaux.length && t.clubs.some((c) => c.binomes.some((b) => !t.niveaux.includes(b.niveau)))) niveaux.push("Niveau mélangé");
     for (const n of niveaux) {
-      const items = t.clubs.flatMap((c) => c.binomes.filter((b) => !n || b.niveau === n).map((b) => `${b.joueur1} / ${b.joueur2} (${c.nom})`));
+      const items = t.clubs.flatMap((c) => c.binomes.filter((b) => !n || b.niveau === n || (n === "Niveau mélangé" && !t.niveaux.includes(b.niveau))).map((b) => `${b.joueur1} / ${b.joueur2} (${c.nom})`));
       if (!items.length) continue;
       lignes.push("", n ? `── ${n} (${items.length}) ──` : `── Binômes (${items.length}) ──`, ...items);
     }
@@ -424,6 +427,7 @@ export default function InterclubsAdmin({
                     {t.date && <span>📅 {t.date}</span>}
                     {!t.interne && <span>🏟 {t.clubs.length} club{t.clubs.length > 1 ? "s" : ""}</span>}
                     <span>👥 {nbEquipes}/{nbPlaces} binômes</span>
+                    {t.interne && !t.live && auTirage(t, db.membres || []).length > 0 && <span>🎲 {auTirage(t, db.membres || []).length} à tirer au sort</span>}
                     {t.interne && <span className="text-emerald-700 font-bold">🏠 Interne{t.visible ? "" : " · caché"}</span>}
                     {t.closed && <span className="text-red-600 font-semibold">🔒 Fermé</span>}
                     {t.live && !t.live.termine && <span className="text-red-600 font-bold">🔴 En cours</span>}
@@ -564,9 +568,11 @@ export default function InterclubsAdmin({
                     <BinomesInternes
                       t={t}
                       membres={db.membres || []}
+                      type={d.type}
                       quota={d.clubs[0]?.quota ?? 16}
                       setQuota={(n) => d.clubs[0] && majClub(d.clubs[0].id, { quota: n })}
-                      onSave={(b) => enregistrerBinomesInternes(t.id, b)}
+                      onSave={(b, aTirer) => enregistrerBinomesInternes(t.id, b, aTirer)}
+                      onRefresh={onRefresh}
                       readOnly={readOnly}
                     />
                   ) : (<>
@@ -788,7 +794,7 @@ export default function InterclubsAdmin({
       <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
         <p className="text-sm text-slate-600 max-w-xl">
           <strong>Inter-clubs</strong> : ajoute les clubs invités, chacun reçoit <strong>un lien unique</strong> vers une page où il inscrit
-          ses binômes. <strong>Interne</strong> : un tournoi entre adhérents, binômes choisis dans la liste des adhérents, chacun suit et saisit ses scores dans son espace.
+          ses binômes. <strong>Interne</strong> : un tournoi entre adhérents, binômes choisis dans la liste des adhérents ou tirés au sort, chacun suit et saisit ses scores dans son espace.
         </p>
         {!readOnly && (
           <button onClick={creer} className="btn-primary !px-4 !py-2 !text-xs">

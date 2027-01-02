@@ -203,7 +203,10 @@ export default function InterclubLiveAdmin({
     }
     const petite = brouillon.poules.find((p) => p.equipes.length < 2);
     if (petite) { alert(`La ${petite.nom} n'a pas assez d'équipes pour jouer : déplace une équipe ou refais le tirage.`); return; }
-    if (!confirm("Lancer le tournoi ?\n\nLes inscriptions seront fermées et les clubs verront les poules sur leur page.")) return;
+    // 🎲 Tirage au sort oublié, ou personne restée sans partenaire
+    const pris = new Set(tRef.current.clubs.flatMap((c) => c.binomes.flatMap((b) => b.membres || [])));
+    const seules = (tRef.current.aTirer || []).filter((x) => !pris.has(x.id)).length;
+    if (!confirm(`Lancer le tournoi ?\n\nLes inscriptions seront fermées et les ${t.interne ? "adhérents" : "clubs"} verront les poules sur leur page.${seules ? `\n\n⚠️ ${seules} personne${seules > 1 ? "s" : ""} de la liste du tirage au sort ${seules > 1 ? "n'ont" : "n'a"} pas de partenaire et ne ${seules > 1 ? "joueront" : "jouera"} pas.` : ""}`)) return;
     await enregistrer({ liveToken: jetonAleatoire(18), phases: [brouillon], startedAt: new Date().toISOString() });
     setBrouillon(null);
   }

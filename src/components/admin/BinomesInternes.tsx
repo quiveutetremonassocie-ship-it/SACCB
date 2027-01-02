@@ -4,18 +4,21 @@ import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { InterClub, InterClubBinome, Membre, binomeCourt, nomsCourtsUniques } from "@/lib/types";
 import NombreInput from "./NombreInput";
+import TirageAuSort from "./TirageAuSort";
 
 const uid = () => (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
 
 /** 🏠 Tournoi interne : les binômes sont composés d'adhérents (choisis dans la liste) */
 export default function BinomesInternes({
-  t, membres, quota, setQuota, onSave, readOnly,
+  t, membres, type, quota, setQuota, onSave, onRefresh, readOnly,
 }: {
   t: InterClub; // version enregistrée (les adhérents peuvent aussi s'inscrire eux-mêmes)
   membres: Membre[];
+  type?: string;
   quota: number;
   setQuota: (n: number) => void;
-  onSave: (binomes: InterClubBinome[]) => Promise<void>;
+  onSave: (binomes: InterClubBinome[], aTirer?: { id: string }[]) => Promise<void>;
+  onRefresh?: () => Promise<void>;
   readOnly?: boolean;
 }) {
   const binomes = t.clubs.flatMap((c) => c.binomes);
@@ -39,15 +42,16 @@ export default function BinomesInternes({
     if (binomes.length >= quota) { alert(`Le tournoi est limité à ${quota} binômes.`); return; }
     setBusy(true);
     try {
-      await onSave([...binomes, { id: uid(), joueur1: nom(j1), joueur2: nom(j2), niveau: t.niveaux.length ? niveau : "", membres: [j1, j2], createdAt: new Date().toISOString() }]);
+      await onSave([...binomes, { id: uid(), joueur1: nom(j1), joueur2: nom(j2), niveau: t.niveaux.length ? niveau : "", membres: [j1, j2], createdAt: new Date().toISOString() }], (t.aTirer || []).filter((x) => x.id !== j1 && x.id !== j2));
       setJ1(""); setJ2("");
     } finally { setBusy(false); }
   }
 
   async function retirer(b: InterClubBinome) {
-    if (!confirm(`Retirer le binôme ${court(b.joueur1)} / ${court(b.joueur2)} ?`)) return;
+    const retour = b.tire ? b.membres || [] : []; // 🎲 tiré au sort : personne n'est perdu, les deux reviennent dans la liste
+    if (!confirm(`Retirer le binôme ${court(b.joueur1)} / ${court(b.joueur2)} ?${retour.length ? "\n\nLes deux reviennent dans la liste du tirage au sort." : ""}`)) return;
     setBusy(true);
-    try { await onSave(binomes.filter((x) => x.id !== b.id)); } finally { setBusy(false); }
+    try { await onSave(binomes.filter((x) => x.id !== b.id), [...(t.aTirer || []), ...retour.map((id) => ({ id }))]); } finally { setBusy(false); }
   }
 
   return (
@@ -90,6 +94,7 @@ export default function BinomesInternes({
           </button>
         </div>
       )}
+      {!readOnly && !t.live && <TirageAuSort t={t} membres={membres} type={type} quota={quota} court={court} onSave={onSave} onRefresh={onRefresh} />}
 
       {binomes.length === 0 ? (
         <p className="text-sm text-slate-400 text-center py-3">Aucun binôme pour l&apos;instant</p>

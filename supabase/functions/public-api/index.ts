@@ -413,7 +413,7 @@ const NOMS_CHAMPS: Record<string, string> = {
   type: "tarif", sexe: "fille/garçon", enAttente: "mise en attente", photoConsent: "droit à l'image", newsOptIn: "newsletter", conditionsAcceptees: "acceptation des CGU / CGV",
   justificatif: "justificatif", paymentMethod: "mode de paiement", clubs: "clubs", programme: "programme", closed: "fermé", archived: "archivé",
   files: "fichiers", images: "photos", desc: "nom", montant: "montant", date: "date", title: "titre", description: "texte", private: "réservé aux adhérents", masquee: "masquée",
-  resolved: "traitée", traitee: "traitée", reponse: "réponse", quota: "places", dateLimit: "date limite", order: "ordre", answer: "réponse", content: "texte",
+  resolved: "traitée", traitee: "traitée", reponse: "réponse", quota: "places", aTirer: "liste du tirage au sort", dateLimit: "date limite", order: "ordre", answer: "réponse", content: "texte",
 };
 
 /** Résumé lisible de ce qu'un enregistrement admin a changé */
@@ -438,8 +438,10 @@ function resumeChangements(avant: Record<string, unknown>, apres: Record<string,
     for (const [id, b] of mapB) {
       const a = mapA.get(id);
       if (!a || same(a, b)) continue;
-      if (cle === "interclubs") out.push(...lignesJourJ(a, b));
-      const champs = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !CHAMPS_IGNORES.has(k) && !k.startsWith("_") && !same(a[k], b[k]));
+      if (cle === "interclubs") out.push(...lignesJourJ(a, b), ...lignesBinomes(a, b));
+      // (les binômes d'un tournoi ont leur propre ligne, avec les noms)
+      const vu = (x: Record<string, unknown>, k: string) => cle === "interclubs" && k === "clubs" && Array.isArray(x[k]) ? (x[k] as Record<string, unknown>[]).map(({ binomes: _b, updatedAt: _u, ...c }) => c) : x[k];
+      const champs = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !CHAMPS_IGNORES.has(k) && !k.startsWith("_") && !same(vu(a, k), vu(b, k)));
       if (champs.length === 0) continue;
       const detail = champs.slice(0, 6).map((k) => {
         const n = NOMS_CHAMPS[k] || k;
@@ -508,6 +510,18 @@ function lignesJourJ(a: Record<string, unknown>, b: Record<string, unknown>): st
     scores.push(`🎯 ${nom}, ${equipes.get(String(m.a)) || "?"} contre ${equipes.get(String(m.b)) || "?"} : ${score(x) === score(m) ? `${score(m)} (${m.etat === "valide" ? "validé" : "modifié"})` : `${score(x)} → ${score(m)}`}`);
   });
   return [...(sameValue(avant, apres) ? [] : [`🏁 Jour J modifié (phases, poules) : ${nom}`]), ...(scores.length > 5 ? [`🎯 ${nom} : ${scores.length} scores changés`] : scores)];
+}
+
+/** 👥 Binômes d'un tournoi ajoutés, retirés ou tirés au sort par un admin, avec les noms */
+function lignesBinomes(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
+  const avant = binomesInterne(a), apres = binomesInterne(b), titre = String(b.name || b.id);
+  const sans = (l: Record<string, unknown>[], autres: Record<string, unknown>[]) => { const ids = new Set(autres.map((x) => String(x.id))); return l.filter((x) => !ids.has(String(x.id))); };
+  const ligne = (quoi: string, l: Record<string, unknown>[]) => (l.length ? [`${quoi}, ${titre} : ${l.map((x) => `${x.joueur1 || "?"} / ${x.joueur2 || "?"}`).join(", ")}`] : []);
+  const plus = sans(apres, avant), moins = sans(avant, apres);
+  return [
+    ...ligne("🎲 Tirage au sort", plus.filter((x) => x.tire === true)), ...ligne("👥 Binômes ajoutés", plus.filter((x) => x.tire !== true)),
+    ...ligne("🎲 Tirage au sort défait", moins.filter((x) => x.tire === true)), ...ligne("👥 Binômes retirés", moins.filter((x) => x.tire !== true)),
+  ];
 }
 
 /** Journal envoyé à l'écran : sans les copies d'avant, qui restent sur le serveur */
@@ -608,8 +622,16 @@ function binomesInterne(t: Record<string, unknown>): Record<string, unknown>[] {
   return ((t.clubs || []) as Record<string, unknown>[]).flatMap((c) => (c.binomes || []) as Record<string, unknown>[]);
 }
 
+/** 🎲 Adhérents qui attendent le tirage au sort des binômes (toujours au club, pas déjà dans un binôme) */
+function auTirage(t: Record<string, unknown>, membres: Record<string, unknown>[]): string[] {
+  const pris = new Set(binomesInterne(t).flatMap((b) => ((b.membres || []) as unknown[]).map(String)));
+  const la = new Set(membres.filter((m) => m.enAttente !== true).map((m) => String(m.id)));
+  return ((t.aTirer || []) as Record<string, unknown>[]).map((x) => String(x.id)).filter((id) => la.has(id) && !pris.has(id));
+}
+
 /** Vue d'un tournoi interne pour un adhérent : infos, son binôme, et le direct (ses équipes en « mine ») */
-function vueInterne(t: Record<string, unknown>, membreId: string) {
+function vueInterne(t: Record<string, unknown>, membreId: string, membres: Record<string, unknown>[]) {
+  const tirage = t.live ? [] : auTirage(t, membres);
   const binomes = binomesInterne(t);
   const mien = binomes.find((b) => Array.isArray(b.membres) && (b.membres as unknown[]).map(String).includes(membreId));
   const quota = ((t.clubs || []) as Record<string, unknown>[]).reduce((s, c) => s + (Number(c.quota) || 0), 0);
@@ -634,6 +656,7 @@ function vueInterne(t: Record<string, unknown>, membreId: string) {
     // Liste des binômes inscrits (noms seulement), visible des adhérents connectés
     inscrits: binomes.map((b) => ({ joueur1: b.joueur1, joueur2: b.joueur2, niveau: b.niveau || "" })),
     monBinome: mien ? { id: mien.id, joueur1: mien.joueur1, joueur2: mien.joueur2, niveau: mien.niveau || "" } : null,
+    auTirage: tirage.includes(membreId), nbTirage: tirage.length,
     live,
   };
 }
@@ -8543,7 +8566,9 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       if (pris.has(partenaireId)) return json({ ok: false, reason: `${partenaire.nom} est déjà inscrit(e) avec quelqu'un d'autre.` }, 400);
       const club = ((tournoi!.clubs || []) as Record<string, unknown>[])[0];
       if (!club) return json({ ok: false, reason: "Tournoi mal configuré." }, 500);
-      if (binomes.length >= (Number(club.quota) || 0)) return json({ ok: false, reason: "Le tournoi est complet." }, 400);
+      // 🎲 Les places de ceux qui attendent le tirage au sort sont gardées
+      const attendent = auTirage(tournoi!, membres).filter((id) => id !== membreId && id !== partenaireId);
+      if (binomes.length + Math.floor(attendent.length / 2) >= (Number(club.quota) || 0)) return json({ ok: false, reason: "Le tournoi est complet." }, 400);
       const niveaux = ((tournoi!.niveaux || []) as unknown[]).map(String);
       const niveau = String(body.niveau || "");
       if (niveaux.length > 0 && !niveaux.includes(niveau)) return json({ ok: false, reason: "Choisissez un niveau." }, 400);
@@ -8552,6 +8577,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
         niveau: niveaux.length ? niveau : "", membres: [membreId, partenaireId], createdAt: new Date().toISOString(),
       }];
       club.updatedAt = new Date().toISOString();
+      if (Array.isArray(tournoi!.aTirer)) tournoi!.aTirer = (tournoi!.aTirer as Record<string, unknown>[]).filter((x) => String(x.id) !== membreId && String(x.id) !== partenaireId);
       const { error: e } = await saveDB(d);
       if (e) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
       alerterProprietaire(d, "tournois", `🏸 ${tournoi!.name}`, `${moi.nom} / ${partenaire.nom} : inscrits (${binomes.length + 1} sur ${club.quota}).`, `interne-${tournoi!.id}-${membreId}`, versAdmin("admin-interclubs", tournoi!.id), email);
@@ -8559,12 +8585,19 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
 
     if (action === "membre_interne_retrait") {
       if (!interneOuvert(tournoi!)) return json({ ok: false, reason: "Les inscriptions sont fermées : contactez le bureau." }, 403);
+      const aMoi = (b: Record<string, unknown>) => ((b.membres || []) as unknown[]).map(String).includes(membreId);
+      const miens = binomesInterne(tournoi!).filter(aMoi);
       for (const c of (tournoi!.clubs || []) as Record<string, unknown>[]) {
-        c.binomes = ((c.binomes || []) as Record<string, unknown>[]).filter((b) => !((b.membres || []) as unknown[]).map(String).includes(membreId));
+        c.binomes = ((c.binomes || []) as Record<string, unknown>[]).filter((b) => !aMoi(b));
+      }
+      // 🎲 Binôme tiré au sort : l'autre personne n'a rien demandé, elle revient dans la liste du tirage
+      const reviennent = miens.filter((b) => b.tire === true).flatMap((b) => ((b.membres || []) as unknown[]).map(String)).filter((id) => id !== membreId);
+      if (Array.isArray(tournoi!.aTirer) || reviennent.length) {
+        tournoi!.aTirer = [...((tournoi!.aTirer || []) as Record<string, unknown>[]).filter((x) => String(x.id) !== membreId && !reviennent.includes(String(x.id))), ...reviennent.map((id) => ({ id }))];
       }
       const { error: e } = await saveDB(d);
       if (e) return json({ ok: false, reason: "Erreur lors de l'enregistrement." }, 500);
-      alerterProprietaire(d, "tournois", `🏸 ${tournoi!.name}`, `${moi.nom} a retiré son binôme.`, `interne-${tournoi!.id}-${membreId}`, versAdmin("admin-interclubs", tournoi!.id), email);
+      alerterProprietaire(d, "tournois", `🏸 ${tournoi!.name}`, miens.length ? `${moi.nom} a retiré son binôme.${reviennent.length ? " L'autre personne revient dans la liste du tirage au sort." : ""}` : `${moi.nom} ne participe plus au tirage au sort.`, `interne-${tournoi!.id}-${membreId}`, versAdmin("admin-interclubs", tournoi!.id), email);
     }
 
     if (action === "membre_interne_score") {
@@ -8647,7 +8680,7 @@ async function traiter(req: Request, annoncee: string): Promise<Response> {
       .filter((m) => String(m.id) !== membreId && m.enAttente !== true)
       .map((m) => ({ id: String(m.id), nom: String(m.nom || "") }))
       .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-    return json({ ok: true, rev: Number(d._rev) || 0, membreId, adherents, tournois: internes.filter(recent).map((t) => vueInterne(t, membreId)) });
+    return json({ ok: true, rev: Number(d._rev) || 0, membreId, adherents, tournois: internes.filter(recent).map((t) => vueInterne(t, membreId, membres)) });
   }
 
   // 📜 Bandeau de l'espace adhérent : accepter les conditions en un clic (sans mail), pour sa propre fiche
